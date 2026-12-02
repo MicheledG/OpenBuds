@@ -36,7 +36,7 @@ data class Command(val group: Int, val id: Int) {
 
         /**
          * Wearing detection ("Pause when removed") on/off, one byte. From OpenSCQ30 (SET_WEARING_DETECTION_COMMAND,
-         * also its auto play/pause); not yet field-tested on the D1206.
+         * also its auto play/pause); confirmed on the D1206, which acknowledges it but does not report the setting.
          */
         val SetWearingDetection = Command(0x01, 0x81)
     }

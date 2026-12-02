@@ -174,16 +174,17 @@ final class BudsController: NSObject, ObservableObject {
         send(modes.with(noiseCancelingLevel: level), from: modes)
     }
 
-    /// "Pause when removed". Does nothing until `availability.canSetWearingDetection`.
+    /// "Pause when removed". Write-only: the earbuds acknowledge it but do not
+    /// report the setting, so nothing is stored or shown. Does nothing until
+    /// `availability.canSetWearingDetection`.
     func setWearingDetection(_ enabled: Bool) {
-        guard availability.canSetWearingDetection, state?.wearingDetection != enabled else { return }
+        guard availability.canSetWearingDetection else { return }
         do {
             try connection?.send(WritePolicy.wearingDetectionPacket(enabled: enabled))
         } catch {
             status = .failed("\(error)")
             return
         }
-        scheduleRefresh(after: 1)
     }
 
     private func send(_ modes: SoundModes, from current: SoundModes) {

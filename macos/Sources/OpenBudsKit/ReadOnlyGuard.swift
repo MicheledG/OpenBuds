@@ -63,6 +63,7 @@ extension WritePolicy {
     public static func allows(_ packet: Packet, profile: DeviceProfile) -> Bool {
         if packet.command == .requestState && packet.body.isEmpty { return true }
         if packet.command == .setWearingDetection { return allowsWearing(packet, profile: profile) }
+        if allowsProbeQuery(packet, profile: profile) { return true }
         guard profileAllowsWrites(profile), packet.command == .setSoundModes,
               let modes = SoundModes(body: packet.body, layout: profile.soundModes), modes.isWritable,
               profile.listeningModes.contains(modes.mode)
@@ -98,13 +99,13 @@ extension WritePolicy {
 
 // Wearing detection ("Pause when removed"). See docs/research/probe-plan.md, step 2c.
 extension WritePolicy {
-    /// Not field-tested yet: the apps keep the toggle disabled until it is.
-    public static let wearingWritesEnabledByDefault = false
+    /// Field test of 2026-12-02 on the Liberty Buds 2: 01 81 00 stopped the
+    /// pause on removal, 01 81 01 restored it, both acknowledged.
+    public static let wearingWritesEnabledByDefault = true
 
     public static var wearingWritesEnabled: Bool { wearingWritesEnabledByDefault || fieldTestOverride }
 
-    /// The set packet: 01 81 with one byte, 01 on and 00 off unless the
-    /// field test shows the D1206 wants another value.
+    /// The set packet: 01 81 with one byte, 01 on and 00 off (confirmed on the D1206).
     public static func wearingDetectionPacket(enabled: Bool) -> Packet {
         wearingDetectionPacket(byte: enabled ? 0x01 : 0x00)
     }
@@ -121,10 +122,49 @@ extension WritePolicy {
         return profile.support == .verified && wearingWritesEnabled
     }
 
-    /// The capability the UI binds a "Pause when removed" toggle to: the
-    /// model is verified, the earbuds reported the setting, and the write
-    /// passed its field test (or the field-test override is on).
+    /// The capability the UI binds "Pause when removed" set-on / set-off
+    /// buttons to: a verified model is connected (a state is known) and the
+    /// write is enabled. Write-only: the earbuds do not report the setting,
+    /// so there is no current value to show.
     public static func canSetWearingDetection(_ state: BudsState?, profile: DeviceProfile) -> Bool {
-        profile.support == .verified && wearingWritesEnabled && state?.wearingDetection != nil
+        profile.support == .verified && wearingWritesEnabled && state != nil
+    }
+}
+
+// Read-only requests the probe's `query` sends while looking for a
+// wearing-detection readback on the D1206 (docs/research/probe-plan.md, step 2d).
+// From OpenSCQ30 pull request 414 (Liberty 5 Pro, D1203: 41 08 08 reads its
+// wear detection) and Gadgetbridge (05 01). None has the write bit set.
+public struct ProbeQuery: Equatable, Sendable {
+    public let packet: Packet
+    public let label: String
+
+    public init(packet: Packet, label: String) {
+        self.packet = packet
+        self.label = label
+    }
+}
+
+extension WritePolicy {
+    /// Set only by the probe's `query`. The apps never send these.
+    nonisolated(unsafe) public static var probeQueriesEnabled = false
+
+    public static let probeQueries: [ProbeQuery] = [
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x08), body: [0x08]), label: "41 08 08: wear detection on the D1203"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x08), body: [0x00]), label: "41 08 00: touch controls on the D1203"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x08), body: [0x03]), label: "41 08 03: multipoint on the D1203"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x08), body: [0x1D]), label: "41 08 1d: sound field on the D1203"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x07), body: [0x03]), label: "41 07 03: wearing tone on the D1203"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x07), body: [0x00]), label: "41 07 00: tap tone on the D1203"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x05, 0x01)), label: "05 01: extended info (Gadgetbridge; not decoded)"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x01, 0x7F)), label: "01 7f: LDAC on other models"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x01, 0x10)), label: "01 10: voice prompt on other models"),
+    ]
+
+    /// The transport check for `query`: only the listed packets, only on a
+    /// verified model, only while the probe enables them.
+    public static func allowsProbeQuery(_ packet: Packet, profile: DeviceProfile) -> Bool {
+        probeQueriesEnabled && profile.support == .verified && !packet.command.isWrite
+            && probeQueries.contains { $0.packet == packet }
     }
 }

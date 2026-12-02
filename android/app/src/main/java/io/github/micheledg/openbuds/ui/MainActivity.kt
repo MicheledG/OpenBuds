@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -103,11 +104,18 @@ class MainActivity : ComponentActivity() {
                             Text(stringResource(R.string.anc_level_hint), style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    state.wearingDetection?.let {
-                        Text(
-                            stringResource(if (it) R.string.wearing_on else R.string.wearing_off),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                    // Write-only: the earbuds do not report this setting, so no current value is shown.
+                    if (WritePolicy.canSetWearingDetection(state)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.wearing_label), style = MaterialTheme.typography.bodyMedium)
+                            for (enabled in listOf(true, false)) {
+                                OutlinedButton(onClick = {
+                                    BudsService.start(context, BudsService.ACTION_SET_WEARING) { putExtra(BudsService.EXTRA_ENABLED, enabled) }
+                                }) {
+                                    Text(stringResource(if (enabled) R.string.wearing_set_on else R.string.wearing_set_off))
+                                }
+                            }
+                        }
                     }
                 }
                 Button(onClick = {

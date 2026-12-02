@@ -95,37 +95,66 @@ protocol notes.
 
 ### Step 2c — wearing detection ("Pause when removed")
 
-The write is `01 81` with one byte. It comes from OpenSCQ30, where the same
-command sets wearing detection on older models and auto play/pause on newer
-ones; nobody has tested it on a Liberty Buds 2. State entry 58 is the
-likely reading, but it reads `02` on the owner's unit and `01` in a
-published capture, so which bytes mean on and off is not known yet. The
-apps keep the toggle disabled until this test passes. Quit the menu bar app
-first; earbuds in both ears.
+The write is `01 81` with one byte, from OpenSCQ30, where the same command
+sets wearing detection on older models and auto play/pause on newer ones.
 
-1. Read only: run `swift run openbuds-probe watch --poll 5`, then in the
-   vendor app turn **Pause when removed** off, wait 10 s, and turn it back on.
-   Note entry 58 for off and for on (the probe prints changed entries).
-2. Dry run: `swift run openbuds-probe set --wearing off`. It prints entry 58
-   and the packet `08 ee 00 00 00 01 81 0b 00 00 83`, and sends nothing.
-3. Turn it off: `swift run openbuds-probe set --wearing off --allow-write`.
-   Expected: an empty `01 81` acknowledgement and
-   `RESULT: entry 58 now reads the byte sent.` (or `changed, but not to the
-   byte sent` if the earbuds use their own value: note it). Take one bud out:
-   playback should no longer pause.
-4. Turn it back on: `swift run openbuds-probe set --wearing on --allow-write`
-   (`08 ee 00 00 00 01 81 0b 00 01 84`). If step 1 showed a different "on"
-   value, send that byte instead, e.g. `--wearing 02 --allow-write`.
-   Take one bud out: playback should pause again.
-5. Restore: if entry 58 does not read what it read in step 1, send that byte
-   with `--wearing <byte> --allow-write`, or turn the setting off and on in
-   the vendor app.
+Result (2026-12-02, firmware 03.61): passed for the write.
+`set --wearing off --allow-write` got an empty `01 81` acknowledgement and
+taking a bud out no longer paused playback; `set --wearing on --allow-write`
+was acknowledged too, and removing a bud paused playback and putting it
+back resumed it. State entry 58 stayed `02` throughout, so it is not the
+setting, and the probe's RESULT now reports the acknowledgement and how to
+check by ear instead of comparing entry 58.
 
-If the earbuds do not acknowledge, disconnect, or entry 58 changes in an
-unexpected way, stop, restore with the vendor app and report the log.
+`wearingWritesEnabledByDefault` (Swift) and
+`WEARING_WRITES_ENABLED_BY_DEFAULT` (Kotlin) are `true`. With no readback,
+the apps offer "on" and "off" buttons bound to
+`MenuAvailability.canSetWearingDetection` (macOS) and
+`WritePolicy.canSetWearingDetection(state)` (Android), and show no current
+value. They do not show the last value they wrote, because another device
+connected to the same earbuds can change it.
 
-Result: not run yet. When it passes, `wearingWritesEnabledByDefault`
-(Swift) and `WEARING_WRITES_ENABLED_BY_DEFAULT` (Kotlin) become `true`, the
-packet vectors lose their "not field-tested" note, and the apps' toggle
-binds to `MenuAvailability.canSetWearingDetection` (macOS) and
-`WritePolicy.canSetWearingDetection(state)` (Android).
+### Step 2d — finding the wearing detection readback
+
+Looks for where the earbuds report the setting: a change in the `01 01`
+state body, or an answer to a separate read request. `query` sends only
+read requests (`41 08` with `08`, `00`, `03`, `1d`; `41 07` with `03`,
+`00`; `05 01`; `01 7f`; `01 10`), never a write. Quit the menu bar app
+first; earbuds in both ears, music playing. Run from `macos/`, one command
+at a time, and keep all the output in one file:
+
+1. Start from a known "on":
+   `swift run openbuds-probe set --wearing on --allow-write --dump 2>&1 | tee -a ~/Desktop/openbuds-readback.txt`
+2. Dump with it on:
+   `swift run openbuds-probe query 2>&1 | tee -a ~/Desktop/openbuds-readback.txt`
+3. Turn it off and diff the state:
+   `swift run openbuds-probe set --wearing off --allow-write --dump 2>&1 | tee -a ~/Desktop/openbuds-readback.txt`
+   Take a bud out: playback should keep going.
+4. Dump with it off:
+   `swift run openbuds-probe query 2>&1 | tee -a ~/Desktop/openbuds-readback.txt`
+5. Turn it back on and diff the state:
+   `swift run openbuds-probe set --wearing on --allow-write --dump 2>&1 | tee -a ~/Desktop/openbuds-readback.txt`
+6. Dump with it on again:
+   `swift run openbuds-probe query 2>&1 | tee -a ~/Desktop/openbuds-readback.txt`
+
+What to look for: a `byte diff` line in steps 3 and 5 other than battery
+bytes, or an answer in step 4 that differs from steps 2 and 6 (for
+`41 08 08`, expect `08 01` with it on and `08 00` off).
+
+If nothing changes, the reconnect variant (audio drops for a few seconds
+at each `--reset-link`):
+
+7. `swift run openbuds-probe set --wearing off --allow-write 2>&1 | tee -a ~/Desktop/openbuds-readback.txt`
+8. `swift run openbuds-probe watch --reset-link --dump --seconds 10 2>&1 | tee -a ~/Desktop/openbuds-readback.txt`
+9. `swift run openbuds-probe query 2>&1 | tee -a ~/Desktop/openbuds-readback.txt`
+10. `swift run openbuds-probe set --wearing on --allow-write 2>&1 | tee -a ~/Desktop/openbuds-readback.txt`
+11. `swift run openbuds-probe watch --reset-link --dump --seconds 10 2>&1 | tee -a ~/Desktop/openbuds-readback.txt`
+12. `swift run openbuds-probe query 2>&1 | tee -a ~/Desktop/openbuds-readback.txt`
+
+Compare the state dumps of steps 8 and 11 and the answers of steps 9 and
+12. The setting ends on, as it started. If the earbuds disconnect or
+behave oddly, stop, turn the setting off and on in the vendor app, and
+report the log. Before sharing the log, check it for anything personal;
+the probe masks serial numbers and device names.
+
+Result: not run yet.

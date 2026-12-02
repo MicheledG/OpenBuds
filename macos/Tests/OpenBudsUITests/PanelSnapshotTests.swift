@@ -20,7 +20,6 @@ final class PanelSnapshotTests: XCTestCase {
         s.caseBattery = Battery(percent: 70, isCharging: charging)
         s.listeningMode = mode
         s.noiseCancelingLevel = 4
-        s.wearingDetection = true
         s.soundModes = SoundModes.template(mode: mode, noiseCancelingLevel: 4, transparencyMode: 0)
         s.leftFirmware = "03.61"
         s.rightFirmware = "03.61"

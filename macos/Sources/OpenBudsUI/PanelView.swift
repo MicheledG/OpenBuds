@@ -35,9 +35,9 @@ public struct PanelView: View {
                     LevelSection(level: level, levels: levels, enabled: model.availability.canSetLevel,
                                  hint: model.availability.levelHint, setLevel: actions.setLevel)
                 }
-                if let wearing = state.wearingDetection {
+                if model.availability.canSetWearingDetection {
                     PanelDivider()
-                    wearingRow(wearing)
+                    wearingRow
                 }
             }
             PanelDivider()
@@ -178,20 +178,20 @@ public struct PanelView: View {
 
     // MARK: Wearing detection
 
-    private func wearingRow(_ wearing: Bool) -> some View {
+    /// Write-only: the earbuds do not report this setting, so the row shows
+    /// set buttons and no current value.
+    private var wearingRow: some View {
         HStack(spacing: 10) {
             IconCircle(symbol: "ear", active: false)
             Text("Pause When Removed")
             Spacer()
-            Toggle("Pause When Removed", isOn: Binding(get: { wearing }, set: actions.setWearingDetection))
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .labelsHidden()
-                .disabled(!model.availability.canSetWearingDetection)
+            Button("On") { actions.setWearingDetection(true) }
+            Button("Off") { actions.setWearingDetection(false) }
         }
+        .controlSize(.small)
         .padding(.horizontal, PanelMetrics.inset)
         .padding(.vertical, 3)
-        .help(model.availability.canSetWearingDetection ? "" : "Read from the earbuds. Changing it from the Mac is not available yet.")
+        .help("Sets it on the earbuds. They do not report the current setting, so it is not shown here.")
     }
 }
 

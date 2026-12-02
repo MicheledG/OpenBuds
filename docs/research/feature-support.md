@@ -12,7 +12,7 @@ earbuds' real capability (from the vendor app inventory in
 | ANC level 1–5 | Yes | Set command (needs capture) | Yes |
 | Wind noise reduction | Yes | Toggle | Later |
 | Battery left / right / case | Yes, in the state packet | Read and show; poll or listen for updates | Yes |
-| Pause on ear removal | **Yes, native** ("Wearing Detection", optical sensor). The buds pause and resume the phone or Mac themselves over AVRCP. | Show and toggle the setting; nothing to emulate | Show state; toggle later |
+| Pause on ear removal | **Yes, native** ("Wearing Detection", optical sensor). The buds pause and resume the phone or Mac themselves over AVRCP. | Set it on or off (no readback yet); nothing to emulate | Set it on or off (no readback yet) |
 | Conversation awareness (transparency when you speak) | **No.** The vendor app has no "Easy Chat"/speak-to-chat on this model. | Would need app-side voice detection on the phone or Mac microphone — see below | No (experiment later) |
 | Equalizer presets / custom EQ | Yes (HearID, presets) | Read preset; write after capture | Later |
 | Gaming mode, LDAC, multipoint, touch controls, auto power off, find device | Yes | Settings screen | Later |
@@ -38,5 +38,6 @@ switching works, not as part of the MVP.
 ## Auto-pause on ear removal
 
 Native on the buds. If Wearing Detection is on, removing a bud pauses media
-on whichever device is playing — no app needs to run. OpenBuds shows the
-setting and later lets you toggle it; it does not re-implement it.
+on whichever device is playing — no app needs to run. OpenBuds sets it on
+and off; it cannot show the current value yet, because the earbuds do not
+report it in the state. It does not re-implement it.

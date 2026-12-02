@@ -81,8 +81,10 @@ flat stand-in over a gradient.
   look, also drawn by hand for the same reason. It writes once, when the drag
   ends, with a trackpad tick at each step. Outside noise cancelling it is
   dimmed with a one-line reason.
-- **Pause When Removed.** A switch showing the earbuds' setting, read-only
-  (the write command is not known), with a tooltip saying so.
+- **Pause When Removed.** "On" and "Off" buttons that set it on the
+  earbuds, with no current value: the earbuds do not report the setting,
+  and a value the Mac stored could be wrong after another device changed
+  it. The tooltip says so.
 - **Footer.** "OpenBuds Settings…" and "Quit OpenBuds ⌘Q" as menu rows.
 - **Accessibility.** Every control has a label; the battery rows read as
   "Left, 90 percent, charging"; the selected mode carries the selected trait;
