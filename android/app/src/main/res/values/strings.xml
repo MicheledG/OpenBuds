@@ -20,7 +20,6 @@
     <string name="mode_noise_canceling">Noise cancelling</string>
     <string name="mode_transparency">Transparency</string>
     <string name="mode_off">Off</string>
-    <string name="mode_not_available">Changing the mode from the phone is not available yet. Long-press an earbud to switch.</string>
     <string name="anc_level">Noise cancelling level: %1$d of 5</string>
     <string name="anc_level_title">Noise cancelling level</string>
     <string name="anc_level_hint">The level applies in noise cancelling mode.</string>

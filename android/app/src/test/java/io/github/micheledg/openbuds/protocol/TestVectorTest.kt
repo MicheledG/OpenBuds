@@ -142,14 +142,16 @@ class TestVectorTest {
     }
 
     @Test
-    fun defaultPolicyAllowsLevelChangesOnly() {
+    fun defaultPolicyAllowsLevelAndModeChanges() {
         assertTrue(WritePolicy.LEVEL_WRITES_ENABLED_BY_DEFAULT)
-        assertFalse(WritePolicy.MODE_WRITES_ENABLED_BY_DEFAULT)
+        assertTrue(WritePolicy.MODE_WRITES_ENABLED_BY_DEFAULT)
         val nc5 = SoundModes.template(ListeningMode.NoiseCanceling, 5, 0)
         assertTrue(WritePolicy.allows(Packet(Direction.Outbound, Command.RequestState)))
         assertTrue(WritePolicy.allowsChange(nc5, nc5.withNoiseCancelingLevel(3)))
         assertFalse(WritePolicy.allowsChange(nc5, nc5))
-        assertFalse(WritePolicy.allowsChange(nc5, nc5.withMode(ListeningMode.Transparency)))
+        assertTrue(WritePolicy.allowsChange(nc5, nc5.withMode(ListeningMode.Transparency)))
+        assertTrue(WritePolicy.allowsChange(nc5, nc5.withMode(ListeningMode.Normal)))
+        assertTrue(WritePolicy.allowsChange(nc5.withMode(ListeningMode.Normal), nc5))
         val transparency = nc5.withMode(ListeningMode.Transparency)
         assertFalse(WritePolicy.allowsChange(transparency, transparency.withNoiseCancelingLevel(3)))
         assertFalse(WritePolicy.allows(Packet(Direction.Outbound, Command(0x01, 0x05))))

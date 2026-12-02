@@ -100,13 +100,6 @@ struct MenuContent: View {
                             .disabled(!availability.canSetMode)
                     }
                 }
-                .opacity(availability.canSetMode ? 1 : 0.6)
-                .help(availability.modeHint ?? "")
-                if let hint = availability.modeHint {
-                    Label(hint, systemImage: "lock")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 if let level = state.noiseCancelingLevel {
                     Text("Noise cancelling level").font(.subheadline).foregroundStyle(.secondary)
                     Picker("Noise cancelling level", selection: Binding(

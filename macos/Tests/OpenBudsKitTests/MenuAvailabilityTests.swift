@@ -41,17 +41,9 @@ final class MenuAvailabilityTests: XCTestCase {
         XCTAssertFalse(menu.canSetMode)
     }
 
-    func testModeButtonsStayGatedUntilTheFieldTest() {
-        XCTAssertFalse(WritePolicy.modeWritesEnabledByDefault)
-        let menu = MenuAvailability(connectedModes: modes(.noiseCanceling))
-        XCTAssertFalse(menu.canSetMode)
-        XCTAssertNotNil(menu.modeHint)
-    }
-
-    func testFieldTestSettingEnablesModeButtons() {
-        WritePolicy.fieldTestOverride = true
-        let menu = MenuAvailability(connectedModes: modes(.transparency))
-        XCTAssertTrue(menu.canSetMode)
-        XCTAssertNil(menu.modeHint)
+    func testModeButtonsAreEnabledWhileConnected() {
+        for mode in ListeningMode.allCases {
+            XCTAssertTrue(MenuAvailability(connectedModes: modes(mode)).canSetMode)
+        }
     }
 }
