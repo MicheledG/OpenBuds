@@ -25,9 +25,11 @@ from wherever is fastest — without opening the vendor app.
 
 ## How it works
 
-The earbuds are controlled over Bluetooth with the same commands the vendor
-app sends. A shared core implements that protocol once; the Android and
-macOS apps are native and call into it.
+The earbuds are controlled over a Bluetooth serial (RFCOMM) channel with the
+same commands the vendor app sends. The Android app (Kotlin) and the macOS
+app (Swift) each implement that small protocol natively and are tested
+against the same set of example packets. Research notes live in
+[`docs/`](docs/).
 
 ## Supported devices
 

@@ -2,8 +2,20 @@
 
 What the vendor app exposes for this device, read from screen recordings of
 the soundcore Android app with firmware 03.61. This is the target feature set
-for OpenBuds; the matching protocol commands are documented separately once
-captured.
+for OpenBuds; the protocol is in `../protocol/soundcore-d1206.md`.
+
+## Identification
+
+- Retail listing used by the owner: Amazon Italy ASIN `B0HGRJ33P7`, titled
+  "Soundcore di Anker Liberty Buds 2"; its technical details give model
+  number **D1206**, model name Liberty Buds 2. Same device as this
+  inventory.
+- Hardware per the vendor spec pages: Anker Thus AI chip, Bluetooth 6.1,
+  AAC / SBC / LDAC, multipoint, IP55, 4.7 g per bud, wireless-charging case.
+- Firmware seen: 03.61 (this inventory, OpenSCQ30 issue #411) and 04.68
+  (Gadgetbridge issue #7435). The state packet must be parsed tolerantly.
+- Not to be confused with the 2021 Liberty Air 2 Pro (A3951) or Liberty 4 NC
+  (A3947), which use older fixed-layout packets.
 
 ## Main screen
 
