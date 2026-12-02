@@ -11,7 +11,7 @@ public struct MenuAvailability: Equatable, Sendable {
         self.connectedModes = connectedModes
     }
 
-    /// Listening-mode buttons: only once mode switching passed its field test.
+    /// Listening-mode buttons: mode switching passed its field test on 2026-12-02.
     public var canSetMode: Bool { WritePolicy.modeWritesEnabled && connectedModes != nil }
 
     /// Noise-cancelling level: the earbuds only apply it in noise cancelling mode.
@@ -21,15 +21,6 @@ public struct MenuAvailability: Equatable, Sendable {
     public var canRefresh: Bool { true }
     public var canOpenSettings: Bool { true }
     public var canQuit: Bool { true }
-
-    /// Why the listening-mode buttons are disabled, nil when they are enabled.
-    public var modeHint: String? {
-        guard !canSetMode else { return nil }
-        if !WritePolicy.modeWritesEnabled {
-            return "Changing the mode from the Mac is not available yet. Long-press an earbud to switch."
-        }
-        return nil
-    }
 
     /// Why the level control is disabled, nil when it is enabled.
     public var levelHint: String? {

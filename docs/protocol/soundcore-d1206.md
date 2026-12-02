@@ -154,9 +154,21 @@ set`, earbuds in noise cancelling):
 | Level 5 | `08 ee 00 00 00 06 81 12 00 00 50 00 00 00 ff 00 ff dd` | empty ack, then push `06 01` `00 50 00 00 00 ff 00 ff` | entry 37 `05 ff` |
 
 So the level write in noise cancelling mode is **confirmed** and on by
-default in both apps. Switching the listening mode with the same command
-(byte 0) has **not** been tested yet: the write policy still blocks it
-outside a field test. No other write command is sent.
+default in both apps.
+
+**Field test, 2026-12-02 16:23, firmware 03.61** (`openbuds-probe set
+--mode`, level 5 throughout):
+
+| Write | Packet | Answer | State read back |
+|---|---|---|---|
+| Noise cancelling → transparency | `08 ee 00 00 00 06 81 12 00 01 50 00 00 00 ff 00 ff de` | empty ack, then push `06 01` (transparency, level 5) | entry 36 `01 00 ff`, body `01 50 00 00 00 ff 00 ff` |
+| Transparency → normal | `08 ee 00 00 00 06 81 12 00 02 50 00 00 00 ff 00 ff df` | empty ack, then push `06 01` (normal, level 5) | entry 36 `02 00 ff`, body `02 50 00 00 00 ff 00 ff` |
+| Normal → noise cancelling | `08 ee 00 00 00 06 81 12 00 00 50 00 00 00 ff 00 ff dd` | empty ack, then push `06 01` (noise cancelling, level 5) | entry 36 `00 00 ff`, body `00 50 00 00 00 ff 00 ff` |
+
+So switching the listening mode (byte 0) is **confirmed** too and on by
+default in both apps. Other changes within one mode (the level outside
+noise cancelling, the transparency byte) stay blocked outside a field
+test. No other write command is sent.
 
 ## Sources
 

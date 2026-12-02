@@ -175,14 +175,16 @@ final class TestVectorTests: XCTestCase {
         XCTAssertEqual(decoder.feed(bytes.dropFirst(20) + bytes).count, 2)
     }
 
-    func testDefaultPolicyAllowsLevelChangesOnly() {
+    func testDefaultPolicyAllowsLevelAndModeChanges() {
         XCTAssertTrue(WritePolicy.levelWritesEnabledByDefault)
-        XCTAssertFalse(WritePolicy.modeWritesEnabledByDefault)
+        XCTAssertTrue(WritePolicy.modeWritesEnabledByDefault)
         let nc5 = SoundModes.template(mode: .noiseCanceling, noiseCancelingLevel: 5, transparencyMode: 0)
         XCTAssertTrue(WritePolicy.allows(Packet(direction: .outbound, command: .requestState)))
         XCTAssertTrue(WritePolicy.allowsChange(from: nc5, to: nc5.with(noiseCancelingLevel: 3)))
         XCTAssertFalse(WritePolicy.allowsChange(from: nc5, to: nc5))
-        XCTAssertFalse(WritePolicy.allowsChange(from: nc5, to: nc5.with(mode: .transparency)))
+        XCTAssertTrue(WritePolicy.allowsChange(from: nc5, to: nc5.with(mode: .transparency)))
+        XCTAssertTrue(WritePolicy.allowsChange(from: nc5, to: nc5.with(mode: .normal)))
+        XCTAssertTrue(WritePolicy.allowsChange(from: nc5.with(mode: .normal), to: nc5))
         let transparency = nc5.with(mode: .transparency)
         XCTAssertFalse(WritePolicy.allowsChange(from: transparency, to: transparency.with(noiseCancelingLevel: 3)))
         XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: Command(0x01, 0x05))))

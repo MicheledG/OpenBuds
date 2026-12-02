@@ -74,6 +74,11 @@ the new mode, entry 36 byte 0 = `01`, `02`, `00`, and `RESULT: the state
 matches the packet.` You should hear the mode change (the earbuds may also
 play their mode prompt).
 
+Result (2026-12-02 16:23): all three writes were acknowledged, each followed
+by a `06 01` push with the new mode, entry 36 byte 0 read back `01`, `02`,
+`00`, and every step printed `RESULT: the state matches the packet.` Mode
+writes are now on by default.
+
 ## Step 3 — capture of the vendor app on the Pixel (for write commands)
 
 1. Settings → System → Developer options → "Enable Bluetooth HCI snoop log"

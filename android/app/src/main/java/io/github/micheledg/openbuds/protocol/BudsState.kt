@@ -200,8 +200,8 @@ object WritePolicy {
     /** Noise-cancelling level in noise cancelling mode: proven by the field test of 2026-12-02. */
     const val LEVEL_WRITES_ENABLED_BY_DEFAULT = true
 
-    /** Listening-mode switches: not field-tested yet. */
-    const val MODE_WRITES_ENABLED_BY_DEFAULT = false
+    /** Listening-mode switches: proven by the field test of 2026-12-02. */
+    const val MODE_WRITES_ENABLED_BY_DEFAULT = true
 
     /** Set only for a field test. Never set by default. */
     @Volatile var fieldTestOverride = false
@@ -219,11 +219,13 @@ object WritePolicy {
     /** Whether the apps may send [target] while the earbuds report [current]. */
     fun allowsChange(current: SoundModes, target: SoundModes): Boolean {
         if (!target.isWritable || target == current) return false
+        if (target.mode != current.mode) return modeWritesEnabled
         val level = target.noiseCancelingLevel
         if (level != null && current.mode == ListeningMode.NoiseCanceling && current.withNoiseCancelingLevel(level) == target) {
             return levelWritesEnabled
         }
-        return modeWritesEnabled
+        // Any other change within one mode has not been field-tested.
+        return fieldTestOverride
     }
 
     fun canSetMode(state: BudsState?): Boolean = modeWritesEnabled && state?.soundModes != null

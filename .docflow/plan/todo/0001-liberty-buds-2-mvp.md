@@ -36,5 +36,7 @@ Owning ADRs:
   `06 81` level write (no-op, 5 → 3, 3 → 5 acknowledged and applied); level
   writes are on by default. Entry 47 / push `01 bc` turned out not to be an
   in-ear flag and are no longer shown.
-- Blockers: owner's field test of mode switching (probe-plan step 2b)
+- Mode switching field test passed 2026-12-02 16:23 (probe-plan step 2b);
+  mode writes are on by default in both apps.
+- Blockers: owner's check of the released apps against the exit criteria
 - Stopped:

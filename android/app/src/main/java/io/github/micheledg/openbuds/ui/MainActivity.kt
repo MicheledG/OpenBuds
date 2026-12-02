@@ -85,9 +85,6 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
-                    if (!WritePolicy.modeWritesEnabled) {
-                        Text(stringResource(R.string.mode_not_available), style = MaterialTheme.typography.bodySmall)
-                    }
                     state.noiseCancelingLevel?.let { current ->
                         Text(stringResource(R.string.anc_level_title), style = MaterialTheme.typography.titleMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

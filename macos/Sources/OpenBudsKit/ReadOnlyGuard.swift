@@ -8,8 +8,9 @@ public enum WritePolicy {
     /// Noise-cancelling level in noise cancelling mode: proven by the field
     /// test of 2026-12-02 (levels 5 → 5, 5 → 3, 3 → 5 acknowledged and applied).
     public static let levelWritesEnabledByDefault = true
-    /// Listening-mode switches: not field-tested yet.
-    public static let modeWritesEnabledByDefault = false
+    /// Listening-mode switches: proven by the field test of 2026-12-02
+    /// (noise cancelling → transparency → normal → noise cancelling).
+    public static let modeWritesEnabledByDefault = true
 
     /// Set by the probe's `set --allow-write` and by the app's hidden
     /// field-test setting. Never set by default.
@@ -29,10 +30,12 @@ public enum WritePolicy {
     /// Whether the apps may send `target` while the earbuds report `current`.
     public static func allowsChange(from current: SoundModes, to target: SoundModes) -> Bool {
         guard target.isWritable, target != current else { return false }
+        guard target.mode == current.mode else { return modeWritesEnabled }
         if let level = target.noiseCancelingLevel, current.mode == .noiseCanceling,
            current.with(noiseCancelingLevel: level) == target {
             return levelWritesEnabled
         }
-        return modeWritesEnabled
+        // Any other change within one mode has not been field-tested.
+        return fieldTestOverride
     }
 }
