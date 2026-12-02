@@ -36,9 +36,16 @@ final class BudsController: NSObject, ObservableObject {
     /// The earbuds may not push changes on their own; read the state this often.
     private let pollInterval: TimeInterval = 60
 
-    var canWrite: Bool { WritePolicy.writesEnabled && status == .connected }
+    private var refreshWork: DispatchWorkItem?
+
+    var canWrite: Bool { WritePolicy.writesEnabled && status == .connected && state?.soundModes != nil }
+
+    /// Hidden setting for field tests of the mode and level commands:
+    /// `defaults write io.github.micheledg.openbuds fieldTestWrites -bool true`.
+    static let fieldTestWritesKey = "fieldTestWrites"
 
     func start() {
+        WritePolicy.fieldTestOverride = UserDefaults.standard.bool(forKey: Self.fieldTestWritesKey)
         BluetoothAccess.requestIfNeeded()
         connectNotification = IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(deviceConnected(_:device:)))
         attachToConnectedEarbuds()
@@ -54,8 +61,36 @@ final class BudsController: NSObject, ObservableObject {
     }
 
     func setMode(_ mode: ListeningMode) {
-        // Writes stay off until the command is confirmed on a real device.
-        guard canWrite else { return }
+        guard canWrite, let modes = state?.soundModes, modes.mode != mode else { return }
+        send(modes.with(mode: mode))
+    }
+
+    /// The earbuds only apply the level in noise cancelling mode.
+    func setNoiseCancelingLevel(_ level: Int) {
+        guard canWrite, let modes = state?.soundModes, modes.mode == .noiseCanceling,
+              modes.noiseCancelingLevel != level else { return }
+        send(modes.with(noiseCancelingLevel: level))
+    }
+
+    private func send(_ modes: SoundModes) {
+        do {
+            try connection?.send(modes.setPacket())
+        } catch {
+            status = .failed("\(error)")
+            return
+        }
+        // The earbuds push 06 01 on a mode change; read the state too, so a
+        // level change shows even if they do not push it.
+        scheduleRefresh(after: 1)
+    }
+
+    private func scheduleRefresh(after delay: TimeInterval) {
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.requestState() }
+        }
+        refreshWork?.cancel()
+        refreshWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func attachToConnectedEarbuds() {
@@ -147,13 +182,28 @@ final class BudsController: NSObject, ObservableObject {
     }
 
     private func handle(_ packet: Packet) {
-        guard packet.command == .requestState, let decoded = BudsState(stateBody: packet.body) else { return }
-        state = decoded
+        if BudsState.refreshTriggers.contains(packet.command) {
+            scheduleRefresh(after: 1)
+            return
+        }
+        let next: BudsState?
+        if let state {
+            next = state.applying(packet)
+        } else if packet.command == .requestState {
+            next = BudsState(stateBody: packet.body)
+        } else {
+            // A push before the first full state: read it.
+            scheduleRefresh(after: 0.2)
+            next = nil
+        }
+        guard let next else { return }
+        state = next
         lastUpdate = Date()
     }
 
     private func channelClosed() {
         pollTimer?.invalidate()
+        refreshWork?.cancel()
         retryWork?.cancel()
         connection = nil
         status = .disconnected

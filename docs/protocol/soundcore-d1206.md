@@ -4,8 +4,8 @@ What is known about the protocol the vendor app uses to control the
 Liberty Buds 2, and how sure we are of each part. Facts marked
 **confirmed** have been seen on a real device; **from prior art** come
 from other open-source projects for related soundcore models; **hypothesis**
-is our reading of a single packet and must be checked by the read-only probe
-before any code relies on it.
+is our reading and must be checked on a real device before anything is
+written to the earbuds on the strength of it.
 
 ## Transport — confirmed
 
@@ -50,69 +50,112 @@ Example — request the full state (read-only):
 08 ee 00 00 00  01 01  0a 00  02
 ```
 
-## State packet — command `01 01`, TLV body (hypothesis)
+## State packet — command `01 01`, TLV body (confirmed)
 
 Older soundcore models answer `01 01` with a fixed-layout body that differs
 per model. The Liberty Buds 2 answers with a **type-length-value** list
 instead: each entry is `type (1 byte), length (1 byte), value (length
-bytes)`. A capture posted publicly to the OpenSCQ30 issue tracker (firmware
-03.61) parses cleanly as 33 TLV entries that consume the whole 235-byte
-body, which is strong evidence for the TLV reading. The meaning of each
-type below is our hypothesis from the values and from the field order of
-older models; the serial number is replaced with a fake value.
+bytes)`. Confirmed by the read-only probe on firmware 03.61 (2026-12-02): a
+209-byte body of 33 entries. A capture posted to the OpenSCQ30 issue
+tracker (same firmware, 235 bytes) parses the same way. The buds also send
+a full state on their own when an earbud goes into the case.
 
-| Type | Len | Example value | Hypothesis |
-|---:|---:|---|---|
-| 1 | 1 | `01` | Both earbuds connected to each other (TWS link) |
-| 2 | 1 | `01` | Host device / which bud is primary |
-| 3 | 2 | `00 09` | Left bud: charging flag, battery level (0–10 → 90 %) |
-| 4 | 2 | `00 09` | Right bud: charging flag, battery level |
-| 5 | 5 | `"03.61"` | Left firmware version (ASCII) |
-| 6 | 5 | `"03.61"` | Right firmware version (ASCII) |
-| 7 | 16 | `"1206000000000000"` (fake) | Serial number (ASCII, starts with the model number) |
-| 8 | 2 | `00 05` | Case: charging flag, battery level — or unknown |
-| 10 | 1 | `6f` | Unknown |
-| 11 | 2 | `02 00` | Equalizer preset id (u16 LE) |
-| 12 | 32 | all `00` | Custom equalizer / HearID bands |
-| 13–20 | 2 | `01 0f`, `00 0f`, `03 06`, … | Touch controls: one type per gesture, value = (left, right) action; `0f` = none |
-| 25 | 2 | `01 02` | Ambient sound cycle for the long press |
-| 26 | 1 | `0b` | Unknown |
-| 27 | 5 | `08 01 00 40 01` | Unknown, possibly HearID / sound settings |
-| 36 | 3 | `02 00 ff` | Listening mode (2 = ?), sub-mode |
-| 37 | 2 | `05 ff` | Noise-cancelling level 1–5 |
-| 38 | 2 | `00 ff` | Transparency level or wind-noise reduction |
-| 39 | 3 | `01 50 00` | Volume limit: enabled, 80 dB |
-| 44 | 3 | `00 01 00` | Unknown (gaming mode / LDAC / multipoint candidates) |
-| 46 | 1 | `65` | Unknown |
-| 47 | 1 | `00` | Unknown |
-| 48 | 1 | `02` | Unknown |
-| 51 | 6 | all `00` | Unknown |
-| 52 | 53 | float32 LE values | Adaptive ANC or fit-test parameters |
-| 58 | 1 | `01` | Wearing detection on/off (candidate) |
+Values below are from the probe unless noted; the serial number is replaced
+with a fake value.
+
+| Type | Len | Example value | Meaning | Confidence |
+|---:|---:|---|---|---|
+| 1 | 1 | `01` | Went to `00` when the right bud went into the case and stayed `00` after it came out | unknown |
+| 2 | 1 | `01` | `00` while a bud is in the case, `01` once both are out | partly confirmed |
+| 3 | 2 | `00 08` | Left bud: charging flag, battery level 0–10 (`08` = 80 %) | level confirmed, flag hypothesis |
+| 4 | 2 | `00 08` | Right bud, same layout; `ff ff` while the bud sits in the case | level confirmed |
+| 5 | 5 | `"03.61"` | Left firmware version (ASCII) | confirmed |
+| 6 | 5 | `"03.61"` | Right firmware version (ASCII) | confirmed |
+| 7 | 16 | `"1206000000000000"` (fake) | Serial number (ASCII); masked by the probe | confirmed length |
+| 8 | 2 | `00 07` | Case: charging flag, battery level (`07` = 70 %) | level confirmed |
+| 10 | 1 | `31` | Unknown (`6f` in the issue capture) | unknown |
+| 11 | 2 | `00 00` | Equalizer preset id (u16 LE) | hypothesis |
+| 12 | 32 | all `00` | Custom equalizer / HearID bands | hypothesis |
+| 13–20 | 2 | `06 0f`, `01 06`, … | Touch controls: one type per gesture, value = (left, right) action; `0f` = none | hypothesis |
+| 25 | 2 | `01 02` | Ambient sound cycle for the long press | hypothesis |
+| 26 | 1 | `0b` | Unknown | unknown |
+| 27 | 5 | `08 01 00 00 00` | Unknown | unknown |
+| 36 | 3 | `00 00 ff` | **Listening mode** in byte 0: `00` noise cancelling, `01` transparency, `02` normal | confirmed |
+| 37 | 2 | `05 ff` | **Noise-cancelling level** 1–5 in byte 0 | confirmed by the vendor app reading 5 and the `06 01` push |
+| 38 | 2 | `00 ff` | Transparency mode (`00` = fully transparent on newer models) | hypothesis |
+| 39 | 3 | `00 5a 00` | Volume limit: enabled flag, limit in dB (`5a` = 90; the issue capture has `01 50 00`, on at 80 dB) | hypothesis |
+| 44 | 3 | `00 01 00` | Unknown | unknown |
+| 46 | 1 | `77` | Changed to `67` when the right bud went into the case and stayed there | unknown |
+| 47 | 1 | `01` | **In ear**: `00` while an earbud is out of the ear | confirmed for the right bud |
+| 48 | 1 | `02` | Unknown | unknown |
+| 51 | 6 | all `00` | Unknown | unknown |
+| 52 | 27 | float32 LE values | Adaptive ANC or fit-test parameters (53 bytes in the issue capture) | hypothesis |
+| 58 | 1 | `02` | Wearing detection; `02` here, `01` in the issue capture, so it may not be a plain flag | hypothesis |
 
 Parsers must skip unknown types by their length so that a newer firmware
 (04.68 is already in the field) with extra entries keeps working.
 
-## Live updates — to be probed
+## Pushes — confirmed
 
-Older models push a packet when something changes on the buds: `01 03`
-battery level, `01 04` charging, `06 01` listening mode, `01 02` TWS
-status. Whether the Liberty Buds 2 pushes the same commands, TLV-encoded
-partial updates, or nothing (so the app must poll `01 01`) is the first
-thing the probe answers.
+The buds push these on their own. Polling `01 01` is still useful for the
+fields that have no push.
 
-## Write commands — unknown until captured
+| Command | Body | When | Meaning |
+|---|---|---|---|
+| `06 01` | 8 bytes, e.g. `01 50 00 00 00 ff 00 ff` | Every listening-mode change: a long press, and when an earbud leaves or returns to the ear | Sound modes, see below |
+| `01 03` | 3 bytes, e.g. `08 08 07` | Now and then, and when a bud goes into or out of the case | Battery levels 0–10: left, right, case; `ff` = unknown (a bud in the case) |
+| `01 bc` | 2 bytes, `01 00` / `01 01` | An earbud taken out of / put back in the ear | Byte 1 = in ear. Byte 0 was `01` for the right bud; meaning unknown |
+| `01 02` | 2 bytes, `00 00` in the case, `00 01` out | An earbud goes into / comes out of the case | Not decoded; the apps read the full state when it arrives |
+| `0b 02` | 7 bytes | Connection changes | Multipoint; carries other devices' addresses, so never logged |
 
-The set commands of older models (`06 81` listening mode, `01 81` wearing
-detection, `02 81`/`03 87` equalizer) send a fixed body. For a TLV device
-the most likely shape is the same command with a TLV body, but **nothing is
-written to the earbuds until a capture of the vendor app shows the exact
-bytes** (see `../research/probe-plan.md`).
+Taking an earbud out of the ear switches the buds to **normal** (`06 01`
+byte 0 → `02`) and putting it back restores the previous mode; the apps just
+follow the push.
+
+### Sound modes body
+
+The `06 01` body matches the layout OpenSCQ30 uses for the newer TLV-era
+models (D1202, D1402, A3955 and others):
+
+| Byte | Value seen | Meaning | Confidence |
+|---:|---|---|---|
+| 0 | `00`/`01`/`02` | Listening mode, as entry 36 | confirmed |
+| 1 | `50` | High nibble: noise-cancelling level 1–5 (as entry 37); low nibble: adaptive level on other models | high nibble matches entry 37; low nibble unknown |
+| 2 | `00` | Transparency mode (as entry 38) | hypothesis |
+| 3 | `00` | Noise-cancelling mode (manual / adaptive) on other models | hypothesis |
+| 4 | `00` | Wind-noise reduction on other models | hypothesis |
+| 5–7 | `ff 00 ff` | Unknown | unknown |
+
+## Write commands — sound modes (hypothesis, disabled)
+
+Every soundcore model OpenSCQ30 supports sets the sound modes with `06 81`,
+and the TLV-era models send **the same body as their `06 01` push**. So the
+most likely Liberty Buds 2 command is `06 81` with the 8-byte body above,
+changing only byte 0 (mode) or the high nibble of byte 1 (level) and keeping
+every other byte as the buds last sent it. OpenSCQ30 notes that the D1402
+ignores the level unless it is already in noise-cancelling mode, so the apps
+only offer the level in that mode. The buds acknowledge a set command with
+an empty-body packet carrying the same command.
+
+| Action | Packet |
+|---|---|
+| Noise cancelling, level 5 (no change from the probe's state) | `08 ee 00 00 00 06 81 12 00 00 50 00 00 00 ff 00 ff dd` |
+| Noise cancelling, level 3 | `08 ee 00 00 00 06 81 12 00 00 30 00 00 00 ff 00 ff bd` |
+| Transparency | `08 ee 00 00 00 06 81 12 00 01 50 00 00 00 ff 00 ff de` |
+| Normal | `08 ee 00 00 00 06 81 12 00 02 50 00 00 00 ff 00 ff df` |
+
+This is still a hypothesis. The apps build the command but the write policy
+blocks it until a field test (`openbuds-probe set`, see
+`../research/probe-plan.md`) shows the buds accept it. No other write
+command is sent.
 
 ## Sources
 
 - OpenSCQ30 `lib/src/devices/soundcore/common/packet.rs`, `checksum.rs`,
   `outbound/*.rs` — framing and command ids (GPL-3.0-or-later).
+- OpenSCQ30 `lib/src/devices/soundcore/d1202/structures.rs`,
+  `d1402/structures.rs`, `common/modules/sound_modes_v2/` — the sound modes
+  body and its `06 81` write on newer models.
 - OpenSCQ30 issue #411 "Add support for Soundcore Liberty Buds 2" — the
   state packet decoded above (opened 2026-10-19).
 - Gadgetbridge issue #7435 "New device: (Anker) Soundcore Liberty Buds 2" —

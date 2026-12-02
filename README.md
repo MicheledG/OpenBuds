@@ -5,8 +5,9 @@ macOS. The goal: switch noise cancelling and transparency, and see battery,
 from wherever is fastest — without opening the vendor app.
 
 > **Status: early preview.** The first supported device is the soundcore
-> Liberty Buds 2 (model D1206). Battery shows on both platforms; switching
-> the listening mode is still being worked on. See
+> Liberty Buds 2 (model D1206). Battery, the listening mode and the
+> noise-cancelling level show on both platforms; changing them from the apps
+> is still being tested. See
 > [docs/install.md](docs/install.md).
 
 ## Planned features

@@ -29,6 +29,11 @@ Owning ADRs:
 
 ## Status
 
-- Claimed by: claude (Orca worker), 2026-12-02, branch `feat/mvp-apps`
-- Blockers: probe run and Pixel HCI capture by the owner (item 6)
+- Claimed by: claude (Orca worker), 2026-12-02, branch `feat/mvp-apps`;
+  item 6 on `feat/d1206-sound-modes`
+- Progress (item 6): probe run done; mode, level, battery and ear state
+  decoded and shown live from the pushes. The sound modes write (`06 81`)
+  is built from OpenSCQ30's newer models and blocked by the write policy.
+- Blockers: owner's field test of the write (`openbuds-probe set`); if it
+  fails, the Pixel HCI capture
 - Stopped:
