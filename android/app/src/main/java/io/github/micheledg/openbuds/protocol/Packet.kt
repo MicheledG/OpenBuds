@@ -17,6 +17,22 @@ data class Command(val group: Int, val id: Int) {
 
     companion object {
         val RequestState = Command(0x01, 0x01)
+
+        /** Pushed by the earbuds: [left, right, case] battery levels. */
+        val BatteryUpdate = Command(0x01, 0x03)
+
+        /** Pushed when an earbud goes into or comes out of the case. Layout unknown. */
+        val TwsUpdate = Command(0x01, 0x02)
+
+        /** Pushed on charging changes by older models; not seen from the D1206 yet. */
+        val ChargingUpdate = Command(0x01, 0x04)
+
+        /** Pushed when an earbud is taken out of or put back in the ear: [01, in ear]. */
+        val WearUpdate = Command(0x01, 0xBC)
+
+        /** Pushed by the earbuds when the listening mode changes. */
+        val SoundModesUpdate = Command(0x06, 0x01)
+        val SetSoundModes = Command(0x06, 0x81)
     }
 }
 

@@ -1,7 +1,8 @@
 # Probe plan — proving the protocol on a real Liberty Buds 2
 
-Nothing is written to the earbuds until these two steps have shown the exact
-bytes. Raw captures stay on the owner's machine and are never committed;
+Nothing is written to the earbuds by default until a real device has shown
+the exact bytes work: either the field test in step 2 or the capture in
+step 3. Raw captures stay on the owner's machine and are never committed;
 only decoded facts (with fake identifiers) go into
 `../protocol/soundcore-d1206.md`.
 
@@ -32,7 +33,30 @@ Answers: does the state packet parse as TLV on this unit and firmware; which
 types change with the mode, the ear and the case; does the buds push
 updates by itself (and with which command), or must the app poll.
 
-## Step 2 — capture of the vendor app on the Pixel (for write commands)
+Result (2026-12-02, firmware 03.61): the state parses as TLV; the buds push
+`06 01` on every mode change, `01 03` battery levels, `01 bc` on ear
+removal and `01 02` on case changes. Decoded in
+`../protocol/soundcore-d1206.md`.
+
+## Step 2 — field test of the sound modes command
+
+The probe's `set` command sends one `06 81` sound modes packet, built from
+the state the buds report, and reads the state back. Without
+`--allow-write` it only prints the packet. Quit the menu bar app first.
+
+1. Long-press until the buds are in noise cancelling, earbuds in both ears.
+2. No change (sends the state the buds are already in):
+   `swift run openbuds-probe set --allow-write`.
+   Expected: `<- 06 81  0 bytes  acknowledged`, then
+   `RESULT: the state matches the packet.`
+3. One level change: `swift run openbuds-probe set --level 3 --allow-write`.
+   Expected: the acknowledgement, entry 37 reads `03`, RESULT matches.
+4. Restore: `swift run openbuds-probe set --level 5 --allow-write`.
+
+If the buds do not acknowledge, disconnect, or the state does not change,
+stop and use step 3.
+
+## Step 3 — capture of the vendor app on the Pixel (for write commands)
 
 1. Settings → System → Developer options → "Enable Bluetooth HCI snoop log"
    → **Enabled**. Turn Bluetooth off and on.

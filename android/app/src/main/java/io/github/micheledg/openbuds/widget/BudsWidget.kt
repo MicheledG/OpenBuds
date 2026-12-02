@@ -12,6 +12,7 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -34,6 +35,8 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import io.github.micheledg.openbuds.R
+import io.github.micheledg.openbuds.protocol.ListeningMode
+import io.github.micheledg.openbuds.protocol.WritePolicy
 import io.github.micheledg.openbuds.service.BudsRepository
 import io.github.micheledg.openbuds.service.BudsService
 import io.github.micheledg.openbuds.service.BudsSnapshot
@@ -72,6 +75,32 @@ class BudsWidget : GlanceAppWidget() {
                     Cell(context.getString(R.string.right), Format.battery(state.right))
                     Cell(context.getString(R.string.case_label), Format.battery(state.case))
                 }
+                val mode = state.listeningMode
+                if (mode != null) {
+                    Spacer(GlanceModifier.height(6.dp))
+                    if (WritePolicy.writesEnabled && state.soundModes != null) {
+                        Row(modifier = GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Button(
+                                context.getString(Format.modeLabel(mode)),
+                                onClick = actionRunCallback<CycleModeAction>(),
+                            )
+                            val level = state.noiseCancelingLevel
+                            if (mode == ListeningMode.NoiseCanceling && level != null) {
+                                Button("−", onClick = actionRunCallback<SetLevelAction>(actionParametersOf(SetLevelAction.level to level - 1)))
+                                Text(
+                                    context.getString(R.string.anc_short, level),
+                                    style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurface),
+                                    modifier = GlanceModifier.padding(horizontal = 6.dp),
+                                )
+                                Button("+", onClick = actionRunCallback<SetLevelAction>(actionParametersOf(SetLevelAction.level to level + 1)))
+                            }
+                        }
+                    } else {
+                        val level = state.noiseCancelingLevel?.takeIf { mode == ListeningMode.NoiseCanceling }
+                        val text = context.getString(Format.modeLabel(mode)) + (level?.let { " · " + context.getString(R.string.anc_short, it) } ?: "")
+                        Text(text, style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurfaceVariant))
+                    }
+                }
             } else {
                 Text(
                     Format.summary(context, snapshot),
@@ -99,6 +128,23 @@ class BudsWidget : GlanceAppWidget() {
 class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         BudsService.start(context, BudsService.ACTION_REFRESH)
+    }
+}
+
+class CycleModeAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        BudsService.start(context, BudsService.ACTION_CYCLE_MODE)
+    }
+}
+
+class SetLevelAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val target = parameters[level]?.takeIf { it in 1..5 } ?: return
+        BudsService.start(context, BudsService.ACTION_SET_LEVEL) { putExtra(BudsService.EXTRA_LEVEL, target) }
+    }
+
+    companion object {
+        val level = ActionParameters.Key<Int>("level")
     }
 }
 

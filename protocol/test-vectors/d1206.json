@@ -1,14 +1,62 @@
 {
-  "comment": "Packet test vectors for the Liberty Buds 2 (D1206). Identifiers are fake. Both the Kotlin and the Swift implementation must pass every vector. Meanings marked hypothesis in docs/protocol/soundcore-d1206.md are pinned here so that a probe result changes them in one place.",
+  "comment": "Packet test vectors for the Liberty Buds 2 (D1206). Identifiers are fake. Both the Kotlin and the Swift implementation must pass every vector. Vectors marked \"hypothesis\": true pin a reading that a real device has not confirmed yet (docs/protocol/soundcore-d1206.md), so a field result changes them in one place.",
   "outbound": [
     {
       "name": "request state",
       "command": "0101",
       "body": "",
       "hex": "08ee00000001010a0002"
+    },
+    {
+      "name": "set sound modes: noise cancelling, level 5 (the field state, a no-op)",
+      "hypothesis": true,
+      "command": "0681",
+      "body": "0050000000ff00ff",
+      "hex": "08ee000000068112000050000000ff00ffdd"
+    },
+    {
+      "name": "set sound modes: noise cancelling, level 3",
+      "hypothesis": true,
+      "command": "0681",
+      "body": "0030000000ff00ff",
+      "hex": "08ee000000068112000030000000ff00ffbd"
+    },
+    {
+      "name": "set sound modes: transparency",
+      "hypothesis": true,
+      "command": "0681",
+      "body": "0150000000ff00ff",
+      "hex": "08ee000000068112000150000000ff00ffde"
+    },
+    {
+      "name": "set sound modes: normal",
+      "hypothesis": true,
+      "command": "0681",
+      "body": "0250000000ff00ff",
+      "hex": "08ee000000068112000250000000ff00ffdf"
     }
   ],
   "inbound": [
+    {
+      "name": "field state, firmware 03.61, both buds 80 %, case 70 %, noise cancelling level 5 (probe 2026-12-02, serial replaced)",
+      "hex": "09ff0000010101db000101010201010302000804020008050530332e3631060530332e3631071031323036303030303030303030303030080200070a01310b0200000c2000000000000000000000000000000000000000000000000000000000000000000d02060f0e02060f0f020106100200061102020f120203041302040414020405190201021a010b1b05080100000024030000ff250205ff260200ff2703005a002c030001002e01772f01013001023306000000000000341b02010000000000007a443333333f010000000000007a443333333f3a01023f",
+      "expect": {
+        "command": "0101",
+        "tlvCount": 33,
+        "leftBattery": 80,
+        "rightBattery": 80,
+        "caseBattery": 70,
+        "leftCharging": false,
+        "rightCharging": false,
+        "caseCharging": false,
+        "leftFirmware": "03.61",
+        "rightFirmware": "03.61",
+        "noiseCancelingLevel": 5,
+        "wearingDetection": true,
+        "listeningMode": "noiseCanceling",
+        "inEar": true
+      }
+    },
     {
       "name": "state, firmware 03.61, both buds 90 %, case 50 %",
       "hex": "09ff0000010101f5000101010201010302000904020009050530332e3631060530332e3631071031323036303030303030303030303030080200050a016f0b0202000c2000000000000000000000000000000000000000000000000000000000000000000d02010f0e02000f0f0203061002060611020f0f12020f0f1302040414020404190201021a010b1b05080100400124030200ff250205ff260200ff27030150002c030001002e01652f01003001023306000000000000343504010000c0400000a0420000003f01000000400000484300002040010000c0bf008002446666a63f010000c03f00c073450000003f3a0101c9",
@@ -24,7 +72,8 @@
         "leftFirmware": "03.61",
         "rightFirmware": "03.61",
         "noiseCancelingLevel": 5,
-        "wearingDetection": true
+        "wearingDetection": true,
+        "listeningMode": "normal"
       }
     },
     {
@@ -42,7 +91,8 @@
         "leftFirmware": "03.61",
         "rightFirmware": "03.61",
         "noiseCancelingLevel": 5,
-        "wearingDetection": true
+        "wearingDetection": true,
+        "listeningMode": "normal"
       }
     }
   ],
@@ -50,6 +100,118 @@
     {
       "name": "bad checksum",
       "hex": "09ff0000010101f5000101010201010302000904020009050530332e3631060530332e3631071031323036303030303030303030303030080200050a016f0b0202000c2000000000000000000000000000000000000000000000000000000000000000000d02010f0e02000f0f0203061002060611020f0f12020f0f1302040414020404190201021a010b1b05080100400124030200ff250205ff260200ff27030150002c030001002e01652f01003001023306000000000000343504010000c0400000a0420000003f01000000400000484300002040010000c0bf008002446666a63f010000c03f00c073450000003f3a0101ca"
+    }
+  ],
+  "updates": [
+    {
+      "name": "sound modes push after a long press: transparency",
+      "applyTo": 0,
+      "hex": "09ff000001060112000150000000ff00ff71",
+      "expect": {
+        "command": "0601",
+        "listeningMode": "transparency",
+        "noiseCancelingLevel": 5,
+        "soundModes": "0150000000ff00ff"
+      }
+    },
+    {
+      "name": "sound modes push after a long press: normal",
+      "applyTo": 0,
+      "hex": "09ff000001060112000250000000ff00ff72",
+      "expect": {
+        "command": "0601",
+        "listeningMode": "normal",
+        "noiseCancelingLevel": 5,
+        "soundModes": "0250000000ff00ff"
+      }
+    },
+    {
+      "name": "sound modes push after a long press: noise cancelling",
+      "applyTo": 0,
+      "hex": "09ff000001060112000050000000ff00ff70",
+      "expect": {
+        "command": "0601",
+        "listeningMode": "noiseCanceling",
+        "noiseCancelingLevel": 5,
+        "soundModes": "0050000000ff00ff"
+      }
+    },
+    {
+      "name": "battery push, left 80 %, right 80 %, case 70 % (left/right order is a hypothesis)",
+      "applyTo": 0,
+      "hex": "09ff00000101030d0008080731",
+      "expect": {
+        "command": "0103",
+        "leftBattery": 80,
+        "rightBattery": 80,
+        "caseBattery": 70,
+        "listeningMode": "noiseCanceling",
+        "noiseCancelingLevel": 5,
+        "soundModes": "0050000000ff00ff"
+      }
+    },
+    {
+      "name": "set sound modes acknowledgement leaves the state unchanged",
+      "applyTo": 0,
+      "hex": "09ff00000106810a009a",
+      "expect": {
+        "command": "0681",
+        "leftBattery": 80,
+        "rightBattery": 80,
+        "caseBattery": 70,
+        "listeningMode": "noiseCanceling",
+        "noiseCancelingLevel": 5,
+        "soundModes": "0050000000ff00ff"
+      }
+    },
+    {
+      "name": "wear push: an earbud taken out of the ear",
+      "applyTo": 0,
+      "hex": "09ff00000101bc0c000100d3",
+      "expect": {
+        "command": "01bc",
+        "inEar": false,
+        "listeningMode": "noiseCanceling",
+        "noiseCancelingLevel": 5,
+        "soundModes": "0050000000ff00ff"
+      }
+    },
+    {
+      "name": "wear push: the earbud back in the ear",
+      "applyTo": 0,
+      "hex": "09ff00000101bc0c000101d4",
+      "expect": {
+        "command": "01bc",
+        "inEar": true,
+        "listeningMode": "noiseCanceling",
+        "noiseCancelingLevel": 5,
+        "soundModes": "0050000000ff00ff"
+      }
+    },
+    {
+      "name": "sound modes push when an earbud leaves the ear: the earbuds switch to normal",
+      "applyTo": 0,
+      "hex": "09ff000001060112000250000000ff00ff72",
+      "expect": {
+        "command": "0601",
+        "listeningMode": "normal",
+        "noiseCancelingLevel": 5,
+        "soundModes": "0250000000ff00ff"
+      }
+    },
+    {
+      "name": "battery push with the right earbud in the case (ff = unknown)",
+      "applyTo": 0,
+      "hex": "09ff00000101030d0008ff0728",
+      "expect": {
+        "command": "0103",
+        "leftBattery": 80,
+        "rightBattery": null,
+        "caseBattery": 70,
+        "listeningMode": "noiseCanceling",
+        "noiseCancelingLevel": 5,
+        "soundModes": "0050000000ff00ff"
+      }
     }
   ]
 }

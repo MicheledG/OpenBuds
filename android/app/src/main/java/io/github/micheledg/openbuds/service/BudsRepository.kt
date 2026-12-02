@@ -2,6 +2,8 @@
 package io.github.micheledg.openbuds.service
 
 import io.github.micheledg.openbuds.protocol.BudsState
+import io.github.micheledg.openbuds.protocol.Command
+import io.github.micheledg.openbuds.protocol.Packet
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,4 +28,17 @@ object BudsRepository {
 
     fun setState(state: BudsState) =
         _snapshot.update { it.copy(state = state, updatedAt = System.currentTimeMillis(), status = LinkStatus.Connected, error = null) }
+
+    /** Applies a packet from the earbuds. Returns false when the full state should be read. */
+    fun apply(packet: Packet): Boolean {
+        if (packet.command in BudsState.refreshTriggers) return false
+        val current = _snapshot.value.state
+        val next = when {
+            current != null -> current.applying(packet)
+            packet.command == Command.RequestState -> BudsState.fromStateBody(packet.body)
+            else -> return false
+        }
+        next?.let(::setState)
+        return true
+    }
 }

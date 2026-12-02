@@ -36,6 +36,10 @@ struct MenuContent: View {
                     BatteryView(label: "Right", battery: state.right, symbol: "earbud.right")
                     BatteryView(label: "Case", battery: state.caseBattery, symbol: "earbuds.case")
                 }
+                if state.inEar == false {
+                    Label("An earbud is out of the ear", systemImage: "ear")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Divider()
                 Text("Listening mode").font(.subheadline).foregroundStyle(.secondary)
                 HStack {
@@ -46,13 +50,25 @@ struct MenuContent: View {
                             .disabled(!controller.canWrite)
                     }
                 }
+                if let level = state.noiseCancelingLevel {
+                    Text("Noise cancelling level").font(.subheadline).foregroundStyle(.secondary)
+                    Picker("Noise cancelling level", selection: Binding(
+                        get: { level },
+                        set: { controller.setNoiseCancelingLevel($0) }
+                    )) {
+                        ForEach(1...5, id: \.self) { Text("\($0)").tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .disabled(!controller.canWrite || state.listeningMode != .noiseCanceling)
+                }
                 if !controller.canWrite {
                     Text("Changing the mode from the Mac is not available yet. Long-press an earbud to switch.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                }
-                if let level = state.noiseCancelingLevel {
-                    LabeledContent("Noise cancelling level", value: "\(level) of 5")
+                } else if state.listeningMode != .noiseCanceling {
+                    Text("The level applies in noise cancelling mode.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 if let wearing = state.wearingDetection {
                     LabeledContent("Pause when removed", value: wearing ? "On" : "Off")

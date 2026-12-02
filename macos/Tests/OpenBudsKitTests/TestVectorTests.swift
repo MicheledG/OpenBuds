@@ -21,11 +21,45 @@ final class TestVectorTests: XCTestCase {
             let rightFirmware: String
             let noiseCancelingLevel: Int
             let wearingDetection: Bool
+            let listeningMode: String
+            let inEar: Bool?
+        }
+        struct UpdateExpect: Decodable {
+            let command: String
+            let listeningMode: String
+            let noiseCancelingLevel: Int
+            let soundModes: String
+            /// Outer nil: not checked. Inner nil: JSON null, the level must be unknown.
+            let leftBattery: Int??
+            let rightBattery: Int??
+            let caseBattery: Int??
+            let inEar: Bool?
+
+            enum CodingKeys: String, CodingKey {
+                case command, listeningMode, noiseCancelingLevel, soundModes, leftBattery, rightBattery, caseBattery, inEar
+            }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                command = try c.decode(String.self, forKey: .command)
+                listeningMode = try c.decode(String.self, forKey: .listeningMode)
+                noiseCancelingLevel = try c.decode(Int.self, forKey: .noiseCancelingLevel)
+                soundModes = try c.decode(String.self, forKey: .soundModes)
+                func level(_ key: CodingKeys) throws -> Int?? {
+                    c.contains(key) ? .some(try c.decodeNil(forKey: key) ? nil : c.decode(Int.self, forKey: key)) : .none
+                }
+                leftBattery = try level(.leftBattery)
+                rightBattery = try level(.rightBattery)
+                caseBattery = try level(.caseBattery)
+                inEar = try c.decodeIfPresent(Bool.self, forKey: .inEar)
+            }
         }
         struct Inbound: Decodable { let name: String; let hex: String; let expect: Expect }
+        struct Update: Decodable { let name: String; let applyTo: Int; let hex: String; let expect: UpdateExpect }
         struct Invalid: Decodable { let name: String; let hex: String }
         let outbound: [Outbound]
         let inbound: [Inbound]
+        let updates: [Update]
         let invalid: [Invalid]
     }
 
@@ -72,8 +106,62 @@ final class TestVectorTests: XCTestCase {
                 XCTAssertEqual(state.rightFirmware, e.rightFirmware, i.name)
                 XCTAssertEqual(state.noiseCancelingLevel, e.noiseCancelingLevel, i.name)
                 XCTAssertEqual(state.wearingDetection, e.wearingDetection, i.name)
+                XCTAssertEqual(state.listeningMode, mode(e.listeningMode), i.name)
+                if let inEar = e.inEar { XCTAssertEqual(state.inEar, inEar, i.name) }
             }
         }
+    }
+
+    func mode(_ name: String) -> ListeningMode? {
+        ["noiseCanceling": .noiseCanceling, "transparency": .transparency, "normal": .normal][name]
+    }
+
+    func decodeOne(_ hex: String) throws -> Packet {
+        var decoder = PacketDecoder()
+        let packets = decoder.feed(Hex.decode(hex)!)
+        XCTAssertEqual(packets.count, 1, hex)
+        return try XCTUnwrap(packets.first)
+    }
+
+    func testUpdates() throws {
+        for v in try loadVectors() {
+            for u in v.updates {
+                let base = try XCTUnwrap(BudsState(stateBody: try decodeOne(v.inbound[u.applyTo].hex).body))
+                let packet = try decodeOne(u.hex)
+                let e = u.expect
+                XCTAssertEqual(packet.command, command(e.command), u.name)
+                let state = base.applying(packet) ?? base
+                XCTAssertEqual(state.listeningMode, mode(e.listeningMode), u.name)
+                XCTAssertEqual(state.noiseCancelingLevel, e.noiseCancelingLevel, u.name)
+                XCTAssertEqual(state.soundModes.map { Hex.encode($0.bytes) }, e.soundModes, u.name)
+                if let left = e.leftBattery { XCTAssertEqual(state.left?.percent, left, u.name) }
+                if let right = e.rightBattery { XCTAssertEqual(state.right?.percent, right, u.name) }
+                if let caseLevel = e.caseBattery { XCTAssertEqual(state.caseBattery?.percent, caseLevel, u.name) }
+                if let inEar = e.inEar { XCTAssertEqual(state.inEar, inEar, u.name) }
+            }
+        }
+    }
+
+    func testSoundModesEditKeepsUnknownBytes() throws {
+        let pushed = try XCTUnwrap(SoundModes(body: Hex.decode("0153000000ff00ff")!))
+        XCTAssertEqual(Hex.encode(pushed.with(noiseCancelingLevel: 2).bytes), "0123000000ff00ff")
+        XCTAssertEqual(Hex.encode(pushed.with(mode: .normal).bytes), "0253000000ff00ff")
+        XCTAssertEqual(Hex.encode(pushed.with(noiseCancelingLevel: 9).bytes), "0153000000ff00ff")
+        XCTAssertNil(SoundModes(body: Hex.decode("0350000000ff00ff")!))
+        XCTAssertNil(SoundModes(body: Hex.decode("0050000000ff00")!))
+    }
+
+    func testFullStateKeepsPushedBytes() throws {
+        let field = try loadVectors()[0].inbound[0].hex
+        let base = try XCTUnwrap(BudsState(stateBody: try decodeOne(field).body))
+        let pushed = try XCTUnwrap(base.applying(Packet(direction: .inbound, command: .soundModesUpdate, body: Hex.decode("01570000aaff00ff")!)))
+        let refreshed = try XCTUnwrap(pushed.applying(try decodeOne(field)))
+        XCTAssertEqual(refreshed.listeningMode, .noiseCanceling)
+        XCTAssertEqual(Hex.encode(refreshed.soundModes!.bytes), "00570000aaff00ff")
+    }
+
+    func testUndecodedPushesAskForTheFullState() {
+        XCTAssertTrue(BudsState.refreshTriggers.contains(Command(0x01, 0x02)))
     }
 
     func testInvalidPacketsAreDropped() throws {
@@ -93,8 +181,18 @@ final class TestVectorTests: XCTestCase {
     }
 
     func testOnlyTheStateRequestIsAllowedWhileWritesAreDisabled() {
+        XCTAssertFalse(WritePolicy.writesEnabledByDefault)
         XCTAssertTrue(WritePolicy.allows(Packet(direction: .outbound, command: .requestState)))
-        XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: Command(0x06, 0x81), body: [0, 0, 0, 0])))
+        XCTAssertFalse(WritePolicy.allows(SoundModes.template(mode: .transparency, noiseCancelingLevel: 5, transparencyMode: 0).setPacket()))
         XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: Command(0x01, 0x05))))
+    }
+
+    func testFieldTestAllowsOnlyWellFormedSoundModes() {
+        WritePolicy.fieldTestOverride = true
+        defer { WritePolicy.fieldTestOverride = false }
+        XCTAssertTrue(WritePolicy.allows(SoundModes.template(mode: .transparency, noiseCancelingLevel: 5, transparencyMode: 0).setPacket()))
+        XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: .setSoundModes, body: [0, 0, 0, 0])))
+        XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: .setSoundModes, body: Hex.decode("0000000000ff00ff")!)))
+        XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: Command(0x01, 0x81), body: [1])))
     }
 }

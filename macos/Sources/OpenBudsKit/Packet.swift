@@ -32,6 +32,17 @@ public struct Command: Hashable, Sendable, CustomStringConvertible {
     public var description: String { String(format: "%02x %02x", group, id) }
 
     public static let requestState = Command(0x01, 0x01)
+    /// Pushed by the earbuds: [left, right, case] battery levels.
+    public static let batteryUpdate = Command(0x01, 0x03)
+    /// Pushed when an earbud goes into or comes out of the case. Layout unknown.
+    public static let twsUpdate = Command(0x01, 0x02)
+    /// Pushed on charging changes by older models; not seen from the D1206 yet.
+    public static let chargingUpdate = Command(0x01, 0x04)
+    /// Pushed when an earbud is taken out of or put back in the ear: [01, in ear].
+    public static let wearUpdate = Command(0x01, 0xBC)
+    /// Pushed by the earbuds when the listening mode changes.
+    public static let soundModesUpdate = Command(0x06, 0x01)
+    public static let setSoundModes = Command(0x06, 0x81)
 }
 
 public struct Packet: Equatable, Sendable {

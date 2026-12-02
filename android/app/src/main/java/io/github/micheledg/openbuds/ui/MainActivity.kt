@@ -71,22 +71,43 @@ class MainActivity : ComponentActivity() {
                         BatteryCard(stringResource(R.string.right), Format.battery(state.right), Modifier.weight(1f))
                         BatteryCard(stringResource(R.string.case_label), Format.battery(state.case), Modifier.weight(1f))
                     }
+                    if (state.inEar == false) {
+                        Text(stringResource(R.string.out_of_ear), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    val canWrite = WritePolicy.writesEnabled && state.soundModes != null
                     Text(stringResource(R.string.listening_mode), style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ListeningMode.entries.forEach { mode ->
                             FilterChip(
                                 selected = state.listeningMode == mode,
-                                onClick = {},
-                                enabled = WritePolicy.WRITES_ENABLED,
-                                label = { Text(stringResource(mode.label())) },
+                                onClick = {
+                                    BudsService.start(context, BudsService.ACTION_SET_MODE) { putExtra(BudsService.EXTRA_MODE, mode.name) }
+                                },
+                                enabled = canWrite,
+                                label = { Text(stringResource(Format.modeLabel(mode))) },
                             )
                         }
                     }
-                    if (!WritePolicy.WRITES_ENABLED) {
+                    if (!canWrite) {
                         Text(stringResource(R.string.mode_not_available), style = MaterialTheme.typography.bodySmall)
                     }
-                    state.noiseCancelingLevel?.let {
-                        Text(stringResource(R.string.anc_level, it), style = MaterialTheme.typography.bodyMedium)
+                    state.noiseCancelingLevel?.let { current ->
+                        Text(stringResource(R.string.anc_level_title), style = MaterialTheme.typography.titleMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            (1..5).forEach { level ->
+                                FilterChip(
+                                    selected = current == level,
+                                    onClick = {
+                                        BudsService.start(context, BudsService.ACTION_SET_LEVEL) { putExtra(BudsService.EXTRA_LEVEL, level) }
+                                    },
+                                    enabled = canWrite && state.listeningMode == ListeningMode.NoiseCanceling,
+                                    label = { Text(level.toString()) },
+                                )
+                            }
+                        }
+                        if (canWrite && state.listeningMode != ListeningMode.NoiseCanceling) {
+                            Text(stringResource(R.string.anc_level_hint), style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                     state.wearingDetection?.let {
                         Text(
@@ -117,11 +138,5 @@ class MainActivity : ComponentActivity() {
                 Text(label, style = MaterialTheme.typography.labelMedium)
             }
         }
-    }
-
-    private fun ListeningMode.label(): Int = when (this) {
-        ListeningMode.NoiseCanceling -> R.string.mode_noise_canceling
-        ListeningMode.Transparency -> R.string.mode_transparency
-        ListeningMode.Normal -> R.string.mode_off
     }
 }

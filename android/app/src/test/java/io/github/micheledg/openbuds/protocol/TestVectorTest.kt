@@ -7,6 +7,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,8 +55,73 @@ class TestVectorTest {
                 assertEquals(name, e.getString("rightFirmware"), state.rightFirmware)
                 assertEquals(name, e.getInt("noiseCancelingLevel"), state.noiseCancelingLevel)
                 assertEquals(name, e.getBoolean("wearingDetection"), state.wearingDetection)
+                assertEquals(name, mode(e.getString("listeningMode")), state.listeningMode)
+                if (e.has("inEar")) assertEquals(name, e.getBoolean("inEar"), state.inEar)
             }
         }
+    }
+
+    private fun mode(name: String): ListeningMode? = when (name) {
+        "noiseCanceling" -> ListeningMode.NoiseCanceling
+        "transparency" -> ListeningMode.Transparency
+        "normal" -> ListeningMode.Normal
+        else -> null
+    }
+
+    private fun decodeOne(hex: String): Packet {
+        val packets = PacketDecoder().feed(Hex.decode(hex))
+        assertEquals(hex, 1, packets.size)
+        return packets[0]
+    }
+
+    @Test
+    fun updates() {
+        for (v in vectors) {
+            val inbound = v.getJSONArray("inbound")
+            val list = v.getJSONArray("updates")
+            for (i in 0 until list.length()) {
+                val item = list.getJSONObject(i)
+                val name = item.getString("name")
+                val e = item.getJSONObject("expect")
+                val base = BudsState.fromStateBody(decodeOne(inbound.getJSONObject(item.getInt("applyTo")).getString("hex")).body)!!
+                val packet = decodeOne(item.getString("hex"))
+                assertEquals(name, command(e.getString("command")), packet.command)
+                val state = base.applying(packet) ?: base
+                assertEquals(name, mode(e.getString("listeningMode")), state.listeningMode)
+                assertEquals(name, e.getInt("noiseCancelingLevel"), state.noiseCancelingLevel)
+                assertEquals(name, e.getString("soundModes"), state.soundModes?.let { Hex.encode(it.bytes) })
+                for ((key, battery) in listOf("leftBattery" to state.left, "rightBattery" to state.right, "caseBattery" to state.case)) {
+                    if (!e.has(key)) continue
+                    if (e.isNull(key)) assertNull(name, battery) else assertEquals(name, e.getInt(key), battery?.percent)
+                }
+                if (e.has("inEar")) assertEquals(name, e.getBoolean("inEar"), state.inEar)
+            }
+        }
+    }
+
+    @Test
+    fun soundModesEditKeepsUnknownBytes() {
+        val pushed = SoundModes.from(Hex.decode("0153000000ff00ff"))!!
+        assertEquals("0123000000ff00ff", Hex.encode(pushed.withNoiseCancelingLevel(2).bytes))
+        assertEquals("0253000000ff00ff", Hex.encode(pushed.withMode(ListeningMode.Normal).bytes))
+        assertEquals("0153000000ff00ff", Hex.encode(pushed.withNoiseCancelingLevel(9).bytes))
+        assertNull(SoundModes.from(Hex.decode("0350000000ff00ff")))
+        assertNull(SoundModes.from(Hex.decode("0050000000ff00")))
+    }
+
+    @Test
+    fun fullStateKeepsPushedBytes() {
+        val field = vectors[0].getJSONArray("inbound").getJSONObject(0).getString("hex")
+        val base = BudsState.fromStateBody(decodeOne(field).body)!!
+        val pushed = base.applying(Packet(Direction.Inbound, Command.SoundModesUpdate, Hex.decode("01570000aaff00ff")))!!
+        val refreshed = pushed.applying(decodeOne(field))!!
+        assertEquals(ListeningMode.NoiseCanceling, refreshed.listeningMode)
+        assertEquals("00570000aaff00ff", Hex.encode(refreshed.soundModes!!.bytes))
+    }
+
+    @Test
+    fun undecodedPushesAskForTheFullState() {
+        assertTrue(Command(0x01, 0x02) in BudsState.refreshTriggers)
     }
 
     @Test
@@ -79,8 +145,22 @@ class TestVectorTest {
 
     @Test
     fun onlyTheStateRequestIsAllowedWhileWritesAreDisabled() {
+        assertFalse(WritePolicy.WRITES_ENABLED_BY_DEFAULT)
         assertTrue(WritePolicy.allows(Packet(Direction.Outbound, Command.RequestState)))
-        assertFalse(WritePolicy.allows(Packet(Direction.Outbound, Command(0x06, 0x81), byteArrayOf(0, 0, 0, 0))))
+        assertFalse(WritePolicy.allows(SoundModes.template(ListeningMode.Transparency, 5, 0).setPacket()))
         assertFalse(WritePolicy.allows(Packet(Direction.Outbound, Command(0x01, 0x05))))
+    }
+
+    @Test
+    fun fieldTestAllowsOnlyWellFormedSoundModes() {
+        WritePolicy.fieldTestOverride = true
+        try {
+            assertTrue(WritePolicy.allows(SoundModes.template(ListeningMode.Transparency, 5, 0).setPacket()))
+            assertFalse(WritePolicy.allows(Packet(Direction.Outbound, Command.SetSoundModes, byteArrayOf(0, 0, 0, 0))))
+            assertFalse(WritePolicy.allows(Packet(Direction.Outbound, Command.SetSoundModes, Hex.decode("0000000000ff00ff"))))
+            assertFalse(WritePolicy.allows(Packet(Direction.Outbound, Command(0x01, 0x81), byteArrayOf(1))))
+        } finally {
+            WritePolicy.fieldTestOverride = false
+        }
     }
 }

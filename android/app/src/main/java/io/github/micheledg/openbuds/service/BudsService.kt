@@ -25,10 +25,12 @@ import androidx.lifecycle.lifecycleScope
 import io.github.micheledg.openbuds.R
 import io.github.micheledg.openbuds.bluetooth.BudsConnection
 import io.github.micheledg.openbuds.bluetooth.Earbuds
-import io.github.micheledg.openbuds.protocol.BudsState
 import io.github.micheledg.openbuds.protocol.Command
 import io.github.micheledg.openbuds.protocol.Direction
+import io.github.micheledg.openbuds.protocol.ListeningMode
 import io.github.micheledg.openbuds.protocol.Packet
+import io.github.micheledg.openbuds.protocol.SoundModes
+import io.github.micheledg.openbuds.protocol.WritePolicy
 import io.github.micheledg.openbuds.tile.ListeningModeTileService
 import io.github.micheledg.openbuds.ui.MainActivity
 import io.github.micheledg.openbuds.widget.BudsWidget
@@ -42,6 +44,7 @@ import kotlinx.coroutines.withContext
 class BudsService : LifecycleService() {
     private var connection: BudsConnection? = null
     private var pollJob: Job? = null
+    private var refreshJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -66,6 +69,14 @@ class BudsService : LifecycleService() {
         when (intent?.action) {
             ACTION_STOP -> stop()
             ACTION_REFRESH -> if (connection != null) requestState() else connect()
+            ACTION_SET_MODE -> intent.getStringExtra(EXTRA_MODE)
+                ?.let { name -> ListeningMode.entries.firstOrNull { it.name == name } }
+                ?.let { mode -> setSoundModes { it.withMode(mode) } }
+            ACTION_CYCLE_MODE -> setSoundModes { it.withMode(nextMode(it.mode)) }
+            ACTION_SET_LEVEL -> intent.getIntExtra(EXTRA_LEVEL, 0).takeIf { it in 1..5 }?.let { level ->
+                // The earbuds only apply the level in noise cancelling mode.
+                setSoundModes { if (it.mode == ListeningMode.NoiseCanceling) it.withNoiseCancelingLevel(level) else it }
+            }
             else -> if (connection == null) connect()
         }
         return START_NOT_STICKY
@@ -88,9 +99,7 @@ class BudsService : LifecycleService() {
         val conn = BudsConnection(
             device,
             onPacket = { packet ->
-                if (packet.command == Command.RequestState) {
-                    BudsState.fromStateBody(packet.body)?.let(BudsRepository::setState)
-                }
+                if (!BudsRepository.apply(packet)) scheduleRefresh()
             },
             onClosed = { error ->
                 Log.i(TAG, "control channel closed", error)
@@ -133,8 +142,34 @@ class BudsService : LifecycleService() {
         }
     }
 
+    /** Reads the full state shortly, once, however many pushes ask for it. */
+    private fun scheduleRefresh(delayMs: Long = 1_000) {
+        refreshJob?.cancel()
+        refreshJob = lifecycleScope.launch {
+            delay(delayMs)
+            requestState()
+        }
+    }
+
+    private fun setSoundModes(change: (SoundModes) -> SoundModes) {
+        val conn = connection ?: return
+        val current = BudsRepository.snapshot.value.state?.soundModes ?: return
+        val target = change(current)
+        if (!WritePolicy.writesEnabled || target == current) return
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                conn.send(target.setPacket())
+            } catch (e: Exception) {
+                Log.w(TAG, "sound modes command failed", e)
+            }
+        }
+        // The earbuds push 06 01 on a mode change; read the state too, so a level change shows.
+        scheduleRefresh()
+    }
+
     private fun stop() {
         pollJob?.cancel()
+        refreshJob?.cancel()
         connection?.close()
         connection = null
         if (BudsRepository.snapshot.value.status != LinkStatus.Failed) {
@@ -167,7 +202,7 @@ class BudsService : LifecycleService() {
         val disconnect = PendingIntent.getService(
             this, 2, Intent(this, BudsService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_earbuds)
             .setContentTitle(getString(R.string.device_name))
             .setContentText(Format.summary(this, snapshot))
@@ -177,6 +212,13 @@ class BudsService : LifecycleService() {
             .setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        if (WritePolicy.writesEnabled && snapshot.state?.soundModes != null) {
+            val cycle = PendingIntent.getService(
+                this, 3, Intent(this, BudsService::class.java).setAction(ACTION_CYCLE_MODE), PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(0, getString(R.string.action_next_mode), cycle)
+        }
+        return builder
             .addAction(0, getString(R.string.action_refresh), refresh)
             .addAction(0, getString(R.string.action_disconnect), disconnect)
             .build()
@@ -189,13 +231,22 @@ class BudsService : LifecycleService() {
         private const val POLL_INTERVAL_MS = 60_000L
         const val ACTION_REFRESH = "io.github.micheledg.openbuds.REFRESH"
         const val ACTION_STOP = "io.github.micheledg.openbuds.STOP"
+        const val ACTION_SET_MODE = "io.github.micheledg.openbuds.SET_MODE"
+        const val ACTION_CYCLE_MODE = "io.github.micheledg.openbuds.CYCLE_MODE"
+        const val ACTION_SET_LEVEL = "io.github.micheledg.openbuds.SET_LEVEL"
+        const val EXTRA_MODE = "mode"
+        const val EXTRA_LEVEL = "level"
+
+        /** Noise cancelling → transparency → normal → noise cancelling, like a long press. */
+        fun nextMode(mode: ListeningMode): ListeningMode =
+            ListeningMode.entries[(mode.ordinal + 1) % ListeningMode.entries.size]
 
         fun hasBluetoothPermission(context: Context) =
             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
-        fun start(context: Context, action: String? = null) {
+        fun start(context: Context, action: String? = null, extras: Intent.() -> Unit = {}) {
             try {
-                ContextCompat.startForegroundService(context, Intent(context, BudsService::class.java).setAction(action))
+                ContextCompat.startForegroundService(context, Intent(context, BudsService::class.java).setAction(action).apply(extras))
             } catch (e: Exception) {
                 // Android may refuse a foreground service started from the background.
                 Log.w(TAG, "could not start the service", e)
@@ -213,9 +264,17 @@ object Format {
     fun battery(b: io.github.micheledg.openbuds.protocol.Battery?): String =
         b?.let { "${it.percent}%" + if (it.isCharging) " ⚡" else "" } ?: "–"
 
-    fun summary(context: Context, snapshot: BudsSnapshot): String = when (snapshot.status) {
+    fun modeLabel(mode: ListeningMode): Int = when (mode) {
+        ListeningMode.NoiseCanceling -> R.string.mode_noise_canceling
+        ListeningMode.Transparency -> R.string.mode_transparency
+        ListeningMode.Normal -> R.string.mode_off
+    }
+
+    fun summary(context: Context, snapshot: BudsSnapshot, includeMode: Boolean = true): String = when (snapshot.status) {
         LinkStatus.Connected -> snapshot.state?.let {
-            context.getString(R.string.battery_summary, battery(it.left), battery(it.right), battery(it.case))
+            val battery = context.getString(R.string.battery_summary, battery(it.left), battery(it.right), battery(it.case))
+            val mode = it.listeningMode?.takeIf { includeMode }
+            mode?.let { m -> context.getString(modeLabel(m)) + " · " + battery } ?: battery
         } ?: context.getString(R.string.status_reading)
         LinkStatus.Connecting -> context.getString(R.string.status_connecting)
         LinkStatus.Disconnected -> context.getString(R.string.status_disconnected)
