@@ -21,6 +21,8 @@ final class BudsController: NSObject, ObservableObject {
     @Published private(set) var status: Status = .noEarbuds
     @Published private(set) var state: BudsState?
     @Published private(set) var lastUpdate: Date?
+    /// True from a Refresh click until the earbuds answer, so the click shows.
+    @Published private(set) var isRefreshing = false
 
     private var connection: RFCOMMConnection?
     private var connectNotification: IOBluetoothUserNotification?
@@ -37,11 +39,10 @@ final class BudsController: NSObject, ObservableObject {
     private let pollInterval: TimeInterval = 60
 
     private var refreshWork: DispatchWorkItem?
+    private var refreshTimeout: DispatchWorkItem?
 
     private var connectedModes: SoundModes? { status == .connected ? state?.soundModes : nil }
-    var canSetMode: Bool { WritePolicy.modeWritesEnabled && connectedModes != nil }
-    /// The earbuds only apply the level in noise cancelling mode.
-    var canSetLevel: Bool { WritePolicy.levelWritesEnabled && connectedModes?.mode == .noiseCanceling }
+    var availability: MenuAvailability { MenuAvailability(connectedModes: connectedModes) }
 
     /// Hidden setting for field tests of the mode and level commands:
     /// `defaults write io.github.micheledg.openbuds fieldTestWrites -bool true`.
@@ -56,6 +57,13 @@ final class BudsController: NSObject, ObservableObject {
 
     func refresh() {
         if connection?.isOpen == true {
+            isRefreshing = true
+            let timeout = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated { self?.isRefreshing = false }
+            }
+            refreshTimeout?.cancel()
+            refreshTimeout = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: timeout)
             requestState()
         } else if connection == nil {
             failedAttempts = 0
@@ -198,6 +206,10 @@ final class BudsController: NSObject, ObservableObject {
             scheduleRefresh(after: 0.2)
             next = nil
         }
+        if packet.command == .requestState {
+            refreshTimeout?.cancel()
+            isRefreshing = false
+        }
         guard let next else { return }
         state = next
         lastUpdate = Date()
@@ -206,6 +218,8 @@ final class BudsController: NSObject, ObservableObject {
     private func channelClosed() {
         pollTimer?.invalidate()
         refreshWork?.cancel()
+        refreshTimeout?.cancel()
+        isRefreshing = false
         retryWork?.cancel()
         connection = nil
         status = .disconnected
