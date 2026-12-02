@@ -3,7 +3,7 @@
 // association: a connected-device foreground service, which Android requires
 // to show a notification. With background presence set up, the companion
 // presence service hosts the channel instead and this service never runs.
-// See adr/0008-android-pixel-style-experience.md.
+// See adr/0009-android-pixel-style-experience.md.
 package io.github.micheledg.openbuds.service
 
 import android.content.Context

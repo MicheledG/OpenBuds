@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The earbuds' notifications: a Live Update only when there is something to
 // follow (the case charging, or always if the user asks), and a one-off alert
-// when a bud runs low. See adr/0008-android-pixel-style-experience.md and
+// when a bud runs low. See adr/0009-android-pixel-style-experience.md and
 // docs/design/android.md for the Live Update rules this follows.
 package io.github.micheledg.openbuds.service
 

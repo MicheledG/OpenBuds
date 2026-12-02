@@ -133,13 +133,23 @@ to be in-ear flags), so "in use" means "out of the case".
 
 ## Transparency during calls
 
-On by default. `AudioManager.addOnModeChangedListener` reports
-`MODE_IN_CALL` (phone) and `MODE_IN_COMMUNICATION` (VoIP: Meet, Zoom,
-Slack, WhatsApp...) without any phone permission. A 3-second debounce on
-both edges ignores short blips. On a call the buds switch to transparency;
-afterwards the previous mode comes back unless the user changed the mode
-during the call. Not yet checked on hardware: whether the firmware already
-changes mode on calls by itself.
+On by default, with a second switch for pausing media. Two callbacks, no
+phone or microphone permission: `AudioManager.addOnModeChangedListener`
+reports `MODE_IN_CALL` (phone) and `MODE_IN_COMMUNICATION` (VoIP: Meet,
+Zoom, Slack, WhatsApp...), and `registerAudioRecordingCallback` reports any
+app recording from a user-facing source (hotword detection excluded). After
+3 s the buds switch to transparency and playing media pauses; 5 s after the
+microphone is released the previous mode comes back, unless the user
+changed it meanwhile, and media resumes only if OpenBuds paused it. With
+notification access OpenBuds pauses and resumes each player through
+`MediaSessionManager`; without it, it takes transient audio focus. The
+same behaviour exists on macOS. Not yet checked on hardware: whether the
+firmware already changes mode on calls by itself.
+
+## Battery
+
+No polling, no alarms, no wake locks, no foreground service while
+disconnected. Design and measurements: `docs/design/android-power.md`.
 
 ## References
 

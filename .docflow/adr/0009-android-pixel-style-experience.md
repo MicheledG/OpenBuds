@@ -1,5 +1,5 @@
 ---
-adr: 0008
+adr: 0009
 title: Pixel-style Android experience — presence, connect sheet, Live Updates, expressive surfaces
 status: Proposed
 date: 2026-12-02
@@ -10,7 +10,7 @@ depends-on: [0003]
 tags: [android, ux]
 ---
 
-# ADR 0008 — Pixel-style Android experience — presence, connect sheet, Live Updates, expressive surfaces
+# ADR 0009 — Pixel-style Android experience — presence, connect sheet, Live Updates, expressive surfaces
 
 ## Context
 
@@ -92,7 +92,7 @@ right only, both).
 
 - adr/0003-android-quick-controls.md
 - adr/0007-device-profiles-for-soundcore-models.md
-- adr/0009-transparency-during-calls.md
+- adr/0008-transparency-and-pause-while-the-microphone-is-in-use.md
 - docs/design/android.md
 
 ## Revision History

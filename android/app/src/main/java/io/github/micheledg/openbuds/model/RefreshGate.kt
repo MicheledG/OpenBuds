@@ -2,7 +2,7 @@
 // Decides when to ask the earbuds for their full state. There is no polling:
 // the state is read when the channel opens, after a push the app cannot apply,
 // and when someone looks (screen on, app, tile), at most once per interval.
-// See adr/0008-android-pixel-style-experience.md.
+// See adr/0009-android-pixel-style-experience.md.
 package io.github.micheledg.openbuds.model
 
 class RefreshGate(private val minIntervalMs: Long = 30_000) {

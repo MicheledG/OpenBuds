@@ -2,7 +2,7 @@
 // Transparency during calls: switch to transparency when a call starts or the
 // microphone opens, pausing media that plays, and put the previous mode back
 // (and resume the media we paused) when it ends, unless the user changed the
-// mode meanwhile. See adr/0009-transparency-during-calls.md.
+// mode meanwhile. See adr/0008-transparency-and-pause-while-the-microphone-is-in-use.md.
 package io.github.micheledg.openbuds.model
 
 import io.github.micheledg.openbuds.protocol.ListeningMode
@@ -13,12 +13,15 @@ import io.github.micheledg.openbuds.protocol.ListeningMode
  * recording), the mode the buds report, and clock ticks; it answers with the
  * mode to write and whether to pause or resume media.
  *
- * Both edges are debounced by [debounceMs]: a call must hold for that long
- * before the switch, and must be over for that long before the restore, so
+ * Both edges are debounced: a call must hold for [startMs] before the switch,
+ * and must be over for [endMs] before the restore, so
  * short audio-mode blips (a notification sound, a VoIP app probing the mic)
  * do not flip the buds.
  */
-class CallTransparency(private val debounceMs: Long = DEFAULT_DEBOUNCE_MS) {
+class CallTransparency(
+    private val startMs: Long = DEFAULT_START_MS,
+    private val endMs: Long = DEFAULT_END_MS,
+) {
     /** What the controller does now. */
     data class Action(val mode: ListeningMode? = null, val pauseMedia: Boolean = false, val resumeMedia: Boolean = false)
 
@@ -53,8 +56,8 @@ class CallTransparency(private val debounceMs: Long = DEFAULT_DEBOUNCE_MS) {
     /** When the controller should call [tick] next, or null when nothing is pending. */
     val nextDeadline: Long?
         get() = when (val p = phase) {
-            is Phase.CallStarting -> p.since + debounceMs
-            is Phase.CallEnding -> p.since + debounceMs
+            is Phase.CallStarting -> p.since + startMs
+            is Phase.CallEnding -> p.since + endMs
             else -> null
         }
 
@@ -85,7 +88,7 @@ class CallTransparency(private val debounceMs: Long = DEFAULT_DEBOUNCE_MS) {
     /** Time passed. Returns what to do now, if anything. */
     fun tick(now: Long, mediaPlaying: Boolean = false, pauseMedia: Boolean = false): Action? {
         when (val p = phase) {
-            is Phase.CallStarting -> if (now - p.since >= debounceMs) {
+            is Phase.CallStarting -> if (now - p.since >= startMs) {
                 val current = reportedMode
                 val pause = pauseMedia && mediaPlaying
                 val switch = current != null && current != ListeningMode.Transparency
@@ -98,7 +101,7 @@ class CallTransparency(private val debounceMs: Long = DEFAULT_DEBOUNCE_MS) {
                 )
                 return Action(mode = if (switch) ListeningMode.Transparency else null, pauseMedia = pause).orNull()
             }
-            is Phase.CallEnding -> if (now - p.since >= debounceMs) {
+            is Phase.CallEnding -> if (now - p.since >= endMs) {
                 phase = Phase.Idle
                 val call = p.call
                 val restore = call.restore?.takeIf { !call.userChanged && reportedMode == ListeningMode.Transparency }
@@ -125,6 +128,7 @@ class CallTransparency(private val debounceMs: Long = DEFAULT_DEBOUNCE_MS) {
     }
 
     companion object {
-        const val DEFAULT_DEBOUNCE_MS = 3_000L
+        const val DEFAULT_START_MS = 3_000L
+        const val DEFAULT_END_MS = 5_000L
     }
 }

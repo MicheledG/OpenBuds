@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pauses media while a call or recording uses the microphone, and resumes only
-// what it paused. See adr/0009-transparency-during-calls.md.
+// what it paused. See adr/0008-transparency-and-pause-while-the-microphone-is-in-use.md.
 package io.github.micheledg.openbuds.service
 
 import android.content.ComponentName

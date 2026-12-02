@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Where the earbuds are, as far as the phone can tell. Drives the device
 // illustration, the state icon and the battery labels on every surface.
-// See adr/0008-android-pixel-style-experience.md and docs/design/android.md.
+// See adr/0009-android-pixel-style-experience.md and docs/design/android.md.
 package io.github.micheledg.openbuds.model
 
 import io.github.micheledg.openbuds.protocol.Battery

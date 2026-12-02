@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Sets up and removes the companion association that gives background presence.
-// See adr/0008-android-pixel-style-experience.md.
+// See adr/0009-android-pixel-style-experience.md.
 package io.github.micheledg.openbuds.service
 
 import android.annotation.SuppressLint

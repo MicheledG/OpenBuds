@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // When the earbuds get a notification, and whether it asks to be a Live Update.
-// See adr/0008-android-pixel-style-experience.md and docs/design/android.md.
+// See adr/0009-android-pixel-style-experience.md and docs/design/android.md.
 package io.github.micheledg.openbuds.model
 
 import io.github.micheledg.openbuds.service.BudsSnapshot

@@ -2,7 +2,7 @@
 // Background presence through the Companion Device Manager: the system binds
 // this service while the associated earbuds are connected and keeps the app
 // running, so the control channel needs no foreground-service notification.
-// See adr/0008-android-pixel-style-experience.md.
+// See adr/0009-android-pixel-style-experience.md.
 package io.github.micheledg.openbuds.service
 
 import android.companion.AssociationInfo

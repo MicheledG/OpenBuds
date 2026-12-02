@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// adr/0008-android-pixel-style-experience.md: presence, tile cycle and status policy.
+// adr/0009-android-pixel-style-experience.md: presence, tile cycle and status policy.
 package io.github.micheledg.openbuds.model
 
 import io.github.micheledg.openbuds.protocol.Battery

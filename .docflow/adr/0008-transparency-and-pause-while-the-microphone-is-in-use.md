@@ -55,14 +55,17 @@ Settings. Detection never reads audio and needs no microphone permission.
    microphone permission; pausing media needs the Accessibility permission
    and is skipped without it.
 6. Unit tests cover the switch / restore / user-change rules.
+7. On Android, detection uses `AudioManager` callbacks only: the audio mode
+   (`MODE_IN_CALL`, `MODE_IN_COMMUNICATION`) and the recording callback
+   (user-facing sources, not silenced, hotword excluded); no phone or
+   microphone permission. Media is paused through `MediaSessionManager` when
+   the user grants notification access, otherwise with transient audio
+   focus, and resumed only if OpenBuds paused it.
 
 ## Out of scope
 
 - Pausing when an earbud leaves the ear: the earbuds do this themselves.
 - Reading audio or transcribing anything.
-- Android: same behaviour, specified here, implemented separately (audio
-  focus / MediaSessionManager with the notification-listener permission,
-  else no resume).
 
 ## Open questions
 
@@ -72,12 +75,15 @@ Settings. Detection never reads audio and needs no microphone permission.
 
 - adr/0004-macos-menu-bar-app.md
 - docs/design/macos-menu.md (Calls and the microphone: limits)
+- adr/0009-android-pixel-style-experience.md
+- docs/design/android.md (Transparency during calls)
 
 ## Revision History
 
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-02 | r1 | claude (worker) | Initial draft from the owner's request. |
+| 2026-12-02 | r2 | claude (worker) | Android implementation: criterion 7, Android moved out of Out of scope. |
 
 ## Approvals
 

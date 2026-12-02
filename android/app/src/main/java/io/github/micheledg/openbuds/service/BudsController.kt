@@ -3,7 +3,7 @@
 // process alive while it is open: the companion presence service, bound by the
 // system while the earbuds are connected (no notification needed), or, without
 // a companion association, the connected-device foreground service.
-// See adr/0008-android-pixel-style-experience.md.
+// See adr/0009-android-pixel-style-experience.md.
 package io.github.micheledg.openbuds.service
 
 import android.Manifest
@@ -260,7 +260,7 @@ object BudsController {
         scheduleRefresh()
     }
 
-    // Transparency during calls and recordings (adr/0009-transparency-during-calls.md).
+    // Transparency during calls and recordings (adr/0008-transparency-and-pause-while-the-microphone-is-in-use.md).
 
     private var inCallMode = false
     private var recording = false

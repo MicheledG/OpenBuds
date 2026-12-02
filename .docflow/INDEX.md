@@ -12,5 +12,5 @@ Generated from each ADR's metadata block — do not edit by hand.
 | [0006](adr/0006-homebrew-tap-for-macos.md) | Homebrew tap for the macOS app, bumped by the release workflow | Proposed | 2026-12-02 | 0005 |
 | [0007](adr/0007-device-profiles-for-soundcore-models.md) | Device profiles for soundcore earbuds, verified and unverified | Proposed | 2026-12-02 | 0002 |
 | [0008](adr/0008-transparency-and-pause-while-the-microphone-is-in-use.md) | Transparency and media pause while the microphone is in use | Proposed | 2026-12-02 | 0004 |
-| [0008](adr/0008-android-pixel-style-experience.md) | Pixel-style Android experience — presence, connect sheet, Live Updates, expressive surfaces | Proposed | 2026-12-02 | 0003 |
-| [0009](adr/0009-transparency-during-calls.md) | Transparency during calls on Android | Proposed | 2026-12-02 | 0008 |
+| [0008](adr/0009-android-pixel-style-experience.md) | Pixel-style Android experience — presence, connect sheet, Live Updates, expressive surfaces | Proposed | 2026-12-02 | 0003 |
+| [0009](adr/0008-transparency-and-pause-while-the-microphone-is-in-use.md) | Transparency during calls on Android | Proposed | 2026-12-02 | 0008 |

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// adr/0009-transparency-during-calls.md, acceptance criteria 1–5.
+// adr/0008-transparency-and-pause-while-the-microphone-is-in-use.md, acceptance criteria 1–3 and 6.
 package io.github.micheledg.openbuds.model
 
 import io.github.micheledg.openbuds.protocol.ListeningMode.Normal
@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CallTransparencyTest {
-    private val machine = CallTransparency(debounceMs = 3_000)
+    private val machine = CallTransparency(startMs = 3_000, endMs = 3_000)
 
     @Test
     fun switchesToTransparencyAfterTheDebounceAndRestoresAfterTheCall() {
@@ -123,7 +123,7 @@ class CallTransparencyTest {
         machine.onCallAudio(false, 30_000)
         assertEquals(CallTransparency.Action(mode = NoiseCanceling), machine.tick(33_000))
 
-        val other = CallTransparency(3_000)
+        val other = CallTransparency(3_000, 3_000)
         other.onModeReported(NoiseCanceling)
         other.onCallAudio(true, 0)
         assertEquals(CallTransparency.Action(mode = Transparency), other.tick(3_000, mediaPlaying = true, pauseMedia = false))
@@ -143,5 +143,17 @@ class CallTransparencyTest {
         machine.onModeReported(NoiseCanceling)
         machine.onCallAudio(true, 1_000)
         assertEquals(4_000L, machine.nextDeadline)
+    }
+
+    @Test
+    fun defaultsSwitchAfterThreeSecondsAndRestoreAfterFive() {
+        val defaults = CallTransparency()
+        defaults.onModeReported(NoiseCanceling)
+        defaults.onCallAudio(inCall = true, now = 0)
+        assertEquals(Transparency, defaults.tick(3_000)?.mode)
+        defaults.onModeReported(Transparency)
+        defaults.onCallAudio(inCall = false, now = 10_000)
+        assertNull(defaults.tick(14_999))
+        assertEquals(NoiseCanceling, defaults.tick(15_000)?.mode)
     }
 }

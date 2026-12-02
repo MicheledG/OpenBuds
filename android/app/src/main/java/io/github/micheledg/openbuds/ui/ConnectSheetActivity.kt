@@ -2,7 +2,7 @@
 // The connect sheet: slides up when the earbuds connect, like the Pixel's
 // device-connected sheet, then goes away by itself. Needs background presence
 // (a companion app may start an activity from the background).
-// See adr/0008-android-pixel-style-experience.md.
+// See adr/0009-android-pixel-style-experience.md.
 package io.github.micheledg.openbuds.ui
 
 import android.content.Intent
