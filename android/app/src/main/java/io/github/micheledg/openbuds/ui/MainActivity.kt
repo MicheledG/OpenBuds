@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(stringResource(R.string.device_name), style = MaterialTheme.typography.headlineMedium)
+                Text(BudsService.deviceName(context, snapshot.profile), style = MaterialTheme.typography.headlineMedium)
                 Text(Format.summary(context, snapshot), style = MaterialTheme.typography.bodyLarge)
                 val state = snapshot.state
                 if (snapshot.status == LinkStatus.Connected && state != null) {
@@ -119,6 +119,7 @@ class MainActivity : ComponentActivity() {
                 }) {
                     Text(stringResource(if (snapshot.status == LinkStatus.Connected) R.string.action_refresh else R.string.action_connect))
                 }
+                UntestedControlsSetting(snapshot.profile)
                 Text(stringResource(R.string.disclaimer), style = MaterialTheme.typography.bodySmall)
             }
         }

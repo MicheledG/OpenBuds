@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Keeps the control channel to the Liberty Buds 2 while they are connected
+// Keeps the control channel to soundcore earbuds while they are connected
 // to this Mac and publishes their state to the menu. See
-// adr/0004-macos-menu-bar-app.md.
+// adr/0004-macos-menu-bar-app.md and adr/0007-device-profiles-for-soundcore-models.md.
 
 import Foundation
 import IOBluetooth
@@ -20,6 +20,10 @@ final class BudsController: NSObject, ObservableObject {
 
     @Published private(set) var status: Status = .noEarbuds
     @Published private(set) var state: BudsState?
+    /// The connected model, detected when the channel opens.
+    @Published private(set) var profile: DeviceProfile?
+    /// Model codes with untested controls enabled, mirrored from UserDefaults.
+    @Published private(set) var untestedControls: Set<String> = []
     @Published private(set) var lastUpdate: Date?
     /// True from a Refresh click until the earbuds answer, so the click shows.
     @Published private(set) var isRefreshing = false
@@ -42,7 +46,31 @@ final class BudsController: NSObject, ObservableObject {
     private var refreshTimeout: DispatchWorkItem?
 
     private var connectedModes: SoundModes? { status == .connected ? state?.soundModes : nil }
-    var availability: MenuAvailability { MenuAvailability(connectedModes: connectedModes) }
+    var availability: MenuAvailability {
+        MenuAvailability(connectedModes: connectedModes, profile: profile ?? .libertyBuds2)
+    }
+
+    /// The product name of the connected model, or a generic name.
+    var deviceName: String {
+        guard let profile else { return "soundcore earbuds" }
+        return profile.support == .unknown ? "soundcore earbuds" : "soundcore \(profile.displayName)"
+    }
+
+    /// Per-model setting "Enable untested controls for this model":
+    /// an array of model codes under this key.
+    static let untestedControlsKey = "untestedControls"
+
+    func untestedControlsEnabled(for profile: DeviceProfile) -> Bool {
+        untestedControls.contains(profile.modelCode)
+    }
+
+    /// Unverified models only; the unknown profile never writes whatever is stored here.
+    func setUntestedControls(_ enabled: Bool, for profile: DeviceProfile) {
+        guard profile.support == .unverified else { return }
+        if enabled { untestedControls.insert(profile.modelCode) } else { untestedControls.remove(profile.modelCode) }
+        UserDefaults.standard.set(untestedControls.sorted(), forKey: Self.untestedControlsKey)
+        WritePolicy.untestedControlsEnabled = untestedControls
+    }
 
     /// Hidden setting for field tests of the mode and level commands:
     /// `defaults write io.github.micheledg.openbuds fieldTestWrites -bool true`.
@@ -50,6 +78,8 @@ final class BudsController: NSObject, ObservableObject {
 
     func start() {
         WritePolicy.fieldTestOverride = UserDefaults.standard.bool(forKey: Self.fieldTestWritesKey)
+        untestedControls = Set(UserDefaults.standard.stringArray(forKey: Self.untestedControlsKey) ?? [])
+        WritePolicy.untestedControlsEnabled = untestedControls
         BluetoothAccess.requestIfNeeded()
         connectNotification = IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(deviceConnected(_:device:)))
         attachToConnectedEarbuds()
@@ -82,7 +112,7 @@ final class BudsController: NSObject, ObservableObject {
     }
 
     private func send(_ modes: SoundModes, from current: SoundModes) {
-        guard WritePolicy.allowsChange(from: current, to: modes) else { return }
+        guard let profile, WritePolicy.allowsChange(from: current, to: modes, profile: profile) else { return }
         do {
             try connection?.send(modes.setPacket())
         } catch {
@@ -133,6 +163,9 @@ final class BudsController: NSObject, ObservableObject {
         }
         status = .connecting
         let connection = RFCOMMConnection(device: device)
+        let detected = Earbuds.profile(for: device)
+        connection.profile = detected
+        profile = detected
         self.connection = connection
         connection.onPacket = { [weak self] packet in
             MainActor.assumeIsolated { self?.handle(packet) }
@@ -196,11 +229,15 @@ final class BudsController: NSObject, ObservableObject {
             scheduleRefresh(after: 1)
             return
         }
+        if packet.command == .requestState, profile?.support == .unknown {
+            refineUnknownProfile(stateBody: packet.body)
+        }
+        let model = profile ?? .unknown()
         let next: BudsState?
         if let state {
-            next = state.applying(packet)
+            next = state.applying(packet, profile: model)
         } else if packet.command == .requestState {
-            next = BudsState(stateBody: packet.body)
+            next = BudsState().applying(packet, profile: model)
         } else {
             // A push before the first full state: read it.
             scheduleRefresh(after: 0.2)
@@ -213,6 +250,15 @@ final class BudsController: NSObject, ObservableObject {
         guard let next else { return }
         state = next
         lastUpdate = Date()
+    }
+
+    /// Last detection step: the model digits a serial number starts with.
+    /// Only the digits are read; the serial number is never kept.
+    private func refineUnknownProfile(stateBody: [UInt8]) {
+        guard let digits = BudsState.modelDigits(stateBody: stateBody),
+              let found = DeviceCatalog.profile(serialNumber: digits) else { return }
+        profile = found
+        connection?.profile = found
     }
 
     private func channelClosed() {

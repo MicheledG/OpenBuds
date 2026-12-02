@@ -336,8 +336,14 @@ object WritePolicy {
         return fieldTestOverride
     }
 
-    fun canSetMode(state: BudsState?): Boolean = modeWritesEnabled && state?.soundModes != null
+    /**
+     * The model the service is connected to, set on connect; the tile, widget and app screen ask
+     * [canSetMode] and [canSetLevel] for it. See adr/0007-device-profiles-for-soundcore-models.md.
+     */
+    @Volatile var connectedProfile: DeviceProfile = DeviceProfile.LibertyBuds2
+
+    fun canSetMode(state: BudsState?): Boolean = canSetMode(state?.soundModes, connectedProfile)
 
     /** The earbuds only apply the level in noise cancelling mode. */
-    fun canSetLevel(state: BudsState?): Boolean = levelWritesEnabled && state?.soundModes?.mode == ListeningMode.NoiseCanceling
+    fun canSetLevel(state: BudsState?): Boolean = canSetLevel(state?.soundModes, connectedProfile)
 }

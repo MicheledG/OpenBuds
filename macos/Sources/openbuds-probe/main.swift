@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Probe for the Liberty Buds 2 (docs/research/probe-plan.md). `list` and
+// Probe for soundcore earbuds (docs/research/probe-plan.md). `list` and
 // `watch` are read-only: they send nothing but the state request
 // 08 ee 00 00 00 01 01 0a 00 02 and print what the earbuds answer or push.
 // `set` is the field test of the sound modes command: without --allow-write
 // it only prints the packet it would send. Serial numbers, device names and
-// Bluetooth addresses are masked in the output.
+// Bluetooth addresses are masked in the output, and so is the serial number
+// in fixed-layout state packets (any long run of letters and digits) and in
+// the 01 05 answer.
 
 import AppKit
 import Foundation
@@ -41,8 +43,36 @@ func option(_ name: String, _ fallback: Int) -> Int {
 
 func displayName(_ device: IOBluetoothDevice) -> String {
     let name = device.name ?? ""
-    // Default names only; a custom name may identify the owner.
-    return name.lowercased().contains("liberty buds 2") ? name : "<custom name>"
+    // Default names only ("soundcore <product>"); a custom name may identify the owner.
+    let isDefault = DeviceCatalog.all.flatMap(\.names).contains {
+        name.caseInsensitiveCompare("soundcore \($0)") == .orderedSame || name.caseInsensitiveCompare($0) == .orderedSame
+    }
+    return isDefault ? name : "<custom name>"
+}
+
+func describe(_ profile: DeviceProfile) -> String {
+    switch profile.support {
+    case .verified: return "\(profile.modelCode) \(profile.displayName) (tested)"
+    case .unverified: return "\(profile.modelCode) \(profile.displayName) (untested: read-only unless --allow-write)"
+    case .unknown: return "\(profile.modelCode) (not in OpenBuds' list: read-only)"
+    }
+}
+
+/// A fixed-layout state body with every serial-number-like run masked: any
+/// run of 12 or more ASCII letters and digits (serial numbers are 16; the
+/// firmware strings contain dots). The first four characters of a run (the
+/// model number) stay, the rest become "x".
+func maskedFixedState(_ body: [UInt8]) -> [UInt8] {
+    func isAlnum(_ b: UInt8) -> Bool { (0x30...0x39).contains(b) || (0x41...0x5A).contains(b) || (0x61...0x7A).contains(b) }
+    var out = body
+    var i = 0
+    while i < out.count {
+        var j = i
+        while j < out.count && isAlnum(out[j]) { j += 1 }
+        if j - i >= 12 { for k in (i + 4)..<j { out[k] = 0x78 } }
+        i = max(j, i + 1)
+    }
+    return out
 }
 
 func timestamp() -> String {
@@ -83,14 +113,15 @@ func reading(_ state: BudsState) -> String {
 }
 
 /// Describes a push the probe can decode.
-func describePush(_ packet: Packet) -> String? {
+func describePush(_ packet: Packet, profile: DeviceProfile) -> String? {
     switch packet.command {
     case .soundModesUpdate:
-        guard let modes = SoundModes(body: packet.body) else { return nil }
+        guard let modes = SoundModes(body: packet.body, layout: profile.soundModes) else { return nil }
         return "sound modes: \(modeName(modes.mode)), ANC level \(modes.noiseCancelingLevel.map(String.init) ?? "?")"
-    case .batteryUpdate where packet.body.count == 3:
-        let pct = { (b: UInt8) in b <= 10 ? "\(Int(b) * 10)%" : "unknown" }
-        return "battery: left \(pct(packet.body[0])), right \(pct(packet.body[1])), case \(pct(packet.body[2]))"
+    case .batteryUpdate where packet.body.count >= 2 && profile.support != .unknown:
+        let pct = { (b: UInt8) in profile.battery.percent(b).map { "\($0)%" } ?? "unknown" }
+        let caseText = profile.batteryPushHasCase && packet.body.count >= 3 ? ", case \(pct(packet.body[2]))" : ""
+        return "battery: left \(pct(packet.body[0])), right \(pct(packet.body[1]))" + caseText
     case .wearUpdate where packet.body.count == 2:
         return "ear event (not decoded)"
     case .setSoundModes where packet.body.isEmpty:
@@ -170,10 +201,10 @@ switch args[1] {
 case "list":
     print("Bluetooth access: \(BluetoothAccess.current)")
     let candidates = Earbuds.pairedCandidates()
-    if candidates.isEmpty { print("No paired earbuds found. Pair the Liberty Buds 2 with this Mac first.") }
+    if candidates.isEmpty { print("No paired earbuds found. Pair your soundcore earbuds with this Mac first.") }
     for (i, d) in candidates.enumerated() {
         let channel = Earbuds.controlChannelID(d).map { "yes (channel \($0))" } ?? "not in cached SDP records"
-        print("[\(i)] \(displayName(d))  connected: \(d.isConnected() ? "yes" : "no")  control service: \(channel)")
+        print("[\(i)] \(displayName(d))  connected: \(d.isConnected() ? "yes" : "no")  control service: \(channel)  model: \(describe(Earbuds.profile(for: d)))")
     }
     exit(0)
 
@@ -183,6 +214,9 @@ case "watch":
     let device = connectedEarbuds()
 
     let connection = RFCOMMConnection(device: device)
+    let profile = Earbuds.profile(for: device)
+    connection.profile = profile
+    print("model: \(describe(profile))")
     var previous: [UInt8: [UInt8]] = [:]
     var stateCount = 0
 
@@ -190,6 +224,17 @@ case "watch":
         print("\(timestamp())  <- \(packet.command)  \(packet.body.count) bytes")
         if packet.command.group == 0x0B {
             print("      body masked (multipoint packets carry other devices' addresses)")
+            return
+        }
+        if packet.command == .serialNumberAndFirmware {
+            print("      body masked (carries the serial number)")
+            return
+        }
+        if packet.command == .requestState, profile.stateLayout != .tlv {
+            stateCount += 1
+            print("      state, \(profile.stateLayout == .tlvIfPlausible ? "unknown" : "fixed") layout, serial masked:")
+            print("      raw: " + Hex.encode(maskedFixedState(packet.body), separator: " "))
+            if let state = BudsState(stateBody: packet.body, profile: profile) { print("      reading: " + reading(state)) }
             return
         }
         if packet.command == .requestState, let state = BudsState(stateBody: packet.body) {
@@ -204,7 +249,7 @@ case "watch":
             }
             for e in state.entries { previous[e.type] = e.value }
             print("      reading: " + reading(state))
-        } else if let text = describePush(packet) {
+        } else if let text = describePush(packet, profile: profile) {
             print("      " + text + "  (raw: " + Hex.encode(packet.body, separator: " ") + ")")
         } else if let entries = TLV.parse(packet.body), !entries.isEmpty, !packet.body.isEmpty {
             print("      as TLV:")
@@ -263,15 +308,19 @@ case "set":
     let allowWrite = flag("--allow-write")
     let device = connectedEarbuds()
     let connection = RFCOMMConnection(device: device)
+    let profile = Earbuds.profile(for: device)
+    connection.profile = profile
+    print("model: \(describe(profile))")
+    if profile.support == .unknown {
+        print("This model is not known to OpenBuds; the probe never writes to it. Run watch and share the log instead.")
+        exit(1)
+    }
     var state: BudsState?
     connection.onPacket = { packet in
-        let text = packet.command.group == 0x0B ? "body masked" : (describePush(packet) ?? "")
+        let masked = packet.command.group == 0x0B || packet.command == .serialNumberAndFirmware
+        let text = masked ? "body masked" : (describePush(packet, profile: profile) ?? "")
         print("\(timestamp())  <- \(packet.command)  \(packet.body.count) bytes  \(text)")
-        if let current = state {
-            state = current.applying(packet) ?? current
-        } else if packet.command == .requestState {
-            state = BudsState(stateBody: packet.body)
-        }
+        state = (state ?? BudsState()).applying(packet, profile: profile) ?? state
     }
     connection.onClose = {
         print("\(timestamp())  control channel closed by the earbuds")
@@ -302,7 +351,7 @@ case "set":
 
     openOrExit(connection, resetLink: flag("--reset-link"))
     guard let before = readState("before"), let current = before.soundModes else {
-        print("Could not read the sound modes from the state; nothing sent.")
+        print("Could not read the sound modes from the state; nothing sent. On models other than the Liberty Buds 2, switch the mode once on the earbuds while this runs so they push it, or run watch first.")
         exit(1)
     }
     var target = current
@@ -322,6 +371,8 @@ case "set":
         exit(0)
     }
     WritePolicy.fieldTestOverride = true
+    // --allow-write is the explicit opt-in for an untested model too.
+    if profile.support == .unverified { WritePolicy.untestedControlsEnabled = [profile.modelCode] }
     do {
         try connection.send(packet)
         print("\(timestamp())  -> 06 81  sent")
@@ -330,6 +381,7 @@ case "set":
         exit(1)
     }
     WritePolicy.fieldTestOverride = false
+    WritePolicy.untestedControlsEnabled = []
     // Print what the earbuds answer or push for 3 s, then read the state back.
     RunLoop.main.run(until: Date().addingTimeInterval(3))
     if let after = readState("after") {

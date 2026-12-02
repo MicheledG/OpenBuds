@@ -46,4 +46,49 @@ final class MenuAvailabilityTests: XCTestCase {
             XCTAssertTrue(MenuAvailability(connectedModes: modes(mode)).canSetMode)
         }
     }
+
+    // Unverified models (adr/0007-device-profiles-for-soundcore-models.md).
+
+    private func p40i(_ mode: ListeningMode) -> SoundModes {
+        SoundModes(body: [mode.rawValue, 0x30, 0, 0, 0, 0, 0], layout: DeviceCatalog.profile(modelCode: "A3955")!.soundModes)!
+    }
+
+    func testUnverifiedModelIsReadOnlyByDefaultWithAHint() {
+        WritePolicy.untestedControlsEnabled = []
+        let menu = MenuAvailability(connectedModes: p40i(.noiseCanceling), profile: DeviceCatalog.profile(modelCode: "A3955")!)
+        XCTAssertFalse(menu.canSetMode)
+        XCTAssertFalse(menu.canSetLevel)
+        XCTAssertEqual(menu.modeHint, "Controls for this model are untested. You can turn them on in Settings.")
+        XCTAssertNil(menu.levelHint)
+    }
+
+    func testUntestedControlsEnableOnlyThatModel() {
+        WritePolicy.untestedControlsEnabled = ["A3955"]
+        defer { WritePolicy.untestedControlsEnabled = [] }
+        let p40i = MenuAvailability(connectedModes: p40i(.noiseCanceling), profile: DeviceCatalog.profile(modelCode: "A3955")!)
+        XCTAssertTrue(p40i.canSetMode)
+        XCTAssertTrue(p40i.canSetLevel)
+        XCTAssertEqual(p40i.levelRange, 1...5)
+        let spaceA40 = DeviceCatalog.profile(modelCode: "A3936")!
+        let other = MenuAvailability(connectedModes: SoundModes(body: [0, 0x20, 0, 0, 0, 0], layout: spaceA40.soundModes), profile: spaceA40)
+        XCTAssertFalse(other.canSetMode)
+        XCTAssertEqual(other.levelRange, 1...3)
+    }
+
+    func testUnknownModelNeverOffersControls() {
+        WritePolicy.untestedControlsEnabled = ["unknown"]
+        defer { WritePolicy.untestedControlsEnabled = [] }
+        let unknown = DeviceProfile.unknown()
+        let menu = MenuAvailability(connectedModes: SoundModes(body: [1, 0x50, 0, 0, 0, 0xff, 0, 0xff], layout: unknown.soundModes), profile: unknown)
+        XCTAssertFalse(menu.canSetMode)
+        XCTAssertFalse(menu.canSetLevel)
+        XCTAssertNil(menu.levelRange)
+        XCTAssertNotNil(menu.modeHint)
+    }
+
+    func testModelWithoutNoiseCancellingShowsOnlyItsModes() {
+        let menu = MenuAvailability(connectedModes: nil, profile: DeviceCatalog.profile(modelCode: "A3930")!)
+        XCTAssertEqual(menu.listeningModes, [.transparency, .normal])
+        XCTAssertTrue(MenuAvailability(connectedModes: nil, profile: DeviceCatalog.profile(modelCode: "A3909")!).listeningModes.isEmpty)
+    }
 }
