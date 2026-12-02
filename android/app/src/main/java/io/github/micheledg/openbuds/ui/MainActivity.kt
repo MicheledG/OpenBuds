@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
         isVisible = true
         // A user who returns from system settings may have changed Live Updates or presence.
         systemRevision++
+        BudsController.refreshIfStale()
     }
 
     override fun onPause() {

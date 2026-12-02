@@ -104,4 +104,15 @@ class StateMappingTest {
         // A bud going into the case (level gone) is not low.
         assertNull(StatusPolicy.lowBatteryAlert(connected(30, 70, 60), connected(null, 70, 60)))
     }
+
+    @Test
+    fun stateIsReadAgainOnlyWhenStale() {
+        val gate = RefreshGate(minIntervalMs = 30_000)
+        assertTrue(gate.isStale(0))
+        gate.requested(1_000)
+        assertFalse(gate.isStale(20_000))
+        assertTrue(gate.isStale(31_000))
+        gate.reset()
+        assertTrue(gate.isStale(2_000))
+    }
 }

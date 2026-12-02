@@ -10,9 +10,11 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.AudioRecordingConfiguration
@@ -28,6 +30,7 @@ import io.github.micheledg.openbuds.bluetooth.BudsConnection
 import io.github.micheledg.openbuds.bluetooth.Earbuds
 import io.github.micheledg.openbuds.model.CallTransparency
 import io.github.micheledg.openbuds.model.DevicePresence
+import io.github.micheledg.openbuds.model.RefreshGate
 import io.github.micheledg.openbuds.protocol.Command
 import io.github.micheledg.openbuds.protocol.Direction
 import io.github.micheledg.openbuds.protocol.ListeningMode
@@ -49,19 +52,18 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @SuppressLint("StaticFieldLeak") // Holds the application context only.
 object BudsController {
     private const val TAG = "OpenBuds"
-    private const val POLL_INTERVAL_MS = 60_000L
 
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var connection: BudsConnection? = null
-    private var pollJob: Job? = null
+    private val freshness = RefreshGate()
+    private var screenReceiver: BroadcastReceiver? = null
     private var refreshJob: Job? = null
     private var callJob: Job? = null
     private var sheetShown = false
@@ -145,7 +147,9 @@ object BudsController {
                 withContext(Dispatchers.IO) { conn.open() }
                 connection = conn
                 BudsRepository.setStatus(LinkStatus.Connected)
-                startPolling()
+                freshness.reset()
+                requestState()
+                watchScreen(true)
                 watchCalls(AppSettings.settings.value.transparencyDuringCalls)
             } catch (e: Exception) {
                 Log.w(TAG, "could not open the control channel", e)
@@ -156,8 +160,8 @@ object BudsController {
     }
 
     fun disconnect() {
-        pollJob?.cancel()
         refreshJob?.cancel()
+        watchScreen(false)
         watchCalls(false)
         connection?.close()
         connection = null
@@ -165,6 +169,11 @@ object BudsController {
     }
 
     fun refresh() = requestState()
+
+    /** Someone is looking (screen on, app, tile): read the state unless it was read moments ago. */
+    fun refreshIfStale() {
+        if (connection != null && freshness.isStale(SystemClock.elapsedRealtime())) requestState()
+    }
 
     fun setMode(mode: ListeningMode) = setSoundModes { it.withMode(mode) }
 
@@ -198,19 +207,25 @@ object BudsController {
 
     fun connectedProfile(): DeviceProfile = BudsRepository.snapshot.value.profile ?: DeviceProfile.unknown()
 
-    private fun startPolling() {
-        pollJob?.cancel()
-        pollJob = scope.launch {
-            while (isActive) {
-                requestState()
-                // The earbuds do not push every change (charging, for one).
-                delay(POLL_INTERVAL_MS)
-            }
+    /**
+     * No polling. The earbuds push mode and battery changes but not every
+     * change (case charging, for one), so the state is read again when the
+     * screen turns on, which is when someone could see it.
+     */
+    private fun watchScreen(on: Boolean) {
+        screenReceiver?.let { app.unregisterReceiver(it) }
+        screenReceiver = null
+        if (!on) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = refreshIfStale()
         }
+        ContextCompat.registerReceiver(app, receiver, IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED)
+        screenReceiver = receiver
     }
 
     private fun requestState() {
         val conn = connection ?: return
+        freshness.requested(SystemClock.elapsedRealtime())
         scope.launch(Dispatchers.IO) {
             try {
                 conn.send(Packet(Direction.Outbound, Command.RequestState))

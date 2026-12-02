@@ -24,6 +24,7 @@ class ListeningModeTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         BudsController.init(this)
+        BudsController.refreshIfStale()
         update()
     }
 
