@@ -21,7 +21,9 @@ let package = Package(
                 "-Xlinker", Context.packageDirectory + "/Resources/probe-Info.plist",
             ])]
         ),
-        .executableTarget(name: "OpenBuds", dependencies: ["OpenBudsKit", "OpenBudsBluetooth"]),
+        .target(name: "OpenBudsUI", dependencies: ["OpenBudsKit"]),
+        .executableTarget(name: "OpenBuds", dependencies: ["OpenBudsKit", "OpenBudsBluetooth", "OpenBudsUI"]),
         .testTarget(name: "OpenBudsKitTests", dependencies: ["OpenBudsKit"]),
+        .testTarget(name: "OpenBudsUITests", dependencies: ["OpenBudsUI", "OpenBudsKit"]),
     ]
 )

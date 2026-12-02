@@ -12,17 +12,21 @@ struct UntestedControlsSetting: View {
 
     var body: some View {
         if let profile = controller.profile, profile.support != .verified {
-            Section("soundcore \(profile.support == .unknown ? "earbuds" : profile.displayName)") {
+            Section {
                 if profile.support == .unverified {
                     Toggle("Enable untested controls for this model", isOn: Binding(
                         get: { controller.untestedControlsEnabled(for: profile) },
                         set: { controller.setUntestedControls($0, for: profile) }
                     ))
-                    Text(Self.warning).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("OpenBuds does not know this model yet, so it only shows what it can read and never changes its settings.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    LabeledContent("Controls", value: "Read-only")
                 }
+            } header: {
+                Text("soundcore \(profile.support == .unknown ? "earbuds" : profile.displayName)")
+            } footer: {
+                Text(profile.support == .unverified ? Self.warning
+                     : "OpenBuds does not know this model yet, so it only shows what it can read and never changes its settings.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

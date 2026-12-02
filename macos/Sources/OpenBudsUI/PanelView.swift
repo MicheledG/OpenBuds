@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The menu bar panel. Layout and references: docs/design/macos-menu.md.
+
+import AppKit
+import OpenBudsKit
+import SwiftUI
+
+public struct PanelView: View {
+    let model: PanelModel
+    let actions: PanelActions
+
+    public init(model: PanelModel, actions: PanelActions) {
+        self.model = model
+        self.actions = actions
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(model.deviceName)
+                .font(.system(size: 15, weight: .bold))
+                .padding(.horizontal, PanelMetrics.inset)
+                .padding(.top, 12)
+                .padding(.bottom, 6)
+                .accessibilityAddTraits(.isHeader)
+            deviceRow
+            if let state = model.liveState {
+                PanelDivider()
+                batterySection(state)
+                if !model.availability.listeningModes.isEmpty {
+                    PanelDivider()
+                    modeSection(state)
+                }
+                if let level = state.noiseCancelingLevel, let levels = model.availability.levelRange {
+                    PanelDivider()
+                    LevelSection(level: level, levels: levels, enabled: model.availability.canSetLevel,
+                                 hint: model.availability.levelHint, setLevel: actions.setLevel)
+                }
+                if let wearing = state.wearingDetection {
+                    PanelDivider()
+                    wearingRow(wearing)
+                }
+            }
+            PanelDivider()
+            MenuRow(action: actions.openSettings) {
+                Text("OpenBuds Settings…")
+            }
+            MenuRow(action: actions.quit) {
+                HStack {
+                    Text("Quit OpenBuds")
+                    Spacer()
+                    Text("⌘Q").foregroundStyle(.secondary)
+                }
+            }
+            .keyboardShortcut("q")
+            .padding(.bottom, 8)
+        }
+        .font(.system(size: 13))
+        .frame(width: PanelMetrics.width)
+        .modifier(PanelBackground())
+        .onExitCommand(perform: actions.close)
+    }
+
+    // MARK: Device
+
+    private var deviceRow: some View {
+        HStack(spacing: 10) {
+            IconCircle(symbol: model.presence.symbolName, active: model.presence.isConnected)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(model.statusText)
+                    .foregroundStyle(model.presence.isConnected ? .primary : .secondary)
+                if let detail = detailText {
+                    Text(detail)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            deviceAction
+        }
+        .padding(.horizontal, PanelMetrics.inset)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var detailText: String? {
+        switch model.connection {
+        case .connected:
+            guard let date = model.lastUpdate else { return "Reading…" }
+            return "Updated \(date.formatted(date: .omitted, time: .shortened))"
+        case .failed(let message): return message
+        case .noEarbuds: return "Pair the earbuds in Bluetooth settings first."
+        case .disconnected, .connecting: return nil
+        }
+    }
+
+    @ViewBuilder private var deviceAction: some View {
+        switch model.connection {
+        case .connected:
+            Button(action: actions.refresh) {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .disabled(model.isRefreshing)
+            .help("Read the earbuds' state again")
+            .accessibilityLabel("Refresh")
+        case .disconnected, .failed:
+            Button("Connect", action: actions.connect)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .buttonBorderShape(.capsule)
+        case .connecting:
+            ProgressView().controlSize(.small)
+        case .noEarbuds:
+            Button("Bluetooth…", action: actions.openBluetoothSettings)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .buttonBorderShape(.capsule)
+        }
+    }
+
+    // MARK: Battery
+
+    private func batterySection(_ state: BudsState) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            SectionHeader("Battery")
+            batteryRow("Left", symbol: "earbud.left", battery: state.left, missing: "In case")
+            batteryRow("Right", symbol: "earbud.right", battery: state.right, missing: "In case")
+            batteryRow("Case", symbol: "earbuds.case", battery: state.caseBattery, missing: "—")
+        }
+    }
+
+    private func batteryRow(_ title: String, symbol: String, battery: Battery?, missing: String) -> some View {
+        HStack(spacing: 10) {
+            IconCircle(symbol: symbol)
+            Text(title)
+            Spacer()
+            if let battery {
+                BatteryCapsule(battery: battery)
+            } else {
+                Text(missing).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, PanelMetrics.inset)
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Listening mode
+
+    private func modeSection(_ state: BudsState) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SectionHeader("Listening Mode")
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(ListeningMode.panelOrder.filter(model.availability.listeningModes.contains), id: \.self) { mode in
+                    ModeButton(mode: mode, selected: state.listeningMode == mode) {
+                        actions.setMode(mode)
+                    }
+                }
+            }
+            .padding(.horizontal, PanelMetrics.inset - 4)
+            .disabled(!model.availability.canSetMode)
+            .help(model.availability.modeHint ?? "")
+            if let hint = model.availability.modeHint {
+                Text(hint)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, PanelMetrics.inset)
+            }
+        }
+        .padding(.bottom, 4)
+    }
+
+    // MARK: Wearing detection
+
+    private func wearingRow(_ wearing: Bool) -> some View {
+        HStack(spacing: 10) {
+            IconCircle(symbol: "ear", active: false)
+            Text("Pause When Removed")
+            Spacer()
+            Toggle("Pause When Removed", isOn: Binding(get: { wearing }, set: actions.setWearingDetection))
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .labelsHidden()
+                .disabled(!model.availability.canSetWearingDetection)
+        }
+        .padding(.horizontal, PanelMetrics.inset)
+        .padding(.vertical, 3)
+        .help(model.availability.canSetWearingDetection ? "" : "Read from the earbuds. Changing it from the Mac is not available yet.")
+    }
+}
+
+/// The noise-cancelling level as a stepped slider. It writes once, when the
+/// drag ends, and ticks the trackpad at every step.
+struct LevelSection: View {
+    let level: Int
+    let levels: ClosedRange<Int>
+    let enabled: Bool
+    let hint: String?
+    let setLevel: (Int) -> Void
+    @State private var dragging: Int?
+
+    var body: some View {
+        let shown = dragging ?? level
+        VStack(alignment: .leading, spacing: 6) {
+            SectionHeader("Noise Cancellation Level", trailing: "\(shown)")
+            StepSlider(value: shown, range: levels, enabled: enabled) { step, ended in
+                if ended {
+                    dragging = nil
+                    if step != level { setLevel(step) }
+                } else {
+                    if step != shown {
+                        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                    }
+                    dragging = step
+                }
+            }
+            .padding(.horizontal, PanelMetrics.inset)
+            .accessibilityLabel("Noise cancellation level")
+            if let hint {
+                Text(hint)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, PanelMetrics.inset)
+            }
+        }
+        .padding(.bottom, 4)
+    }
+}
+
+/// The system slider's look (accent track, white knob) drawn by hand, so it
+/// keeps its colour when the panel is not the key window, with a dot per step.
+struct StepSlider: View {
+    let value: Int
+    let range: ClosedRange<Int>
+    let enabled: Bool
+    /// (step, ended): called while dragging and once when the drag ends.
+    let onChange: (Int, Bool) -> Void
+
+    private let knob: CGFloat = 22
+    private let track: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { geo in
+            let usable = geo.size.width - knob
+            let steps = CGFloat(range.upperBound - range.lowerBound)
+            let x = usable * CGFloat(value - range.lowerBound) / steps
+            ZStack(alignment: .leading) {
+                Capsule().fill(.quaternary).frame(height: track)
+                Capsule()
+                    .fill(enabled ? AnyShapeStyle(Color(nsColor: .controlAccentColor)) : AnyShapeStyle(.tertiary))
+                    .frame(width: x + knob / 2, height: track)
+                ForEach(Array(range), id: \.self) { step in
+                    Circle()
+                        .fill(step <= value ? AnyShapeStyle(.white.opacity(0.7)) : AnyShapeStyle(.secondary))
+                        .frame(width: 3, height: 3)
+                        .offset(x: usable * CGFloat(step - range.lowerBound) / steps + knob / 2 - 1.5)
+                }
+                Circle()
+                    .fill(.white)
+                    .shadow(color: .black.opacity(0.25), radius: 1.5, y: 0.5)
+                    .overlay(Circle().strokeBorder(.black.opacity(0.06)))
+                    .frame(width: knob, height: knob)
+                    .offset(x: x)
+            }
+            .frame(height: knob)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { onChange(step(at: $0.location.x, usable: usable), false) }
+                .onEnded { onChange(step(at: $0.location.x, usable: usable), true) })
+        }
+        .frame(height: knob)
+        .opacity(enabled ? 1 : 0.5)
+        .allowsHitTesting(enabled)
+        .accessibilityElement()
+        .accessibilityValue("\(value) of \(range.upperBound)")
+        .accessibilityAdjustableAction { direction in
+            guard enabled else { return }
+            switch direction {
+            case .increment: if value < range.upperBound { onChange(value + 1, true) }
+            case .decrement: if value > range.lowerBound { onChange(value - 1, true) }
+            @unknown default: break
+            }
+        }
+    }
+
+    private func step(at x: CGFloat, usable: CGFloat) -> Int {
+        let steps = CGFloat(range.upperBound - range.lowerBound)
+        let fraction = min(max((x - knob / 2) / max(usable, 1), 0), 1)
+        return range.lowerBound + Int((fraction * steps).rounded())
+    }
+}

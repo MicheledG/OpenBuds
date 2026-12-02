@@ -20,8 +20,9 @@ paid Apple Developer account (`docs/research/distribution.md`).
 
 ## Capability statement
 
-OpenBuds for macOS is a menu-bar-only SwiftUI app (`MenuBarExtra`, no Dock
-icon). When the Liberty Buds 2 are connected to the Mac it opens the RFCOMM
+OpenBuds for macOS is a menu-bar-only SwiftUI app (no Dock icon) whose
+panel hangs under its menu bar item like the system's menu bar modules
+(design: `docs/design/macos-menu.md`). When the Liberty Buds 2 are connected to the Mac it opens the RFCOMM
 control channel through IOBluetooth and shows battery for each bud and the
 case, the listening mode with one control per mode, and the ANC level. A
 Settings window holds the device choice and launch at login. App Intents
@@ -43,9 +44,13 @@ expose "set listening mode" and "battery" to Shortcuts.
    current mode within 3 s of opening.
 3. Choosing a mode sends it and the menu reflects the buds' confirmation.
    Write actions stay disabled until the write command is confirmed.
-4. The menu bar icon changes with the mode.
+4. The menu bar icon shows where the earbuds are (disconnected, in the case,
+   left, right or both out) and its tooltip names the mode.
 5. Launch at login uses `SMAppService.mainApp`.
 6. Bluetooth permission is requested with a clear usage string.
+7. The panel opens right under the menu bar item, takes the first click,
+   shows the selected mode even when it is not the key window, and closes on
+   a click outside or Esc.
 
 ## Out of scope
 
@@ -67,6 +72,7 @@ expose "set listening mode" and "battery" to Shortcuts.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-02 | r1 | claude (worker) | Initial draft. |
+| 2026-12-02 | r2 | claude (worker) | Panel instead of `MenuBarExtra` (it never became key and could float); icon shows presence, not mode; criterion 7. |
 
 ## Approvals
 

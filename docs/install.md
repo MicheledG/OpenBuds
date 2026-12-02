@@ -30,10 +30,16 @@ brew trust micheledg/tap
 brew install --cask openbuds
 ```
 
-Upgrade with `brew upgrade --cask openbuds`. The first launch, and the first
-launch after each upgrade, needs the Gatekeeper step 3 below. macOS also asks
-for Bluetooth permission again after each upgrade, because every ad-hoc signed
-build looks like a new app.
+Upgrade with `brew upgrade --cask openbuds`. The cask removes the quarantine
+flag after installing, so there is no Gatekeeper prompt; Homebrew has already
+checked the download against the checksum in the cask. That skips the
+system's own check of an app that is not notarized, which is the tradeoff of
+this personal tap; install from a release (below) if you prefer the
+Gatekeeper prompt.
+
+Releases from 0.2.0 on are signed with the same self-signed certificate, so
+macOS keeps the Bluetooth permission across upgrades. Allow Bluetooth once
+more when you first upgrade from 0.1.x.
 
 ### From a release
 
@@ -45,6 +51,14 @@ build looks like a new app.
    OpenBuds and click **Open Anyway**. Alternatively, in Terminal:
    `xattr -dr com.apple.quarantine /Applications/OpenBuds.app`.
 4. Allow Bluetooth when asked. The earbuds icon appears in the menu bar.
+
+The release certificate is self-signed ("OpenBuds Release Signing", SHA-1
+`772AA3FBFE79B739F35DCB89DF77FA476DFB555C`). It is not trusted by macOS, so
+it does not replace the Gatekeeper step; it only gives every release the
+same code identity, which is what lets macOS remember the Bluetooth
+permission. Check a download with
+`codesign -d -r- /Applications/OpenBuds.app`: the requirement names that
+hash.
 
 ### From source (no Gatekeeper prompt)
 
@@ -63,6 +77,13 @@ Certificate, type Code Signing) and build with
 `OPENBUDS_SIGN_IDENTITY="<certificate name>" scripts/build-app.sh --install`.
 
 ## Release keys (maintainer)
+
+The macOS release certificate (self-signed, 20 years) lives only in the
+repository secrets `MACOS_SIGNING_P12` and `MACOS_SIGNING_P12_PASSWORD`; the
+release workflow refuses to publish an app signed with anything else. If it
+is ever lost, make a new one the same way (a code-signing certificate, PKCS#12),
+update the secrets and the hash in `.github/workflows/macos-release.yml` and
+above: users then allow Bluetooth once more.
 
 Create the Android release key once and keep it, with its passwords, in a
 password manager. Losing it means users must uninstall to update.
