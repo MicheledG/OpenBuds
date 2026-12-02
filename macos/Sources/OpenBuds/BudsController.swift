@@ -26,6 +26,12 @@ final class BudsController: NSObject, ObservableObject {
     private var connectNotification: IOBluetoothUserNotification?
     private var disconnectNotification: IOBluetoothUserNotification?
     private var pollTimer: Timer?
+    private var retryWork: DispatchWorkItem?
+    private var failedAttempts = 0
+    private var lastOpenTimedOut = false
+
+    /// Waits before reopening after a failed open: 2 s, 5 s, 15 s, then every 60 s.
+    private let retryDelays: [TimeInterval] = [2, 5, 15, 60]
 
     /// The earbuds may not push changes on their own; read the state this often.
     private let pollInterval: TimeInterval = 60
@@ -33,6 +39,7 @@ final class BudsController: NSObject, ObservableObject {
     var canWrite: Bool { WritePolicy.writesEnabled && status == .connected }
 
     func start() {
+        BluetoothAccess.requestIfNeeded()
         connectNotification = IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(deviceConnected(_:device:)))
         attachToConnectedEarbuds()
     }
@@ -40,7 +47,8 @@ final class BudsController: NSObject, ObservableObject {
     func refresh() {
         if connection?.isOpen == true {
             requestState()
-        } else {
+        } else if connection == nil {
+            failedAttempts = 0
             attachToConnectedEarbuds()
         }
     }
@@ -64,17 +72,42 @@ final class BudsController: NSObject, ObservableObject {
     }
 
     private func open(_ device: IOBluetoothDevice) {
+        guard connection == nil else { return }
+        retryWork?.cancel()
+        switch BluetoothAccess.current {
+        case .denied, .restricted:
+            status = .failed(BluetoothAccess.deniedMessage)
+            return
+        case .notDetermined:
+            // The permission prompt is showing; try again once it is answered.
+            status = .connecting
+            scheduleRetry(device, after: 2)
+            return
+        case .allowed:
+            break
+        }
         status = .connecting
         let connection = RFCOMMConnection(device: device)
+        self.connection = connection
         connection.onPacket = { [weak self] packet in
             MainActor.assumeIsolated { self?.handle(packet) }
         }
         connection.onClose = { [weak self] in
             MainActor.assumeIsolated { self?.channelClosed() }
         }
-        do {
-            try connection.open()
-            self.connection = connection
+        // A channel that never finishes opening is unstuck by reconnecting the link once.
+        let resetLink = lastOpenTimedOut
+        lastOpenTimedOut = false
+        connection.open(resetLink: resetLink) { [weak self] result in
+            MainActor.assumeIsolated { self?.opened(connection, device: device, result: result) }
+        }
+    }
+
+    private func opened(_ connection: RFCOMMConnection, device: IOBluetoothDevice, result: Result<Void, ConnectionError>) {
+        guard connection === self.connection else { return }
+        switch result {
+        case .success:
+            failedAttempts = 0
             status = .connected
             disconnectNotification = device.register(forDisconnectNotification: self, selector: #selector(deviceDisconnected(_:device:)))
             requestState()
@@ -82,9 +115,27 @@ final class BudsController: NSObject, ObservableObject {
             pollTimer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.requestState() }
             }
-        } catch {
-            status = .failed("\(error)")
+        case .failure(let error):
+            self.connection = nil
+            if case .timedOut(.channelOpen) = error { lastOpenTimedOut = true }
+            status = .failed(([error.description] + error.hints.prefix(1)).joined(separator: " "))
+            guard device.isConnected() else { return }
+            let delay = retryDelays[min(failedAttempts, retryDelays.count - 1)]
+            failedAttempts += 1
+            scheduleRetry(device, after: delay)
         }
+    }
+
+    private func scheduleRetry(_ device: IOBluetoothDevice, after delay: TimeInterval) {
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.connection == nil, device.isConnected() else { return }
+                self.open(device)
+            }
+        }
+        retryWork?.cancel()
+        retryWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func requestState() {
@@ -103,6 +154,7 @@ final class BudsController: NSObject, ObservableObject {
 
     private func channelClosed() {
         pollTimer?.invalidate()
+        retryWork?.cancel()
         connection = nil
         status = .disconnected
     }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Embedded into the openbuds-probe binary (__TEXT,__info_plist) so macOS
+     can ask for Bluetooth access on the probe's own behalf. -->
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.micheledg.openbuds.probe</string>
+	<key>CFBundleName</key>
+	<string>openbuds-probe</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.0.0</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>openbuds-probe reads the battery and listening mode of your earbuds over Bluetooth.</string>
+</dict>
+</plist>

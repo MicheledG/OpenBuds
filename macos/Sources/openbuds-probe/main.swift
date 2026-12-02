@@ -4,21 +4,26 @@
 // prints what the earbuds answer or push. Serial numbers, device names and
 // Bluetooth addresses are masked in the output.
 
+import AppKit
 import Foundation
 import IOBluetooth
 import OpenBudsBluetooth
 import OpenBudsKit
 
 setvbuf(stdout, nil, _IOLBF, 0)
+Responsibility.disclaimIfNeeded()
 
 let usage = """
 usage: openbuds-probe list
-       openbuds-probe watch [--device N] [--seconds S] [--poll S]
+       openbuds-probe watch [--device N] [--seconds S] [--poll S] [--reset-link]
 
-  list     paired earbuds that look supported, with their index
+  list     paired earbuds that look supported, with their index, and whether
+           this program may use Bluetooth
   watch    open the control channel, request the state once, then print every
            packet for S seconds (default 120). --poll S repeats the state
            request every S seconds (default: only at start and end).
+           --reset-link reconnects the earbuds' link before opening the
+           channel (audio drops for a few seconds).
 """
 
 func option(_ name: String, _ fallback: Int) -> Int {
@@ -48,12 +53,38 @@ func describe(_ entry: TLVEntry) -> String {
     return String(format: "%3d len %2d  ", entry.type, entry.value.count) + Hex.encode(entry.value, separator: " ") + ascii
 }
 
+func flag(_ name: String) -> Bool { CommandLine.arguments.contains(name) }
+
+/// Waits for the Bluetooth permission, prompting once if macOS has not asked yet.
+func ensureBluetoothAccess() {
+    if BluetoothAccess.current == .notDetermined {
+        print("Asking macOS for Bluetooth access; answer the prompt (Allow).")
+        BluetoothAccess.requestIfNeeded()
+        let deadline = Date().addingTimeInterval(60)
+        while BluetoothAccess.current == .notDetermined && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        }
+    }
+    switch BluetoothAccess.current {
+    case .allowed:
+        return
+    case .notDetermined:
+        print("Bluetooth access: no answer to the prompt. Run again and choose Allow.")
+    case .denied, .restricted:
+        print("Bluetooth access: denied for openbuds-probe. Turn it on in System Settings > Privacy & Security > Bluetooth, then run again.")
+    }
+    exit(1)
+}
+
+let menuBarAppRunning = NSRunningApplication.runningApplications(withBundleIdentifier: "io.github.micheledg.openbuds").contains { !$0.isTerminated }
+
 let args = CommandLine.arguments
 guard args.count >= 2 else { print(usage); exit(2) }
-let candidates = Earbuds.pairedCandidates()
 
 switch args[1] {
 case "list":
+    print("Bluetooth access: \(BluetoothAccess.current)")
+    let candidates = Earbuds.pairedCandidates()
     if candidates.isEmpty { print("No paired earbuds found. Pair the Liberty Buds 2 with this Mac first.") }
     for (i, d) in candidates.enumerated() {
         let channel = Earbuds.controlChannelID(d).map { "yes (channel \($0))" } ?? "not in cached SDP records"
@@ -65,6 +96,12 @@ case "watch":
     let index = option("--device", 0)
     let seconds = option("--seconds", 120)
     let poll = option("--poll", 0)
+    ensureBluetoothAccess()
+    if menuBarAppRunning {
+        print("The OpenBuds menu bar app is running and holds the control channel. Quit it (menu > Quit), then run again.")
+        exit(1)
+    }
+    let candidates = Earbuds.pairedCandidates()
     guard index < candidates.count else { print("No earbuds at index \(index). Run: openbuds-probe list"); exit(1) }
     let device = candidates[index]
     guard device.isConnected() else { print("The earbuds are paired but not connected. Connect them in Bluetooth settings."); exit(1) }
@@ -114,10 +151,29 @@ case "watch":
         }
     }
 
-    do {
-        try connection.open()
-    } catch {
+    connection.onLog = { print("\(timestamp())  \($0)") }
+
+    /// Opens the channel, pumping the main run loop until it completes.
+    func openChannel(resetLink: Bool) -> Result<Void, ConnectionError> {
+        var result: Result<Void, ConnectionError>?
+        connection.open(resetLink: resetLink) { result = $0 }
+        while result == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        return result!
+    }
+
+    var outcome = openChannel(resetLink: flag("--reset-link"))
+    // One quick retry covers a channel the earbuds were still releasing.
+    if case .failure(let error) = outcome, case .openFailed = error {
+        print("\(timestamp())  \(error) Retrying in 2 s.")
+        RunLoop.main.run(until: Date().addingTimeInterval(2))
+        outcome = openChannel(resetLink: false)
+    }
+    if case .failure(let error) = outcome {
         print("\(error)")
+        if case .timedOut(.channelOpen) = error, !flag("--reset-link") {
+            print("  - Run again with --reset-link to reconnect the earbuds' link once.")
+        }
+        error.hints.forEach { print("  - \($0)") }
         exit(1)
     }
     print("\(timestamp())  control channel open; watching for \(seconds) s. Use the earbuds now.")
