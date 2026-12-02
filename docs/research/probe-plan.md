@@ -7,7 +7,8 @@ only decoded facts (with fake identifiers) go into
 
 ## Step 1 — read-only probe from the Mac
 
-Tool: `tools/probe-macos` (Swift command-line tool). It opens the vendor
+Tool: `openbuds-probe`, in the macOS Swift package (`cd macos && swift run
+openbuds-probe watch`). It opens the vendor
 RFCOMM channel, sends **only** the state request `08 ee 00 00 00 01 01 0a 00
 02`, and prints every packet the buds send for a fixed time, decoded as
 TLV. It has no code path that sends anything else. Serial numbers and
