@@ -62,6 +62,7 @@ extension WritePolicy {
     /// while the model allows writes.
     public static func allows(_ packet: Packet, profile: DeviceProfile) -> Bool {
         if packet.command == .requestState && packet.body.isEmpty { return true }
+        if packet.command == .setWearingDetection { return allowsWearing(packet, profile: profile) }
         guard profileAllowsWrites(profile), packet.command == .setSoundModes,
               let modes = SoundModes(body: packet.body, layout: profile.soundModes), modes.isWritable,
               profile.listeningModes.contains(modes.mode)
@@ -92,5 +93,38 @@ extension WritePolicy {
     public static func canSetLevel(_ modes: SoundModes?, profile: DeviceProfile) -> Bool {
         guard let modes, profileAllowsWrites(profile), modes.levelRange != nil, modes.mode == .noiseCanceling else { return false }
         return profile.support == .verified ? levelWritesEnabled : true
+    }
+}
+
+// Wearing detection ("Pause when removed"). See docs/research/probe-plan.md, step 2c.
+extension WritePolicy {
+    /// Not field-tested yet: the apps keep the toggle disabled until it is.
+    public static let wearingWritesEnabledByDefault = false
+
+    public static var wearingWritesEnabled: Bool { wearingWritesEnabledByDefault || fieldTestOverride }
+
+    /// The set packet: 01 81 with one byte, 01 on and 00 off unless the
+    /// field test shows the D1206 wants another value.
+    public static func wearingDetectionPacket(enabled: Bool) -> Packet {
+        wearingDetectionPacket(byte: enabled ? 0x01 : 0x00)
+    }
+
+    /// The probe's raw form, to restore the exact byte entry 58 read before.
+    public static func wearingDetectionPacket(byte: UInt8) -> Packet {
+        Packet(direction: .outbound, command: .setWearingDetection, body: [byte])
+    }
+
+    /// Whether the transport may send this wearing-detection packet: one
+    /// byte of 0-2, to a verified model, while the write is enabled.
+    public static func allowsWearing(_ packet: Packet, profile: DeviceProfile) -> Bool {
+        guard packet.command == .setWearingDetection, packet.body.count == 1, packet.body[0] <= 2 else { return false }
+        return profile.support == .verified && wearingWritesEnabled
+    }
+
+    /// The capability the UI binds a "Pause when removed" toggle to: the
+    /// model is verified, the earbuds reported the setting, and the write
+    /// passed its field test (or the field-test override is on).
+    public static func canSetWearingDetection(_ state: BudsState?, profile: DeviceProfile) -> Bool {
+        profile.support == .verified && wearingWritesEnabled && state?.wearingDetection != nil
     }
 }

@@ -11,9 +11,10 @@ public struct MenuAvailability: Equatable, Sendable {
     /// The connected model's profile.
     public let profile: DeviceProfile
 
-    public init(connectedModes: SoundModes?, profile: DeviceProfile = .libertyBuds2) {
+    public init(connectedModes: SoundModes?, profile: DeviceProfile = .libertyBuds2, state: BudsState? = nil) {
         self.connectedModes = connectedModes
         self.profile = profile
+        self.state = state
     }
 
     /// Listening-mode buttons: mode switching passed its field test on the
@@ -22,6 +23,14 @@ public struct MenuAvailability: Equatable, Sendable {
 
     /// Noise-cancelling level: the earbuds only apply it in noise cancelling mode.
     public var canSetLevel: Bool { WritePolicy.canSetLevel(connectedModes, profile: profile) }
+
+    /// The earbuds' state, for controls that depend on more than the sound modes.
+    public let state: BudsState?
+
+    /// "Pause when removed" toggle: off in the apps until its field test passes.
+    public var canSetWearingDetection: Bool {
+        connectedModes != nil && WritePolicy.canSetWearingDetection(state, profile: profile)
+    }
 
     /// The listening modes to show for this model.
     public var listeningModes: [ListeningMode] { profile.listeningModes }

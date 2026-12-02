@@ -239,6 +239,7 @@ fun WritePolicy.profileAllowsWrites(profile: DeviceProfile): Boolean = when (pro
 /** The transport check for a given model; the state request is always allowed. */
 fun WritePolicy.allows(packet: Packet, profile: DeviceProfile): Boolean {
     if (packet.command == Command.RequestState && packet.body.isEmpty()) return true
+    if (packet.command == Command.SetWearingDetection) return allowsWearing(packet, profile)
     if (!profileAllowsWrites(profile) || packet.command != Command.SetSoundModes) return false
     val modes = SoundModes.from(packet.body, profile.soundModes) ?: return false
     if (!modes.isWritable || modes.mode !in profile.listeningModes) return false
@@ -268,3 +269,19 @@ fun WritePolicy.canSetLevel(modes: SoundModes?, profile: DeviceProfile): Boolean
     if (modes == null || !profileAllowsWrites(profile) || modes.levelRange == null || modes.mode != ListeningMode.NoiseCanceling) return false
     return if (profile.support == SupportStatus.Verified) levelWritesEnabled else true
 }
+
+/** Wearing detection set packet: 01 81 with 01 (on) or 00 (off). See docs/research/probe-plan.md, step 2c. */
+fun WritePolicy.wearingDetectionPacket(enabled: Boolean): Packet = wearingDetectionPacket(if (enabled) 1 else 0)
+
+fun WritePolicy.wearingDetectionPacket(byte: Int): Packet =
+    Packet(Direction.Outbound, Command.SetWearingDetection, byteArrayOf(byte.toByte()))
+
+/** One byte of 0-2, to a verified model, while the write is enabled. */
+fun WritePolicy.allowsWearing(packet: Packet, profile: DeviceProfile): Boolean {
+    if (packet.command != Command.SetWearingDetection || packet.body.size != 1 || (packet.body[0].toInt() and 0xFF) > 2) return false
+    return profile.support == SupportStatus.Verified && wearingWritesEnabled
+}
+
+/** Verified model, the earbuds reported the setting, and the write passed its field test (or the override is on). */
+fun WritePolicy.canSetWearingDetection(state: BudsState?, profile: DeviceProfile): Boolean =
+    profile.support == SupportStatus.Verified && wearingWritesEnabled && state?.wearingDetection != null

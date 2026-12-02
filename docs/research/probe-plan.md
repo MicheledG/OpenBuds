@@ -92,3 +92,40 @@ writes are now on by default.
 The `btsnoop_hci.log` inside the zip is parsed locally into the RFCOMM
 payloads; only the command bytes for each action are recorded in the
 protocol notes.
+
+### Step 2c — wearing detection ("Pause when removed")
+
+The write is `01 81` with one byte. It comes from OpenSCQ30, where the same
+command sets wearing detection on older models and auto play/pause on newer
+ones; nobody has tested it on a Liberty Buds 2. State entry 58 is the
+likely reading, but it reads `02` on the owner's unit and `01` in a
+published capture, so which bytes mean on and off is not known yet. The
+apps keep the toggle disabled until this test passes. Quit the menu bar app
+first; earbuds in both ears.
+
+1. Read only: run `swift run openbuds-probe watch --poll 5`, then in the
+   vendor app turn **Pause when removed** off, wait 10 s, and turn it back on.
+   Note entry 58 for off and for on (the probe prints changed entries).
+2. Dry run: `swift run openbuds-probe set --wearing off`. It prints entry 58
+   and the packet `08 ee 00 00 00 01 81 0b 00 00 83`, and sends nothing.
+3. Turn it off: `swift run openbuds-probe set --wearing off --allow-write`.
+   Expected: an empty `01 81` acknowledgement and
+   `RESULT: entry 58 now reads the byte sent.` (or `changed, but not to the
+   byte sent` if the earbuds use their own value: note it). Take one bud out:
+   playback should no longer pause.
+4. Turn it back on: `swift run openbuds-probe set --wearing on --allow-write`
+   (`08 ee 00 00 00 01 81 0b 00 01 84`). If step 1 showed a different "on"
+   value, send that byte instead, e.g. `--wearing 02 --allow-write`.
+   Take one bud out: playback should pause again.
+5. Restore: if entry 58 does not read what it read in step 1, send that byte
+   with `--wearing <byte> --allow-write`, or turn the setting off and on in
+   the vendor app.
+
+If the earbuds do not acknowledge, disconnect, or entry 58 changes in an
+unexpected way, stop, restore with the vendor app and report the log.
+
+Result: not run yet. When it passes, `wearingWritesEnabledByDefault`
+(Swift) and `WEARING_WRITES_ENABLED_BY_DEFAULT` (Kotlin) become `true`, the
+packet vectors lose their "not field-tested" note, and the apps' toggle
+binds to `MenuAvailability.canSetWearingDetection` (macOS) and
+`WritePolicy.canSetWearingDetection(state)` (Android).
