@@ -134,10 +134,9 @@ class ProfileVectorTest {
             val name = item.getString("name")
             val p = profile(item.getString("model"))
             WritePolicy.untestedControlsEnabled = if (item.getBoolean("untestedEnabled")) setOf(p.modelCode) else emptySet()
-            val current = SoundModes.from(Hex.decode(item.getString("current")), p.soundModes)
-            assertNotNull(name, current)
-            current!!
-            var target = current
+            val current: SoundModes = SoundModes.from(Hex.decode(item.getString("current")), p.soundModes)
+                ?: throw AssertionError("$name: current body does not parse")
+            var target: SoundModes = current
             mode(item.optString("mode", ""))?.let { target = target.withMode(it) }
             if (item.has("level")) target = target.withNoiseCancelingLevel(item.getInt("level"))
             val allowed = WritePolicy.allowsChange(current, target, p) && WritePolicy.allows(target.setPacket(), p)
