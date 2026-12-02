@@ -1,31 +1,83 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import Combine
 import OpenBudsKit
 import ServiceManagement
 import SwiftUI
 
 @main
 struct OpenBudsApp: App {
-    @StateObject private var controller = BudsController()
+    @NSApplicationDelegateAdaptor(MenuBarController.self) private var menuBar
 
     var body: some Scene {
-        MenuBarExtra {
-            MenuContent(controller: controller)
-                .task { controller.start() }
-        } label: {
-            Image(systemName: controller.status == .connected ? "earbuds" : "earbuds.case")
-        }
-        .menuBarExtraStyle(.window)
+        // The menu and the Settings window are AppKit-managed (see
+        // MenuBarController); an app needs at least one scene.
+        Settings { EmptyView() }
+    }
+}
 
-        Settings {
-            SettingsView()
+/// The menu bar item and its popover. A SwiftUI MenuBarExtra window in an app
+/// with no Dock icon never became key: it drew greyed out, its buttons
+/// swallowed clicks, and it could end up floating away from the icon. An
+/// NSPopover stays anchored under the icon, closes on a click outside or Esc,
+/// and the app activates while it shows.
+@MainActor
+final class MenuBarController: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+    private let controller = BudsController()
+    private var statusItem: NSStatusItem!
+    private let popover = NSPopover()
+    private var settingsWindow: NSWindow?
+    private var statusObserver: AnyCancellable?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem.button?.action = #selector(togglePopover(_:))
+        statusItem.button?.target = self
+        statusObserver = controller.$status.sink { [weak self] status in
+            let name = status == .connected ? "earbuds" : "earbuds.case"
+            self?.statusItem.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "OpenBuds")
         }
+
+        popover.behavior = .transient
+        popover.animates = false
+        popover.delegate = self
+        popover.contentViewController = NSHostingController(rootView: MenuContent(
+            controller: controller,
+            openSettings: { [weak self] in self?.showSettings() },
+            close: { [weak self] in self?.popover.performClose(nil) }
+        ))
+        controller.start()
+    }
+
+    @objc private func togglePopover(_ sender: NSStatusBarButton) {
+        if popover.isShown {
+            popover.performClose(sender)
+            return
+        }
+        NSApp.activate()
+        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+    }
+
+    private func showSettings() {
+        popover.performClose(nil)
+        if settingsWindow == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+            window.title = "OpenBuds Settings"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        NSApp.activate()
+        settingsWindow?.makeKeyAndOrderFront(nil)
     }
 }
 
 struct MenuContent: View {
     @ObservedObject var controller: BudsController
-    @Environment(\.openSettings) private var openSettings
+    let openSettings: () -> Void
+    let close: () -> Void
 
     var body: some View {
         let availability = controller.availability
@@ -78,12 +130,7 @@ struct MenuContent: View {
             HStack {
                 Button(controller.isRefreshing ? "Refreshing…" : "Refresh") { controller.refresh() }
                     .disabled(!availability.canRefresh || controller.isRefreshing)
-                Button("Settings…") {
-                    // A menu bar app is never the active app on its own; without
-                    // this the Settings window opens behind the frontmost app.
-                    NSApp.activate()
-                    openSettings()
-                }
+                Button("Settings…") { openSettings() }
                 .disabled(!availability.canOpenSettings)
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
@@ -93,7 +140,7 @@ struct MenuContent: View {
         }
         .padding(14)
         .frame(width: 320)
-        .background(KeyWindowActivator())
+        .onExitCommand { close() }
     }
 
     @ViewBuilder private var statusLine: some View {
@@ -112,44 +159,6 @@ struct MenuContent: View {
             }
         case .failed(let message):
             Text(message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
-/// Makes the menu window the key window of the active app each time it shows.
-/// The app has no Dock icon, so opening the menu does not activate it: the
-/// window then draws as inactive (everything greyed) and its buttons swallow
-/// clicks instead of acting on them.
-struct KeyWindowActivator: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { ActivatingView() }
-    func updateNSView(_ nsView: NSView, context: Context) {}
-
-    final class ActivatingView: NSView {
-        private var observer: NSObjectProtocol?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-            observer = nil
-            guard let window else { return }
-            observer = NotificationCenter.default.addObserver(
-                forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
-            ) { [weak window] _ in
-                MainActor.assumeIsolated {
-                    guard let window, window.occlusionState.contains(.visible) else { return }
-                    Self.activate(window)
-                }
-            }
-            if window.isVisible { Self.activate(window) }
-        }
-
-        static func activate(_ window: NSWindow) {
-            NSApp.activate()
-            window.makeKeyAndOrderFront(nil)
-        }
-
-        deinit {
-            if let observer { NotificationCenter.default.removeObserver(observer) }
         }
     }
 }
