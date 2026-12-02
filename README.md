@@ -4,8 +4,10 @@ An open-source companion app for true-wireless earbuds, for Android and
 macOS. The goal: switch noise cancelling and transparency, and see battery,
 from wherever is fastest — without opening the vendor app.
 
-> **Status: early design.** Nothing to install yet. The first supported
-> device will be the soundcore Liberty Buds 2 (model D1206).
+> **Status: early preview.** The first supported device is the soundcore
+> Liberty Buds 2 (model D1206). Battery shows on both platforms; switching
+> the listening mode is still being worked on. See
+> [docs/install.md](docs/install.md).
 
 ## Planned features
 
@@ -35,7 +37,7 @@ against the same set of example packets. Research notes live in
 
 | Device | Model | Status |
 |---|---|---|
-| soundcore Liberty Buds 2 | D1206 | Planned |
+| soundcore Liberty Buds 2 | D1206 | In progress |
 
 ## Contributing
 
