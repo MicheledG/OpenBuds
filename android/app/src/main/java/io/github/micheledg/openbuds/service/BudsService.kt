@@ -35,7 +35,6 @@ import io.github.micheledg.openbuds.widget.BudsWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,7 +47,7 @@ class BudsService : LifecycleService() {
         super.onCreate()
         createChannel(this)
         lifecycleScope.launch {
-            BudsRepository.snapshot.distinctUntilChanged().collect { snapshot ->
+            BudsRepository.snapshot.collect { snapshot ->
                 notify(snapshot)
                 TileService.requestListeningState(this@BudsService, android.content.ComponentName(this@BudsService, ListeningModeTileService::class.java))
                 BudsWidget.refreshAll(this@BudsService)
