@@ -31,12 +31,17 @@ jobs:
           retention-days: 14
 
   macos:
-    runs-on: macos-26
+    runs-on: macos-15
     defaults:
       run:
         working-directory: macos
     steps:
       - uses: actions/checkout@v5
+      - name: Newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcodebuild -version
       - name: Unit tests
         run: swift test
       - name: App bundle
