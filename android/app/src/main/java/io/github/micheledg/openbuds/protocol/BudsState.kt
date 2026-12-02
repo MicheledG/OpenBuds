@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Decoded state of a Liberty Buds 2. Field meanings are documented, with how
-// sure we are of each, in docs/protocol/soundcore-d1206.md and pinned by
+// Decoded state of soundcore earbuds. The Liberty Buds 2 fields are
+// documented, with how sure we are of each, in docs/protocol/soundcore-d1206.md;
+// other models in docs/protocol/soundcore-models.md. Both are pinned by
 // protocol/test-vectors.
 package io.github.micheledg.openbuds.protocol
 
@@ -38,56 +39,99 @@ enum class ListeningMode(val byte: Int) {
 }
 
 /**
- * The sound modes body the Liberty Buds 2 push with 06 01 whenever the
- * listening mode changes. Newer soundcore models write the same layout back
- * with 06 81 (OpenSCQ30's D1202 and D1402 sound modes, GPL-3.0-or-later,
- * Copyright Oppzippy and contributors); for the D1206 that write is a
- * hypothesis until a field test confirms it.
+ * The sound modes body soundcore earbuds push with 06 01 whenever the
+ * listening mode changes and take back with 06 81. The layouts follow
+ * OpenSCQ30's sound modes structures (GPL-3.0-or-later, Copyright Oppzippy
+ * and contributors); the D1206 layout is confirmed on hardware.
  */
-class SoundModes private constructor(private val body: ByteArray) {
+class SoundModes private constructor(private val body: ByteArray, val layout: SoundModesLayout) {
     val bytes: ByteArray get() = body.copyOf()
 
     /** Byte 0. */
     val mode: ListeningMode get() = ListeningMode.fromByte(body[0].toInt() and 0xFF)!!
 
-    /** High nibble of byte 1, 1-5. Null when out of range. */
-    val noiseCancelingLevel: Int? get() = ((body[1].toInt() and 0xFF) shr 4).takeIf { it in 1..5 }
+    /** The levels this layout can set, null when it cannot set a level. */
+    val levelRange: IntRange? get() = (layout as? SoundModesLayout.Nibble)?.levels
 
-    /** A body a set command may carry: known mode and a level of 1-5. */
-    val isWritable: Boolean get() = noiseCancelingLevel != null
+    /** The manual noise-cancelling level (high nibble of byte 1 on nibble layouts). Null when out of range. */
+    val noiseCancelingLevel: Int? get() = levelRange?.let { range -> ((body[1].toInt() and 0xFF) shr 4).takeIf { it in range } }
 
-    fun withMode(mode: ListeningMode): SoundModes =
-        SoundModes(body.copyOf().also { it[0] = mode.byte.toByte() })
+    /** A body a set command may carry: a writable layout and, where the layout has levels, a level in range. */
+    val isWritable: Boolean get() = when (layout) {
+        is SoundModesLayout.Nibble -> layout.levels == null || noiseCancelingLevel != null
+        SoundModesLayout.Classic -> true
+        else -> false
+    }
 
-    /** Keeps the low nibble of byte 1 as the earbuds sent it. */
-    fun withNoiseCancelingLevel(level: Int): SoundModes = SoundModes(
-        body.copyOf().also { it[1] = ((level.coerceIn(1, 5) shl 4) or (body[1].toInt() and 0x0F)).toByte() },
+    private val modeAtByte2: Boolean get() = (layout as? SoundModesLayout.Nibble)?.modeAtByte2 == true
+
+    fun withMode(mode: ListeningMode): SoundModes = SoundModes(
+        body.copyOf().also {
+            it[0] = mode.byte.toByte()
+            if (modeAtByte2) it[2] = mode.byte.toByte()
+        },
+        layout,
     )
+
+    /** Keeps the low nibble of byte 1 as the earbuds sent it. Unchanged when the layout has no levels. */
+    fun withNoiseCancelingLevel(level: Int): SoundModes {
+        val range = levelRange ?: return this
+        return SoundModes(
+            body.copyOf().also { it[1] = ((level.coerceIn(range) shl 4) or (body[1].toInt() and 0x0F)).toByte() },
+            layout,
+        )
+    }
+
+    /** Whether [target] differs only in the mode (byte 0, and byte 2 where repeated) and the level nibble. */
+    fun differsOnlyInModeOrLevel(target: SoundModes): Boolean {
+        if (target.layout != layout || target.body.size != body.size) return false
+        for (i in body.indices) {
+            if (body[i] == target.body[i]) continue
+            val ok = when (i) {
+                0 -> true
+                1 -> levelRange != null && (body[1].toInt() and 0x0F) == (target.body[1].toInt() and 0x0F)
+                2 -> modeAtByte2 && target.body[2] == target.body[0]
+                else -> false
+            }
+            if (!ok) return false
+        }
+        return true
+    }
 
     fun setPacket(): Packet = Packet(Direction.Outbound, Command.SetSoundModes, bytes)
 
-    override fun equals(other: Any?): Boolean = other is SoundModes && body.contentEquals(other.body)
+    override fun equals(other: Any?): Boolean = other is SoundModes && layout == other.layout && body.contentEquals(other.body)
 
     override fun hashCode(): Int = body.contentHashCode()
 
     override fun toString(): String = "SoundModes(${Hex.encode(body)})"
 
     companion object {
+        /** The D1206 body length. */
         const val LENGTH = 8
 
-        /** Accepts an 8-byte body whose first byte is a known listening mode. */
-        fun from(body: ByteArray): SoundModes? =
-            if (body.size == LENGTH && ListeningMode.fromByte(body[0].toInt() and 0xFF) != null) SoundModes(body.copyOf()) else null
+        /** A D1206 body: 8 bytes whose first byte is a known listening mode. */
+        fun from(body: ByteArray): SoundModes? = from(body, SoundModesLayout.D1206)
+
+        /** Accepts a body of the layout's length (any length for mode-only) whose first byte is a known listening mode. */
+        fun from(body: ByteArray, layout: SoundModesLayout): SoundModes? {
+            if (layout == SoundModesLayout.None || body.isEmpty()) return null
+            if (ListeningMode.fromByte(body[0].toInt() and 0xFF) == null) return null
+            val length = layout.length
+            if (length != null && body.size != length) return null
+            return SoundModes(body.copyOf(), layout)
+        }
 
         /**
          * The body seen from firmware 03.61, for when no push has arrived yet:
-         * [mode, level << 4, transparency mode, 0, 0, ff, 0, ff].
+         * [mode, level << 4, transparency mode, 0, 0, ff, 0, ff]. D1206 only.
          */
         fun template(mode: ListeningMode, noiseCancelingLevel: Int, transparencyMode: Int): SoundModes = SoundModes(
             byteArrayOf(
                 mode.byte.toByte(), (noiseCancelingLevel.coerceIn(1, 5) shl 4).toByte(), transparencyMode.toByte(),
                 0, 0, 0xFF.toByte(), 0, 0xFF.toByte(),
             ),
+            SoundModesLayout.D1206,
         )
     }
 }
@@ -106,28 +150,47 @@ data class BudsState(
     val entryCount: Int = 0,
 ) {
     /** Applies a packet the earbuds sent. Returns the new state, or null when nothing shown changes. */
-    fun applying(packet: Packet): BudsState? = when (packet.command) {
-        Command.RequestState -> fromStateBody(packet.body)?.let { next ->
-            // Keep the bytes of the last push that are not in the state entries.
+    fun applying(packet: Packet): BudsState? = applying(packet, DeviceProfile.LibertyBuds2)
+
+    /** Applies a packet the earbuds sent, decoded with the model's profile. */
+    fun applying(packet: Packet, profile: DeviceProfile): BudsState? = when (packet.command) {
+        Command.RequestState -> fromStateBody(packet.body, profile)?.let { next ->
             val pushed = soundModes
             val mode = next.listeningMode
             val level = next.noiseCancelingLevel
-            if (pushed != null && mode != null && level != null) {
-                next.copy(soundModes = pushed.withMode(mode).withNoiseCancelingLevel(level))
-            } else {
-                next
+            when {
+                // The fixed layouts are read for the battery only: keep what the pushes said.
+                profile.stateLayout is StateLayout.Fixed ->
+                    next.copy(listeningMode = listeningMode, noiseCancelingLevel = noiseCancelingLevel, soundModes = soundModes)
+                // Keep the bytes of the last push that are not in the state entries.
+                pushed != null && mode != null && level != null ->
+                    next.copy(soundModes = pushed.withMode(mode).withNoiseCancelingLevel(level))
+                else -> next
             }
         }
-        Command.SoundModesUpdate -> SoundModes.from(packet.body)?.let { modes ->
-            copy(soundModes = modes, listeningMode = modes.mode, noiseCancelingLevel = modes.noiseCancelingLevel ?: noiseCancelingLevel)
-        }
-        Command.BatteryUpdate -> if (packet.body.size == 3) {
-            // [left, right, case], each 0-10 like the state entries; ff while a bud sits in the case.
-            fun level(byte: Byte, old: Battery?): Battery? =
-                (byte.toInt() and 0xFF).takeIf { it <= 10 }?.let { Battery(it * 10, old?.isCharging ?: false) }
-            copy(left = level(packet.body[0], left), right = level(packet.body[1], right), case = level(packet.body[2], case))
+        Command.SoundModesUpdate -> if (profile.hasListeningModes) {
+            SoundModes.from(packet.body, profile.soundModes)?.let { modes ->
+                copy(soundModes = modes, listeningMode = modes.mode, noiseCancelingLevel = modes.noiseCancelingLevel ?: noiseCancelingLevel)
+            }
         } else {
             null
+        }
+        Command.BatteryUpdate -> {
+            // [left, right] and, on the D1206, [case]; ff while a bud sits in the case.
+            // The unknown profile's scale is a guess: ignored.
+            val body = packet.body
+            val sizeOk = if (profile.batteryPushHasCase) body.size == 3 else body.size >= 2
+            if (profile.support != SupportStatus.Unknown && sizeOk) {
+                fun level(byte: Byte, old: Battery?): Battery? =
+                    profile.battery.percent(byte.toInt() and 0xFF)?.let { Battery(it, old?.isCharging ?: false) }
+                copy(
+                    left = level(body[0], left),
+                    right = level(body[1], right),
+                    case = if (profile.batteryPushHasCase) level(body[2], case) else case,
+                )
+            } else {
+                null
+            }
         }
         else -> null
     }
@@ -175,6 +238,51 @@ data class BudsState(
             } else {
                 state
             }
+        }
+
+        /**
+         * Decodes a state packet body (01 01) with a model's profile. Fixed-layout models give only the
+         * battery; the listening mode comes from the 06 01 push. Null when the body does not match.
+         */
+        fun fromStateBody(body: ByteArray, profile: DeviceProfile): BudsState? = when (val layout = profile.stateLayout) {
+            StateLayout.Tlv -> fromStateBody(body)
+            StateLayout.TlvIfPlausible -> {
+                val entries = Tlv.parse(body)
+                val plausible = entries != null &&
+                    entries.any { it.type == LEFT_BATTERY && it.value.size == 2 } &&
+                    entries.any { it.type == RIGHT_BATTERY && it.value.size == 2 }
+                // The sound modes layout of an unknown model is not known: no template to write from.
+                if (plausible) fromStateBody(body)?.copy(soundModes = null) else null
+            }
+            is StateLayout.Fixed -> {
+                // [tws status (2), left level, right level, left charging, right charging].
+                if (body.size < (if (layout.chargingFlags) 6 else 4)) {
+                    null
+                } else {
+                    fun battery(level: Int, charging: Int?): Battery? =
+                        profile.battery.percent(level)?.let { Battery(it, (charging ?: 0) != 0) }
+                    fun u(i: Int) = body[i].toInt() and 0xFF
+                    BudsState(
+                        left = battery(u(2), if (layout.chargingFlags) u(4) else null),
+                        right = battery(u(3), if (layout.chargingFlags) u(5) else null),
+                    )
+                }
+            }
+        }
+
+        /**
+         * The four digits a serial number starts with, which are the model number on every capture seen
+         * ("1206…" on the D1206). Only these digits leave this function, never the serial number. Reads TLV
+         * entry 7, or the 16 bytes at offset 16 of the common fixed layouts.
+         */
+        fun modelDigits(body: ByteArray): String? {
+            val serial = Tlv.parse(body)?.firstOrNull { it.type == SERIAL_NUMBER }?.value
+                ?: if (body.size >= 32) body.copyOfRange(16, 32) else null
+            if (serial == null || serial.size < 4) return null
+            val hexChars = serial.all { it in 0x30..0x39 || it in 0x41..0x46 || it in 0x61..0x66 }
+            val digits = serial.copyOfRange(0, 4)
+            if (!hexChars || !digits.all { it in 0x30..0x39 }) return null
+            return String(digits, Charsets.US_ASCII)
         }
 
         /** [charging flag (hypothesis), level 0-10 (confirmed: 08 = 80 %)]. */

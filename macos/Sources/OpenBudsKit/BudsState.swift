@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Decoded state of a Liberty Buds 2. Field meanings are documented, with how
-// sure we are of each, in docs/protocol/soundcore-d1206.md and pinned by
+// Decoded state of soundcore earbuds. The Liberty Buds 2 fields are
+// documented, with how sure we are of each, in docs/protocol/soundcore-d1206.md;
+// other models in docs/protocol/soundcore-models.md. Both are pinned by
 // protocol/test-vectors.
 
 public struct Battery: Equatable, Sendable {
@@ -49,6 +50,11 @@ public struct BudsState: Equatable, Sendable {
         static let wearingDetection: UInt8 = 58
     }
 
+    /// Nothing known yet: the state before the first packet.
+    public init() {
+        entries = []
+    }
+
     /// Decodes a state packet body (command 01 01). Nil if it is not a TLV list.
     public init?(stateBody body: [UInt8]) {
         guard let entries = TLV.parse(body) else { return nil }
@@ -76,39 +82,97 @@ public struct BudsState: Equatable, Sendable {
         }
     }
 
+    /// Decodes a state packet body (command 01 01) with a model's profile.
+    /// Fixed-layout models give only the battery; the listening mode comes
+    /// from the 06 01 push. Nil when the body does not match the layout.
+    public init?(stateBody body: [UInt8], profile: DeviceProfile) {
+        switch profile.stateLayout {
+        case .tlv:
+            guard let state = BudsState(stateBody: body) else { return nil }
+            self = state
+        case .tlvIfPlausible:
+            guard let state = BudsState(stateBody: body), state.left != nil || state.right != nil,
+                  state.entries.contains(where: { $0.type == Field.leftBattery && $0.value.count == 2 }),
+                  state.entries.contains(where: { $0.type == Field.rightBattery && $0.value.count == 2 })
+            else { return nil }
+            self = state
+            // The sound modes layout of an unknown model is not known: no template to write from.
+            soundModes = nil
+        case .fixed(let chargingFlags):
+            // [tws status (2), left level, right level, left charging, right charging].
+            guard body.count >= (chargingFlags ? 6 : 4) else { return nil }
+            entries = []
+            func battery(_ level: UInt8, _ charging: UInt8?) -> Battery? {
+                profile.battery.percent(level).map { Battery(percent: $0, isCharging: (charging ?? 0) != 0) }
+            }
+            left = battery(body[2], chargingFlags ? body[4] : nil)
+            right = battery(body[3], chargingFlags ? body[5] : nil)
+        }
+    }
+
     /// Applies a packet the earbuds sent. Returns the new state, or nil when
     /// the packet does not change what is shown.
     public func applying(_ packet: Packet) -> BudsState? {
+        applying(packet, profile: .libertyBuds2)
+    }
+
+    /// Applies a packet the earbuds sent, decoded with the model's profile.
+    public func applying(_ packet: Packet, profile: DeviceProfile) -> BudsState? {
         switch packet.command {
         case .requestState:
-            guard var next = BudsState(stateBody: packet.body) else { return nil }
-            // Keep the bytes of the last push that are not in the state entries.
-            if let pushed = soundModes, let mode = next.listeningMode, let level = next.noiseCancelingLevel {
+            guard var next = BudsState(stateBody: packet.body, profile: profile) else { return nil }
+            if case .fixed = profile.stateLayout {
+                // The fixed layouts are read for the battery only: keep what the pushes said.
+                next.listeningMode = listeningMode
+                next.noiseCancelingLevel = noiseCancelingLevel
+                next.soundModes = soundModes
+            } else if let pushed = soundModes, let mode = next.listeningMode, let level = next.noiseCancelingLevel {
+                // Keep the bytes of the last push that are not in the state entries.
                 next.soundModes = pushed.with(mode: mode).with(noiseCancelingLevel: level)
             }
             return next
         case .soundModesUpdate:
-            guard let modes = SoundModes(body: packet.body) else { return nil }
+            guard profile.hasListeningModes, let modes = SoundModes(body: packet.body, layout: profile.soundModes) else { return nil }
             var next = self
             next.soundModes = modes
             next.listeningMode = modes.mode
             if let level = modes.noiseCancelingLevel { next.noiseCancelingLevel = level }
             return next
         case .batteryUpdate:
-            // [left, right, case], each 0-10 like the state entries; ff while
-            // a bud sits in the case.
-            guard packet.body.count == 3 else { return nil }
+            // [left, right] and, on the D1206, [case]; ff while a bud sits
+            // in the case. The unknown profile's scale is a guess: ignored.
+            guard profile.support != .unknown else { return nil }
+            let body = packet.body
+            guard profile.batteryPushHasCase ? body.count == 3 : body.count >= 2 else { return nil }
             func level(_ byte: UInt8, _ old: Battery?) -> Battery? {
-                byte <= 10 ? Battery(percent: Int(byte) * 10, isCharging: old?.isCharging ?? false) : nil
+                profile.battery.percent(byte).map { Battery(percent: $0, isCharging: old?.isCharging ?? false) }
             }
             var next = self
-            next.left = level(packet.body[0], left)
-            next.right = level(packet.body[1], right)
-            next.caseBattery = level(packet.body[2], caseBattery)
+            next.left = level(body[0], left)
+            next.right = level(body[1], right)
+            if profile.batteryPushHasCase { next.caseBattery = level(body[2], caseBattery) }
             return next
         default:
             return nil
         }
+    }
+
+    /// The four digits a serial number starts with, which are the model
+    /// number on every capture seen ("1206…" on the D1206). Only these
+    /// digits leave this function, never the serial number. Reads TLV entry
+    /// 7, or the 16 bytes at offset 16 of the common fixed layouts.
+    public static func modelDigits(stateBody body: [UInt8]) -> String? {
+        var serial: [UInt8]?
+        if let entries = TLV.parse(body), let entry = entries.first(where: { $0.type == Field.serialNumber }) {
+            serial = entry.value
+        } else if body.count >= 32 {
+            serial = Array(body[16..<32])
+        }
+        guard let s = serial, s.count >= 4,
+              s.allSatisfy({ (0x30...0x39).contains($0) || (0x41...0x46).contains($0) || (0x61...0x66).contains($0) }) else { return nil }
+        let digits = s.prefix(4)
+        guard digits.allSatisfy({ (0x30...0x39).contains($0) }) else { return nil }
+        return String(decoding: digits, as: UTF8.self)
     }
 
     /// Pushes whose layout is not decoded; the app reads the full state when one arrives.

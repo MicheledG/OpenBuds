@@ -1,0 +1,15 @@
+OpenBuds
+Copyright the OpenBuds contributors. Licensed under GPL-3.0-or-later.
+
+This project uses facts and code derived from other open-source projects:
+
+- OpenSCQ30 (https://github.com/Oppzippy/OpenSCQ30), GPL-3.0-or-later,
+  Copyright Oppzippy and contributors. The packet framing and checksum, the
+  command ids, the per-model sound modes layouts and battery scales, and the
+  test packets used in protocol/test-vectors/profiles/ (serial numbers
+  replaced with fake values) come from OpenSCQ30.
+
+"soundcore" and "Anker" are trademarks of their respective owners.
+OpenBuds is not affiliated with, endorsed by or sponsored by
+Anker. Product names are used only to identify the devices OpenBuds works
+with.

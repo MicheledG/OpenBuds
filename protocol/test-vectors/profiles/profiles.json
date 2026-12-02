@@ -1,0 +1,333 @@
+{
+  "_comment": "Device profile vectors, shared by the Android and macOS tests. Sources: our own Liberty Buds 2 probe (serial replaced) and OpenSCQ30 test packets and example bytes (GPL-3.0-or-later, Copyright Oppzippy and contributors), serial numbers replaced with fake values that keep the model digits. See docs/protocol/soundcore-models.md.",
+  "detection": [
+    {
+      "name": "Liberty Buds 2 control service UUID",
+      "serviceUUID": "0cf12d31-fac3-4553-bd80-d6832e7d1206",
+      "model": "D1206",
+      "support": "verified"
+    },
+    {
+      "name": "Liberty Air 2 Pro control service UUID",
+      "serviceUUID": "0cf12d31-fac3-4553-bd80-d6832e7a3951",
+      "model": "A3951",
+      "support": "unverified"
+    },
+    {
+      "name": "UUID wins over a misleading name",
+      "serviceUUID": "0cf12d31-fac3-4553-bd80-d6832e7a3947",
+      "bluetoothName": "soundcore Liberty Buds 2",
+      "model": "A3947",
+      "support": "unverified"
+    },
+    {
+      "name": "unknown model in the UUID falls back to the name",
+      "serviceUUID": "0cf12d31-fac3-4553-bd80-d6832e7a3999",
+      "bluetoothName": "soundcore Liberty 5",
+      "model": "A3957",
+      "support": "unverified"
+    },
+    {
+      "name": "Serial Port Profile UUID says nothing",
+      "serviceUUID": "00001101-0000-1000-8000-00805f9b34fb",
+      "bluetoothName": "soundcore P40i",
+      "model": "A3955",
+      "support": "unverified"
+    },
+    {
+      "name": "name: Liberty Buds 2",
+      "bluetoothName": "soundcore Liberty Buds 2",
+      "model": "D1206",
+      "support": "verified"
+    },
+    {
+      "name": "name: longest match wins",
+      "bluetoothName": "soundcore Liberty 4 NC",
+      "model": "A3947",
+      "support": "unverified"
+    },
+    {
+      "name": "name: Liberty 4",
+      "bluetoothName": "Soundcore Liberty 4",
+      "model": "A3953",
+      "support": "unverified"
+    },
+    {
+      "name": "name: R50i NC over R50i",
+      "bluetoothName": "soundcore R50i NC",
+      "model": "A3959",
+      "support": "unverified"
+    },
+    {
+      "name": "name: R50i",
+      "bluetoothName": "soundcore R50i",
+      "model": "A3949",
+      "support": "unverified"
+    },
+    {
+      "name": "name: plus sign kept",
+      "bluetoothName": "Soundcore Liberty 2 Pro+",
+      "model": "A3930",
+      "support": "unverified"
+    },
+    {
+      "name": "name: Liberty 2 Pro is not Liberty 2 Pro+",
+      "bluetoothName": "Soundcore Liberty 2 Pro",
+      "model": "A3909",
+      "support": "unverified"
+    },
+    {
+      "name": "serial digits",
+      "bluetoothName": "My earbuds",
+      "serialNumber": "1206000000000000",
+      "model": "D1206",
+      "support": "verified"
+    },
+    {
+      "name": "unknown soundcore device",
+      "bluetoothName": "soundcore Space Q45",
+      "model": "unknown",
+      "support": "unknown"
+    },
+    {
+      "name": "unknown model code kept from the UUID",
+      "serviceUUID": "0cf12d31-fac3-4553-bd80-d6832e7a3999",
+      "bluetoothName": "soundcore",
+      "model": "A3999",
+      "support": "unknown"
+    }
+  ],
+  "states": [
+    {
+      "name": "D1206 field state (own probe)",
+      "model": "D1206",
+      "hex": "09ff0000010101db000101010201010302000804020008050530332e3631060530332e3631071031323036303030303030303030303030080200070a01310b0200000c2000000000000000000000000000000000000000000000000000000000000000000d02060f0e02060f0f020106100200061102020f120203041302040414020405190201021a010b1b05080100000024030000ff250205ff260200ff2703005a002c030001002e01772f01013001023306000000000000341b02010000000000007a443333333f010000000000007a443333333f3a01023f",
+      "modelDigits": "1206",
+      "expect": {
+        "leftBattery": 80,
+        "rightBattery": 80,
+        "caseBattery": 70,
+        "leftCharging": false,
+        "rightCharging": false,
+        "listeningMode": "noiseCanceling",
+        "noiseCancelingLevel": 5
+      }
+    },
+    {
+      "name": "A3933 / A3939 state (OpenSCQ30 test packet)",
+      "model": "A3939",
+      "hex": "09ff00000101018e0001010404000030322e363130322e363133393339303030303030303030303030000078787878787878787878ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff016301520166015401010100070000000affff00ff00000033ffffffffd1",
+      "modelDigits": "3939",
+      "expect": {
+        "leftBattery": 80,
+        "rightBattery": 80,
+        "caseBattery": null,
+        "leftCharging": false,
+        "rightCharging": false,
+        "listeningMode": null,
+        "noiseCancelingLevel": null
+      }
+    },
+    {
+      "name": "A3955 state (OpenSCQ30 example bytes)",
+      "model": "A3955",
+      "hex": "09ff0000010101a30000010505000130312e363130312e363133393535303030303030303030303030302e312e38030800968c648c828c96967800ffffffffffffffffffffff00ffffffffffffffffff00ffffffffffffffffff000000000000ffffffffffffffffff00ffffffffffffffffff0000000affff6366f4ff4444350051010201ff0100000000ffff016f0001015f0001020201fffffffffffffffffffff2",
+      "modelDigits": "3955",
+      "expect": {
+        "leftBattery": 100,
+        "rightBattery": 100,
+        "caseBattery": null,
+        "leftCharging": false,
+        "rightCharging": true,
+        "listeningMode": null,
+        "noiseCancelingLevel": null
+      }
+    },
+    {
+      "name": "D1101 levels without charging flags (crafted)",
+      "model": "D1101",
+      "hex": "09ff00000101010e000001040927",
+      "expect": {
+        "leftBattery": 50,
+        "rightBattery": 100,
+        "caseBattery": null,
+        "leftCharging": false,
+        "rightCharging": false,
+        "listeningMode": null,
+        "noiseCancelingLevel": null
+      }
+    },
+    {
+      "name": "unknown model: a fixed layout is not read",
+      "model": "unknown",
+      "hex": "09ff00000101018e0001010404000030322e363130322e363133393339303030303030303030303030000078787878787878787878ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff016301520166015401010100070000000affff00ff00000033ffffffffd1",
+      "rejected": true
+    },
+    {
+      "name": "unknown model: a TLV state is read, never written",
+      "model": "unknown",
+      "hex": "09ff0000010101db000101010201010302000804020008050530332e3631060530332e3631071031323036303030303030303030303030080200070a01310b0200000c2000000000000000000000000000000000000000000000000000000000000000000d02060f0e02060f0f020106100200061102020f120203041302040414020405190201021a010b1b05080100000024030000ff250205ff260200ff2703005a002c030001002e01772f01013001023306000000000000341b02010000000000007a443333333f010000000000007a443333333f3a01023f",
+      "expect": {
+        "leftBattery": 80,
+        "rightBattery": 80,
+        "caseBattery": 70,
+        "leftCharging": false,
+        "rightCharging": false,
+        "listeningMode": "noiseCanceling",
+        "noiseCancelingLevel": 5,
+        "writable": false
+      }
+    }
+  ],
+  "pushes": [
+    {
+      "name": "classic sound modes push (OpenSCQ30 test packet)",
+      "model": "A3951",
+      "hex": "09ff00000106010e000202010023",
+      "expect": {
+        "listeningMode": "normal",
+        "noiseCancelingLevel": null,
+        "soundModes": "02020100"
+      }
+    },
+    {
+      "name": "dual battery push (OpenSCQ30 test packet)",
+      "model": "A3951",
+      "hex": "09ff00000101030c00030420",
+      "expect": {
+        "leftBattery": 60,
+        "rightBattery": 80
+      }
+    },
+    {
+      "name": "battery push, raw 0-9 scale (crafted)",
+      "model": "A3957",
+      "hex": "09ff00000101030c00040926",
+      "expect": {
+        "leftBattery": 50,
+        "rightBattery": 100
+      }
+    },
+    {
+      "name": "nibble 7-byte push, level 3 (crafted from the OpenSCQ30 layout)",
+      "model": "A3955",
+      "hex": "09ff000001060111000030000000000051",
+      "expect": {
+        "listeningMode": "noiseCanceling",
+        "noiseCancelingLevel": 3,
+        "soundModes": "00300000000000"
+      }
+    },
+    {
+      "name": "wrong length for the model is ignored",
+      "model": "A3955",
+      "hex": "09ff000001060112000030000000ff00ff50",
+      "ignored": true
+    },
+    {
+      "name": "D1206 push (own capture)",
+      "model": "D1206",
+      "hex": "09ff000001060112000150000000ff00ff71",
+      "expect": {
+        "listeningMode": "transparency",
+        "noiseCancelingLevel": 5,
+        "soundModes": "0150000000ff00ff"
+      }
+    },
+    {
+      "name": "unknown model: battery push ignored",
+      "model": "unknown",
+      "hex": "09ff00000101030d0008080731",
+      "ignored": true
+    },
+    {
+      "name": "unknown model: mode shown, no level",
+      "model": "unknown",
+      "hex": "09ff000001060112000150000000ff00ff71",
+      "expect": {
+        "listeningMode": "transparency",
+        "noiseCancelingLevel": null,
+        "soundModes": "0150000000ff00ff"
+      }
+    }
+  ],
+  "writes": [
+    {
+      "name": "verified D1206 level 3",
+      "model": "D1206",
+      "untestedEnabled": false,
+      "current": "0050000000ff00ff",
+      "level": 3,
+      "allowed": true,
+      "hex": "08ee000000068112000030000000ff00ffbd"
+    },
+    {
+      "name": "unverified A3955, untested controls off",
+      "model": "A3955",
+      "untestedEnabled": false,
+      "current": "00300000000000",
+      "mode": "transparency",
+      "allowed": false
+    },
+    {
+      "name": "unverified A3955, untested controls on",
+      "model": "A3955",
+      "untestedEnabled": true,
+      "current": "00300000000000",
+      "mode": "transparency",
+      "allowed": true,
+      "hex": "08ee0000000681110001300000000000bf"
+    },
+    {
+      "name": "unverified A3955 level 5 in noise cancelling",
+      "model": "A3955",
+      "untestedEnabled": true,
+      "current": "00310000000000",
+      "level": 5,
+      "allowed": true,
+      "hex": "08ee0000000681110000510000000000df"
+    },
+    {
+      "name": "A3959 repeats the mode in byte 2",
+      "model": "A3959",
+      "untestedEnabled": true,
+      "current": "00300000000000",
+      "mode": "normal",
+      "allowed": true,
+      "hex": "08ee0000000681110002300200000000c2"
+    },
+    {
+      "name": "classic A3951 transparency",
+      "model": "A3951",
+      "untestedEnabled": true,
+      "current": "02020100",
+      "mode": "transparency",
+      "allowed": true,
+      "hex": "08ee00000006810e00010201008f"
+    },
+    {
+      "name": "A3930 has no noise cancelling",
+      "model": "A3930",
+      "untestedEnabled": true,
+      "current": "02000000",
+      "mode": "noiseCanceling",
+      "allowed": false
+    },
+    {
+      "name": "A3954 layout is not understood: never written",
+      "model": "A3954",
+      "untestedEnabled": true,
+      "current": "00000000",
+      "mode": "transparency",
+      "allowed": false
+    },
+    {
+      "name": "unknown model is never written",
+      "model": "unknown",
+      "untestedEnabled": true,
+      "current": "0050000000ff00ff",
+      "mode": "transparency",
+      "allowed": false
+    }
+  ]
+}

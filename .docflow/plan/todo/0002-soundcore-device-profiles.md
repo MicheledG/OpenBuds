@@ -1,0 +1,33 @@
+# soundcore device profiles — other models, read-only by default
+
+Owning ADR:
+[0007 — device profiles for soundcore earbuds](../../adr/0007-device-profiles-for-soundcore-models.md).
+
+## Scope
+
+1. Research which soundcore earbuds share the protocol and what differs
+   (`docs/protocol/soundcore-models.md`), crediting OpenSCQ30.
+2. Protocol layer on both platforms: profiles, detection (control service
+   UUID, Bluetooth name, serial-number model digits), per-profile state and
+   push decoding, the per-model write gate. Shared vectors in
+   `protocol/test-vectors/profiles/`.
+3. Apps: detect the model on connect, decode with its profile, a per-model
+   "Enable untested controls for this model" setting with a warning, unknown
+   devices read-only.
+4. README: tested only on the Liberty Buds 2, supported-models table with
+   status, how to contribute a probe log, trademark and non-affiliation note.
+
+## Exit criteria
+
+- ADR 0007 acceptance criteria 1-9 met; CI green on both platforms.
+- On the owner's Liberty Buds 2 nothing changes: detected as D1206,
+  verified, controls as before.
+
+## Status
+
+- Claimed by: claude (Orca worker), 2026-12-02, branch
+  `MicheledG/generalise-earbuds-support`
+- Progress: research, ADR, protocol layer and vectors (PR 1); app wiring and
+  README next (PR 2).
+- Blockers: none
+- Stopped:

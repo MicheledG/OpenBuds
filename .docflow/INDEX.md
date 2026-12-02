@@ -10,3 +10,4 @@ Generated from each ADR's metadata block — do not edit by hand.
 | [0004](adr/0004-macos-menu-bar-app.md) | macOS menu bar app for listening mode and battery | Proposed | 2026-12-02 | 0002 |
 | [0005](adr/0005-release-builds-that-never-expire.md) | Release builds that never expire, from tags, without paid accounts | Proposed | 2026-12-02 | 0003, 0004 |
 | [0006](adr/0006-homebrew-tap-for-macos.md) | Homebrew tap for the macOS app, bumped by the release workflow | Proposed | 2026-12-02 | 0005 |
+| [0007](adr/0007-device-profiles-for-soundcore-models.md) | Device profiles for soundcore earbuds, verified and unverified | Proposed | 2026-12-02 | 0002 |

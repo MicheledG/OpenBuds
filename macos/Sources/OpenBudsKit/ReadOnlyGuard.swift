@@ -39,3 +39,58 @@ public enum WritePolicy {
         return fieldTestOverride
     }
 }
+
+// Per-model gate. See adr/0007-device-profiles-for-soundcore-models.md.
+extension WritePolicy {
+    /// Model codes for which the user turned on "Enable untested controls
+    /// for this model". Set by the apps from their settings; empty by default.
+    nonisolated(unsafe) public static var untestedControlsEnabled: Set<String> = []
+
+    /// Whether any write may reach this model: verified models always,
+    /// unverified models only with untested controls enabled for them,
+    /// unknown models never.
+    public static func profileAllowsWrites(_ profile: DeviceProfile) -> Bool {
+        switch profile.support {
+        case .verified: return true
+        case .unverified: return untestedControlsEnabled.contains(profile.modelCode)
+        case .unknown: return false
+        }
+    }
+
+    /// The transport check for a given model. The state request is always
+    /// allowed; a sound modes body only in the model's layout, and only
+    /// while the model allows writes.
+    public static func allows(_ packet: Packet, profile: DeviceProfile) -> Bool {
+        if packet.command == .requestState && packet.body.isEmpty { return true }
+        guard profileAllowsWrites(profile), packet.command == .setSoundModes,
+              let modes = SoundModes(body: packet.body, layout: profile.soundModes), modes.isWritable,
+              profile.listeningModes.contains(modes.mode)
+        else { return false }
+        return profile.support == .verified ? allows(packet) : true
+    }
+
+    /// Whether the apps may send `target` to this model while it reports
+    /// `current`. Only the mode and the level of a body the earbuds sent may
+    /// change; verified models also follow the field-tested switches above.
+    public static func allowsChange(from current: SoundModes, to target: SoundModes, profile: DeviceProfile) -> Bool {
+        guard profileAllowsWrites(profile), target.isWritable, target != current,
+              profile.listeningModes.contains(target.mode), current.differsOnlyInModeOrLevel(target)
+        else { return false }
+        if profile.support == .verified { return allowsChange(from: current, to: target) }
+        // The earbuds only apply a level in noise cancelling mode.
+        if target.noiseCancelingLevel != current.noiseCancelingLevel { return current.mode == .noiseCanceling && target.mode == current.mode }
+        return true
+    }
+
+    /// Whether the mode controls may be offered for this model.
+    public static func canSetMode(_ modes: SoundModes?, profile: DeviceProfile) -> Bool {
+        guard let modes, profileAllowsWrites(profile), modes.isWritable, profile.listeningModes.count > 1 else { return false }
+        return profile.support == .verified ? modeWritesEnabled : true
+    }
+
+    /// Whether the level control may be offered for this model.
+    public static func canSetLevel(_ modes: SoundModes?, profile: DeviceProfile) -> Bool {
+        guard let modes, profileAllowsWrites(profile), modes.levelRange != nil, modes.mode == .noiseCanceling else { return false }
+        return profile.support == .verified ? levelWritesEnabled : true
+    }
+}
