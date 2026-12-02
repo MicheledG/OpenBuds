@@ -8,15 +8,13 @@
       "hex": "08ee00000001010a0002"
     },
     {
-      "name": "set sound modes: noise cancelling, level 5 (the field state, a no-op)",
-      "hypothesis": true,
+      "name": "set sound modes: noise cancelling, level 5 (confirmed by the 2026-12-02 field test)",
       "command": "0681",
       "body": "0050000000ff00ff",
       "hex": "08ee000000068112000050000000ff00ffdd"
     },
     {
-      "name": "set sound modes: noise cancelling, level 3",
-      "hypothesis": true,
+      "name": "set sound modes: noise cancelling, level 3 (confirmed by the 2026-12-02 field test)",
       "command": "0681",
       "body": "0030000000ff00ff",
       "hex": "08ee000000068112000030000000ff00ffbd"
@@ -53,8 +51,7 @@
         "rightFirmware": "03.61",
         "noiseCancelingLevel": 5,
         "wearingDetection": true,
-        "listeningMode": "noiseCanceling",
-        "inEar": true
+        "listeningMode": "noiseCanceling"
       }
     },
     {
@@ -165,24 +162,22 @@
       }
     },
     {
-      "name": "wear push: an earbud taken out of the ear",
+      "name": "ear event push (not decoded, state unchanged): an earbud taken out of the ear",
       "applyTo": 0,
       "hex": "09ff00000101bc0c000100d3",
       "expect": {
         "command": "01bc",
-        "inEar": false,
         "listeningMode": "noiseCanceling",
         "noiseCancelingLevel": 5,
         "soundModes": "0050000000ff00ff"
       }
     },
     {
-      "name": "wear push: the earbud back in the ear",
+      "name": "ear event push (not decoded, state unchanged): the earbud back in the ear",
       "applyTo": 0,
       "hex": "09ff00000101bc0c000101d4",
       "expect": {
         "command": "01bc",
-        "inEar": true,
         "listeningMode": "noiseCanceling",
         "noiseCancelingLevel": 5,
         "soundModes": "0050000000ff00ff"
@@ -211,6 +206,17 @@
         "listeningMode": "noiseCanceling",
         "noiseCancelingLevel": 5,
         "soundModes": "0050000000ff00ff"
+      }
+    },
+    {
+      "name": "sound modes push after the level 3 write (field test)",
+      "applyTo": 0,
+      "hex": "09ff000001060112000030000000ff00ff50",
+      "expect": {
+        "command": "0601",
+        "listeningMode": "noiseCanceling",
+        "noiseCancelingLevel": 3,
+        "soundModes": "0030000000ff00ff"
       }
     }
   ]

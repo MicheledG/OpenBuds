@@ -155,7 +155,7 @@ class BudsService : LifecycleService() {
         val conn = connection ?: return
         val current = BudsRepository.snapshot.value.state?.soundModes ?: return
         val target = change(current)
-        if (!WritePolicy.writesEnabled || target == current) return
+        if (!WritePolicy.allowsChange(current, target)) return
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 conn.send(target.setPacket())
@@ -212,7 +212,7 @@ class BudsService : LifecycleService() {
             .setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        if (WritePolicy.writesEnabled && snapshot.state?.soundModes != null) {
+        if (WritePolicy.canSetMode(snapshot.state)) {
             val cycle = PendingIntent.getService(
                 this, 3, Intent(this, BudsService::class.java).setAction(ACTION_CYCLE_MODE), PendingIntent.FLAG_IMMUTABLE,
             )

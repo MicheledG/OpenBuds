@@ -27,7 +27,7 @@ data class Command(val group: Int, val id: Int) {
         /** Pushed on charging changes by older models; not seen from the D1206 yet. */
         val ChargingUpdate = Command(0x01, 0x04)
 
-        /** Pushed when an earbud is taken out of or put back in the ear: [01, in ear]. */
+        /** Pushed when an earbud is taken out of or put back in the ear. Body not decoded. */
         val WearUpdate = Command(0x01, 0xBC)
 
         /** Pushed by the earbuds when the listening mode changes. */

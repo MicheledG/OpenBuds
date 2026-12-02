@@ -30,8 +30,6 @@ public struct BudsState: Equatable, Sendable {
     public var listeningMode: ListeningMode?
     public var noiseCancelingLevel: Int?
     public var wearingDetection: Bool?
-    /// False while an earbud is out of the ear (entry 47, push 01 bc).
-    public var inEar: Bool?
     /// What a set command starts from: the last 06 01 push, or a body
     /// rebuilt from the state entries when no push has arrived yet.
     public var soundModes: SoundModes?
@@ -48,7 +46,6 @@ public struct BudsState: Equatable, Sendable {
         static let soundMode: UInt8 = 36
         static let noiseCancelingLevel: UInt8 = 37
         static let transparencyMode: UInt8 = 38
-        static let inEar: UInt8 = 47
         static let wearingDetection: UInt8 = 58
     }
 
@@ -69,7 +66,6 @@ public struct BudsState: Equatable, Sendable {
             case Field.noiseCancelingLevel:
                 if let level = v.first, (1...5).contains(level) { noiseCancelingLevel = Int(level) }
             case Field.transparencyMode: transparencyMode = v.first ?? 0
-            case Field.inEar: inEar = v.first.map { $0 != 0 }
             case Field.wearingDetection:
                 if let flag = v.first { wearingDetection = flag != 0 }
             default: break
@@ -109,12 +105,6 @@ public struct BudsState: Equatable, Sendable {
             next.left = level(packet.body[0], left)
             next.right = level(packet.body[1], right)
             next.caseBattery = level(packet.body[2], caseBattery)
-            return next
-        case .wearUpdate:
-            // [01, in ear]. Byte 0 was 01 for the right bud; its meaning is unknown.
-            guard packet.body.count == 2 else { return nil }
-            var next = self
-            next.inEar = packet.body[1] != 0
             return next
         default:
             return nil

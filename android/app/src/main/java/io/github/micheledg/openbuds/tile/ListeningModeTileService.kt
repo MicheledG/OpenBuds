@@ -24,7 +24,7 @@ class ListeningModeTileService : TileService() {
     override fun onClick() {
         super.onClick()
         val snapshot = BudsRepository.snapshot.value
-        if (WritePolicy.writesEnabled && snapshot.status == LinkStatus.Connected && snapshot.state?.soundModes != null) {
+        if (snapshot.status == LinkStatus.Connected && WritePolicy.canSetMode(snapshot.state)) {
             BudsService.start(this, BudsService.ACTION_CYCLE_MODE)
         } else {
             BudsService.start(this, BudsService.ACTION_REFRESH)

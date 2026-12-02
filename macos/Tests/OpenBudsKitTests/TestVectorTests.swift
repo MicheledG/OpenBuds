@@ -22,7 +22,6 @@ final class TestVectorTests: XCTestCase {
             let noiseCancelingLevel: Int
             let wearingDetection: Bool
             let listeningMode: String
-            let inEar: Bool?
         }
         struct UpdateExpect: Decodable {
             let command: String
@@ -33,10 +32,9 @@ final class TestVectorTests: XCTestCase {
             let leftBattery: Int??
             let rightBattery: Int??
             let caseBattery: Int??
-            let inEar: Bool?
 
             enum CodingKeys: String, CodingKey {
-                case command, listeningMode, noiseCancelingLevel, soundModes, leftBattery, rightBattery, caseBattery, inEar
+                case command, listeningMode, noiseCancelingLevel, soundModes, leftBattery, rightBattery, caseBattery
             }
 
             init(from decoder: Decoder) throws {
@@ -51,7 +49,6 @@ final class TestVectorTests: XCTestCase {
                 leftBattery = try level(.leftBattery)
                 rightBattery = try level(.rightBattery)
                 caseBattery = try level(.caseBattery)
-                inEar = try c.decodeIfPresent(Bool.self, forKey: .inEar)
             }
         }
         struct Inbound: Decodable { let name: String; let hex: String; let expect: Expect }
@@ -107,7 +104,6 @@ final class TestVectorTests: XCTestCase {
                 XCTAssertEqual(state.noiseCancelingLevel, e.noiseCancelingLevel, i.name)
                 XCTAssertEqual(state.wearingDetection, e.wearingDetection, i.name)
                 XCTAssertEqual(state.listeningMode, mode(e.listeningMode), i.name)
-                if let inEar = e.inEar { XCTAssertEqual(state.inEar, inEar, i.name) }
             }
         }
     }
@@ -137,7 +133,6 @@ final class TestVectorTests: XCTestCase {
                 if let left = e.leftBattery { XCTAssertEqual(state.left?.percent, left, u.name) }
                 if let right = e.rightBattery { XCTAssertEqual(state.right?.percent, right, u.name) }
                 if let caseLevel = e.caseBattery { XCTAssertEqual(state.caseBattery?.percent, caseLevel, u.name) }
-                if let inEar = e.inEar { XCTAssertEqual(state.inEar, inEar, u.name) }
             }
         }
     }
@@ -180,17 +175,26 @@ final class TestVectorTests: XCTestCase {
         XCTAssertEqual(decoder.feed(bytes.dropFirst(20) + bytes).count, 2)
     }
 
-    func testOnlyTheStateRequestIsAllowedWhileWritesAreDisabled() {
-        XCTAssertFalse(WritePolicy.writesEnabledByDefault)
+    func testDefaultPolicyAllowsLevelChangesOnly() {
+        XCTAssertTrue(WritePolicy.levelWritesEnabledByDefault)
+        XCTAssertFalse(WritePolicy.modeWritesEnabledByDefault)
+        let nc5 = SoundModes.template(mode: .noiseCanceling, noiseCancelingLevel: 5, transparencyMode: 0)
         XCTAssertTrue(WritePolicy.allows(Packet(direction: .outbound, command: .requestState)))
-        XCTAssertFalse(WritePolicy.allows(SoundModes.template(mode: .transparency, noiseCancelingLevel: 5, transparencyMode: 0).setPacket()))
+        XCTAssertTrue(WritePolicy.allowsChange(from: nc5, to: nc5.with(noiseCancelingLevel: 3)))
+        XCTAssertFalse(WritePolicy.allowsChange(from: nc5, to: nc5))
+        XCTAssertFalse(WritePolicy.allowsChange(from: nc5, to: nc5.with(mode: .transparency)))
+        let transparency = nc5.with(mode: .transparency)
+        XCTAssertFalse(WritePolicy.allowsChange(from: transparency, to: transparency.with(noiseCancelingLevel: 3)))
         XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: Command(0x01, 0x05))))
+        XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: .setSoundModes, body: [0, 0, 0, 0])))
     }
 
     func testFieldTestAllowsOnlyWellFormedSoundModes() {
         WritePolicy.fieldTestOverride = true
         defer { WritePolicy.fieldTestOverride = false }
-        XCTAssertTrue(WritePolicy.allows(SoundModes.template(mode: .transparency, noiseCancelingLevel: 5, transparencyMode: 0).setPacket()))
+        let nc5 = SoundModes.template(mode: .noiseCanceling, noiseCancelingLevel: 5, transparencyMode: 0)
+        XCTAssertTrue(WritePolicy.allowsChange(from: nc5, to: nc5.with(mode: .transparency)))
+        XCTAssertTrue(WritePolicy.allows(nc5.with(mode: .transparency).setPacket()))
         XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: .setSoundModes, body: [0, 0, 0, 0])))
         XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: .setSoundModes, body: Hex.decode("0000000000ff00ff")!)))
         XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: Command(0x01, 0x81), body: [1])))

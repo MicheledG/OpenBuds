@@ -38,7 +38,9 @@ public struct Command: Hashable, Sendable, CustomStringConvertible {
     public static let twsUpdate = Command(0x01, 0x02)
     /// Pushed on charging changes by older models; not seen from the D1206 yet.
     public static let chargingUpdate = Command(0x01, 0x04)
-    /// Pushed when an earbud is taken out of or put back in the ear: [01, in ear].
+    /// Pushed when an earbud is taken out of or put back in the ear. Not
+    /// decoded: byte 1 went 00/01 with the ear, but entry 47, which moved with
+    /// it, also read 00 with both buds in (it may follow playback instead).
     public static let wearUpdate = Command(0x01, 0xBC)
     /// Pushed by the earbuds when the listening mode changes.
     public static let soundModesUpdate = Command(0x06, 0x01)
