@@ -119,7 +119,7 @@ object StatusNotifier {
                     Notification.ProgressStyle()
                         .setProgress(plan.percent)
                         .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_bolt))
-                        .setStyledByProgress(false),
+                        .setStyledByProgress(true),
                 )
             } else {
                 builder.setProgress(100, plan.percent, false)
