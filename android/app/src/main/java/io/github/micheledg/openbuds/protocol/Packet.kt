@@ -33,6 +33,12 @@ data class Command(val group: Int, val id: Int) {
         /** Pushed by the earbuds when the listening mode changes. */
         val SoundModesUpdate = Command(0x06, 0x01)
         val SetSoundModes = Command(0x06, 0x81)
+
+        /**
+         * Wearing detection ("Pause when removed") on/off, one byte. From OpenSCQ30 (SET_WEARING_DETECTION_COMMAND,
+         * also its auto play/pause); not yet field-tested on the D1206.
+         */
+        val SetWearingDetection = Command(0x01, 0x81)
     }
 }
 

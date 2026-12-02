@@ -21,6 +21,7 @@ let usage = """
 usage: openbuds-probe list
        openbuds-probe watch [--device N] [--seconds S] [--poll S] [--reset-link]
        openbuds-probe set [--device N] [--mode nc|transparency|normal] [--level 1-5] [--allow-write]
+       openbuds-probe set [--device N] --wearing on|off|<hex byte> [--allow-write]
 
   list     paired earbuds that look supported, with their index, and whether
            this program may use Bluetooth
@@ -33,6 +34,10 @@ usage: openbuds-probe list
            and noise cancelling level (unchanged when left out), print it,
            and send it only with --allow-write; then read the state back.
            Without --mode and --level it sends the current state (no change).
+           --wearing instead builds the wearing detection ("Pause when
+           removed") packet 01 81 with 01 (on), 00 (off) or the given byte
+           (e.g. 02, to restore what entry 58 read), with the same dry run,
+           --allow-write and read-back. Liberty Buds 2 only.
 """
 
 func option(_ name: String, _ fallback: Int) -> Int {
@@ -124,6 +129,8 @@ func describePush(_ packet: Packet, profile: DeviceProfile) -> String? {
         return "battery: left \(pct(packet.body[0])), right \(pct(packet.body[1]))" + caseText
     case .wearUpdate where packet.body.count == 2:
         return "ear event (not decoded)"
+    case .setWearingDetection where packet.body.isEmpty:
+        return "acknowledged the wearing detection command"
     case .setSoundModes where packet.body.isEmpty:
         return "acknowledged the sound modes command"
     default:
@@ -350,6 +357,52 @@ case "set":
     }
 
     openOrExit(connection, resetLink: flag("--reset-link"))
+    if let wearing = stringOption("--wearing") {
+        let byte: UInt8
+        switch wearing {
+        case "on": byte = 0x01
+        case "off": byte = 0x00
+        default:
+            guard let b = UInt8(wearing, radix: 16), b <= 2 else { print("--wearing must be on, off, 00, 01 or 02"); exit(2) }
+            byte = b
+        }
+        guard profile.support == .verified else {
+            print("The wearing detection write is only built for the Liberty Buds 2; nothing sent.")
+            exit(1)
+        }
+        guard let before = readState("before") else { exit(1) }
+        print("      entry 58 (wearing detection) before: \(entry(before, 58))")
+        let packet = WritePolicy.wearingDetectionPacket(byte: byte)
+        print("\(timestamp())  packet: \(Hex.encode(packet.bytes(), separator: " "))  (wearing detection byte \(String(format: "%02x", byte)))")
+        guard allowWrite else {
+            print("Dry run: add --allow-write to send it.")
+            connection.close()
+            exit(0)
+        }
+        WritePolicy.fieldTestOverride = true
+        do {
+            try connection.send(packet)
+            print("\(timestamp())  -> 01 81  sent")
+        } catch {
+            print("\(timestamp())  send failed: \(error)")
+            exit(1)
+        }
+        WritePolicy.fieldTestOverride = false
+        RunLoop.main.run(until: Date().addingTimeInterval(3))
+        if let after = readState("after") {
+            let value = after.wearingDetectionByte
+            print("      entry 58 (wearing detection) after: \(entry(after, 58))")
+            if value == byte {
+                print("RESULT: entry 58 now reads the byte sent.")
+            } else if value != before.wearingDetectionByte {
+                print("RESULT: entry 58 changed, but not to the byte sent. Note both values.")
+            } else {
+                print("RESULT: entry 58 did not change.")
+            }
+        }
+        connection.close()
+        exit(0)
+    }
     guard let before = readState("before"), let current = before.soundModes else {
         print("Could not read the sound modes from the state; nothing sent. On models other than the Liberty Buds 2, switch the mode once on the earbuds while this runs so they push it, or run watch first.")
         exit(1)

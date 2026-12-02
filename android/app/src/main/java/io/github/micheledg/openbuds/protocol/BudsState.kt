@@ -145,6 +145,8 @@ data class BudsState(
     val listeningMode: ListeningMode? = null,
     val noiseCancelingLevel: Int? = null,
     val wearingDetection: Boolean? = null,
+    /** The raw byte of state entry 58 (01 or 02 on different units); the field test records which values mean on and off. */
+    val wearingDetectionByte: Int? = null,
     /** What a set command starts from: the last 06 01 push, or a body rebuilt from the state entries. */
     val soundModes: SoundModes? = null,
     val entryCount: Int = 0,
@@ -227,7 +229,7 @@ data class BudsState(
                     SOUND_MODE -> state.copy(listeningMode = first?.let(ListeningMode::fromByte))
                     NOISE_CANCELING_LEVEL -> state.copy(noiseCancelingLevel = first?.takeIf { it in 1..5 })
                     TRANSPARENCY_MODE -> state.also { transparencyMode = first ?: 0 }
-                    WEARING_DETECTION -> state.copy(wearingDetection = first?.let { it != 0 })
+                    WEARING_DETECTION -> state.copy(wearingDetection = first?.let { it != 0 }, wearingDetectionByte = first)
                     else -> state
                 }
             }
@@ -346,4 +348,12 @@ object WritePolicy {
 
     /** The earbuds only apply the level in noise cancelling mode. */
     fun canSetLevel(state: BudsState?): Boolean = canSetLevel(state?.soundModes, connectedProfile)
+
+    /** Wearing detection ("Pause when removed"): not field-tested yet, so off in the apps. */
+    const val WEARING_WRITES_ENABLED_BY_DEFAULT = false
+
+    val wearingWritesEnabled: Boolean get() = WEARING_WRITES_ENABLED_BY_DEFAULT || fieldTestOverride
+
+    /** The capability a "Pause when removed" toggle binds to, for the connected model. */
+    fun canSetWearingDetection(state: BudsState?): Boolean = canSetWearingDetection(state, connectedProfile)
 }

@@ -170,10 +170,32 @@ default in both apps. Other changes within one mode (the level outside
 noise cancelling, the transparency byte) stay blocked outside a field
 test. No other write command is sent.
 
+## Write command — wearing detection (from prior art, not tested)
+
+OpenSCQ30 sets wearing detection on older soundcore models (A3951, A3952,
+A3933 and others) with `01 81` and a one-byte flag, and uses the same
+command for auto play/pause on newer ones (A3947, D1402): the "pause when
+an earbud is removed" behaviour the Liberty Buds 2 app calls Wearing
+Detection. The likely Liberty Buds 2 packets:
+
+| Action | Packet |
+|---|---|
+| Off | `08 ee 00 00 00 01 81 0b 00 00 83` |
+| On | `08 ee 00 00 00 01 81 0b 00 01 84` |
+
+State entry 58 is the likely reading, but it holds `02` on one unit and
+`01` on another, so the on value may not be `01`. The probe's
+`set --wearing` sends this command only with `--allow-write`
+(`../research/probe-plan.md`, step 2c); the apps never send it until that
+field test passes.
+
 ## Sources
 
 - OpenSCQ30 `lib/src/devices/soundcore/common/packet.rs`, `checksum.rs`,
   `outbound/*.rs` — framing and command ids (GPL-3.0-or-later).
+- OpenSCQ30 `lib/src/devices/soundcore/common/packet/outbound.rs`
+  (`SET_WEARING_DETECTION_COMMAND`, `SET_AUTO_PLAY_PAUSE_COMMAND`) and
+  `common/modules/flag/state_modifier.rs` — the `01 81` one-byte flag.
 - OpenSCQ30 `lib/src/devices/soundcore/d1202/structures.rs`,
   `d1402/structures.rs`, `common/modules/sound_modes_v2/` — the sound modes
   body and its `06 81` write on newer models.

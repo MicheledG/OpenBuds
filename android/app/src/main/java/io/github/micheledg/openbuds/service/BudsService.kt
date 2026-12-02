@@ -35,6 +35,7 @@ import io.github.micheledg.openbuds.protocol.DeviceProfile
 import io.github.micheledg.openbuds.protocol.SupportStatus
 import io.github.micheledg.openbuds.protocol.WritePolicy
 import io.github.micheledg.openbuds.protocol.allowsChange
+import io.github.micheledg.openbuds.protocol.wearingDetectionPacket
 import io.github.micheledg.openbuds.tile.ListeningModeTileService
 import io.github.micheledg.openbuds.ui.MainActivity
 import io.github.micheledg.openbuds.widget.BudsWidget
@@ -82,6 +83,7 @@ class BudsService : LifecycleService() {
                 // The earbuds only apply the level in noise cancelling mode.
                 setSoundModes { if (it.mode == ListeningMode.NoiseCanceling) it.withNoiseCancelingLevel(level) else it }
             }
+            ACTION_SET_WEARING -> if (intent.hasExtra(EXTRA_ENABLED)) setWearingDetection(intent.getBooleanExtra(EXTRA_ENABLED, true))
             else -> if (connection == null) connect()
         }
         return START_NOT_STICKY
@@ -174,6 +176,21 @@ class BudsService : LifecycleService() {
         scheduleRefresh()
     }
 
+    /** "Pause when removed". Does nothing until [WritePolicy.canSetWearingDetection] allows it. */
+    private fun setWearingDetection(enabled: Boolean) {
+        val conn = connection ?: return
+        val state = BudsRepository.snapshot.value.state
+        if (!WritePolicy.canSetWearingDetection(state) || state?.wearingDetection == enabled) return
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                conn.send(WritePolicy.wearingDetectionPacket(enabled))
+            } catch (e: Exception) {
+                Log.w(TAG, "wearing detection command failed", e)
+            }
+        }
+        scheduleRefresh()
+    }
+
     private fun stop() {
         pollJob?.cancel()
         refreshJob?.cancel()
@@ -245,6 +262,8 @@ class BudsService : LifecycleService() {
         const val ACTION_SET_LEVEL = "io.github.micheledg.openbuds.SET_LEVEL"
         const val EXTRA_MODE = "mode"
         const val EXTRA_LEVEL = "level"
+        const val ACTION_SET_WEARING = "io.github.micheledg.openbuds.SET_WEARING"
+        const val EXTRA_ENABLED = "enabled"
 
         /** Noise cancelling → transparency → normal → noise cancelling, like a long press; only the model's modes. */
         fun nextMode(mode: ListeningMode, modes: List<ListeningMode> = ListeningMode.entries): ListeningMode {

@@ -47,7 +47,7 @@ final class BudsController: NSObject, ObservableObject {
 
     private var connectedModes: SoundModes? { status == .connected ? state?.soundModes : nil }
     var availability: MenuAvailability {
-        MenuAvailability(connectedModes: connectedModes, profile: profile ?? .libertyBuds2)
+        MenuAvailability(connectedModes: connectedModes, profile: profile ?? .libertyBuds2, state: status == .connected ? state : nil)
     }
 
     /// The product name of the connected model, or a generic name.
@@ -109,6 +109,18 @@ final class BudsController: NSObject, ObservableObject {
     func setNoiseCancelingLevel(_ level: Int) {
         guard let modes = connectedModes else { return }
         send(modes.with(noiseCancelingLevel: level), from: modes)
+    }
+
+    /// "Pause when removed". Does nothing until `availability.canSetWearingDetection`.
+    func setWearingDetection(_ enabled: Bool) {
+        guard availability.canSetWearingDetection, state?.wearingDetection != enabled else { return }
+        do {
+            try connection?.send(WritePolicy.wearingDetectionPacket(enabled: enabled))
+        } catch {
+            status = .failed("\(error)")
+            return
+        }
+        scheduleRefresh(after: 1)
     }
 
     private func send(_ modes: SoundModes, from current: SoundModes) {

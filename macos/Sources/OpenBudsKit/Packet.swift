@@ -48,6 +48,10 @@ public struct Command: Hashable, Sendable, CustomStringConvertible {
     /// Pushed by the earbuds when the listening mode changes.
     public static let soundModesUpdate = Command(0x06, 0x01)
     public static let setSoundModes = Command(0x06, 0x81)
+    /// Wearing detection ("Pause when removed") on/off, one byte. From
+    /// OpenSCQ30 (SET_WEARING_DETECTION_COMMAND, also its auto play/pause);
+    /// not yet field-tested on the D1206. See docs/protocol/soundcore-d1206.md.
+    public static let setWearingDetection = Command(0x01, 0x81)
 }
 
 public struct Packet: Equatable, Sendable {
