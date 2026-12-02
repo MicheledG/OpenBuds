@@ -36,3 +36,8 @@ dist/
 .vscode/
 *.iml
 .DS_Store
+
+# Swift and Kotlin tool caches
+.build/
+.swiftpm/
+.kotlin/

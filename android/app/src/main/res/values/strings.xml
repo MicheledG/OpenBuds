@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenBuds</string>
+    <string name="device_name">Liberty Buds 2</string>
+    <string name="channel_name">Earbuds</string>
+    <string name="left">Left</string>
+    <string name="right">Right</string>
+    <string name="case_label">Case</string>
+    <string name="battery_summary">L %1$s · R %2$s · Case %3$s</string>
+    <string name="status_reading">Reading…</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_disconnected">Not connected</string>
+    <string name="error_permission">Allow Nearby devices to connect to your earbuds.</string>
+    <string name="error_not_paired">Pair the Liberty Buds 2 in Bluetooth settings first.</string>
+    <string name="error_connect">Could not connect to the earbuds.</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_connect">Connect</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="listening_mode">Listening mode</string>
+    <string name="mode_noise_canceling">Noise cancelling</string>
+    <string name="mode_transparency">Transparency</string>
+    <string name="mode_off">Off</string>
+    <string name="mode_not_available">Changing the mode from the phone is not available yet. Long-press an earbud to switch.</string>
+    <string name="anc_level">Noise cancelling level: %1$d of 5</string>
+    <string name="wearing_on">Pause when removed: on</string>
+    <string name="wearing_off">Pause when removed: off</string>
+    <string name="widget_description">Battery of your earbuds and case</string>
+    <string name="disclaimer">OpenBuds is an independent open-source project, not affiliated with the earbuds\' manufacturer.</string>
+</resources>

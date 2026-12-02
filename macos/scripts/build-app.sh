@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Builds OpenBuds.app from source and signs it.
+#
+#   scripts/build-app.sh [--version X.Y.Z] [--universal] [--install]
+#
+# Signing: ad-hoc by default. Set OPENBUDS_SIGN_IDENTITY to the name of a
+# code-signing certificate in your login keychain (a self-made one is fine) so
+# that macOS keeps the Bluetooth permission across rebuilds.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+version="0.0.0"
+universal=0
+install=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --version) version="$2"; shift 2 ;;
+    --universal) universal=1; shift ;;
+    --install) install=1; shift ;;
+    *) echo "unknown option $1" >&2; exit 2 ;;
+  esac
+done
+
+if [ "$universal" = 1 ]; then
+  swift build -c release --product OpenBuds --arch arm64 --arch x86_64
+  bin=".build/apple/Products/Release/OpenBuds"
+else
+  swift build -c release --product OpenBuds
+  bin="$(swift build -c release --show-bin-path)/OpenBuds"
+fi
+
+app="build/OpenBuds.app"
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$bin" "$app/Contents/MacOS/OpenBuds"
+cp Resources/Info.plist "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$app/Contents/Info.plist"
+build_number="$(echo "$version" | awk -F. '{ printf "%d", $1 * 10000 + $2 * 100 + $3 }')"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$app/Contents/Info.plist"
+
+identity="${OPENBUDS_SIGN_IDENTITY:--}"
+codesign --force --sign "$identity" --timestamp=none "$app"
+codesign --verify --strict "$app"
+echo "built $app ($version, signed with ${identity/#-/ad-hoc})"
+
+if [ "$install" = 1 ]; then
+  pkill -x OpenBuds 2>/dev/null || true
+  rm -rf /Applications/OpenBuds.app
+  cp -R "$app" /Applications/
+  open /Applications/OpenBuds.app
+  echo "installed /Applications/OpenBuds.app"
+fi

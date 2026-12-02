@@ -1,0 +1,53 @@
+# A tag macos-vX.Y.Z builds the universal macOS app, ad-hoc signed, and
+# publishes it as a GitHub Release (adr/0005-release-builds-that-never-expire.md).
+name: macOS release
+
+on:
+  push:
+    tags: ["macos-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: macos-15
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Version from tag
+        id: version
+        run: |
+          name="${GITHUB_REF_NAME#macos-v}"
+          [[ "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag must be macos-vX.Y.Z"; exit 1; }
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Unit tests
+        run: swift test
+
+      - name: Universal app, ad-hoc signed
+        run: scripts/build-app.sh --version "${{ steps.version.outputs.name }}" --universal
+
+      - name: Zip and checksum
+        id: zip
+        run: |
+          out="$RUNNER_TEMP/OpenBuds-macOS-${{ steps.version.outputs.name }}.zip"
+          ditto -c -k --keepParent build/OpenBuds.app "$out"
+          (cd "$RUNNER_TEMP" && shasum -a 256 "$(basename "$out")" > "$out.sha256")
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: OpenBuds for macOS ${{ steps.version.outputs.name }}
+          body: |
+            Unzip, move OpenBuds.app to Applications, then open it once from
+            System Settings > Privacy & Security > Open Anyway (the app is not notarized).
+            See docs/install.md for details.
+          files: |
+            ${{ steps.zip.outputs.path }}
+            ${{ steps.zip.outputs.path }}.sha256
