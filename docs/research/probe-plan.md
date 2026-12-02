@@ -14,6 +14,13 @@ RFCOMM channel, sends **only** the state request `08 ee 00 00 00 01 01 0a 00
 TLV. It has no code path that sends anything else. Serial numbers and
 Bluetooth addresses are masked in its output.
 
+The probe asks macOS for Bluetooth access under its own name
+(`openbuds-probe`), whatever terminal runs it: Terminal.app declares no
+Bluetooth usage, so access charged to it is silently denied. On the first
+`watch` choose **Allow**. Quit the OpenBuds menu bar app first: only one
+program can hold the control channel. If the channel never finishes opening,
+`watch --reset-link` reconnects the earbuds' link once before trying.
+
 While it runs, the owner:
 
 1. Long-presses a bud to cycle listening modes (noise cancelling →

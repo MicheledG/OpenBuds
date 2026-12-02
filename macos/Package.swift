@@ -11,7 +11,16 @@ let package = Package(
     targets: [
         .target(name: "OpenBudsKit"),
         .target(name: "OpenBudsBluetooth", dependencies: ["OpenBudsKit"]),
-        .executableTarget(name: "openbuds-probe", dependencies: ["OpenBudsKit", "OpenBudsBluetooth"]),
+        .executableTarget(
+            name: "openbuds-probe",
+            dependencies: ["OpenBudsKit", "OpenBudsBluetooth"],
+            // An embedded Info.plist with a Bluetooth usage description lets
+            // macOS prompt for the probe itself (see Responsibility.swift).
+            linkerSettings: [.unsafeFlags([
+                "-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",
+                "-Xlinker", Context.packageDirectory + "/Resources/probe-Info.plist",
+            ])]
+        ),
         .executableTarget(name: "OpenBuds", dependencies: ["OpenBudsKit", "OpenBudsBluetooth"]),
         .testTarget(name: "OpenBudsKitTests", dependencies: ["OpenBudsKit"]),
     ]

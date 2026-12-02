@@ -8,9 +8,19 @@ import Foundation
 import IOBluetooth
 import OpenBudsKit
 
+/// The steps of opening the control channel, in order.
+public enum OpenStep: String, Sendable {
+    case serviceQuery = "reading the earbuds' service list"
+    case link = "connecting to the earbuds"
+    case linkReset = "reconnecting the earbuds' link"
+    case channelStart = "starting to open the control channel"
+    case channelOpen = "opening the control channel"
+}
+
 public enum ConnectionError: Error, CustomStringConvertible {
     case noControlService
-    case openFailed(IOReturn)
+    case openFailed(OpenStep, IOReturn)
+    case timedOut(OpenStep)
     case blockedByWritePolicy(Command)
     case writeFailed(IOReturn)
     case notOpen
@@ -18,11 +28,55 @@ public enum ConnectionError: Error, CustomStringConvertible {
     public var description: String {
         switch self {
         case .noControlService: return "The earbuds do not offer a control channel."
-        case .openFailed(let code): return "Could not open the control channel (\(String(format: "0x%08x", code)))."
+        case .openFailed(let step, let code): return "Failed while \(step.rawValue): \(IOReturnName.describe(code))."
+        case .timedOut(let step): return "Timed out while \(step.rawValue)."
         case .blockedByWritePolicy(let command): return "Command \(command) is not allowed yet."
-        case .writeFailed(let code): return "Could not send to the earbuds (\(String(format: "0x%08x", code)))."
+        case .writeFailed(let code): return "Could not send to the earbuds: \(IOReturnName.describe(code))."
         case .notOpen: return "The control channel is not open."
         }
+    }
+
+    /// What the user can try, most likely first.
+    public var hints: [String] {
+        switch self {
+        case .openFailed(.channelStart, _), .openFailed(.channelOpen, _):
+            return [
+                "Only one program on this Mac can hold the control channel: quit the OpenBuds menu bar app and any other earbuds tool, then retry.",
+                "Check that the app you run this from is allowed to use Bluetooth: System Settings > Privacy & Security > Bluetooth.",
+                "Disconnect the earbuds from other phones or computers (or turn their Bluetooth off), then retry.",
+                "Put both earbuds in the case, close it for 10 seconds, take them out and let them reconnect to this Mac.",
+            ]
+        case .timedOut(.channelOpen):
+            return [
+                "The link to the earbuds can get stuck; reconnecting it once usually helps (audio drops for a few seconds).",
+                "Put both earbuds in the case, close it for 10 seconds, take them out and let them reconnect to this Mac.",
+            ]
+        case .openFailed(.link, _), .openFailed(.linkReset, _), .timedOut(.link), .timedOut(.linkReset):
+            return ["Connect the earbuds to this Mac in Bluetooth settings, then retry."]
+        case .openFailed(.serviceQuery, _), .timedOut(.serviceQuery), .noControlService:
+            return ["Open System Settings > Bluetooth, click the info button next to the earbuds once, then retry."]
+        default:
+            return []
+        }
+    }
+}
+
+/// Names for the IOReturn codes IOBluetooth returns when opening a channel.
+public enum IOReturnName {
+    public static func describe(_ code: IOReturn) -> String {
+        let hex = String(format: "0x%08x", UInt32(bitPattern: code))
+        let names: [UInt32: String] = [
+            0xE000_02BC: "general error",
+            0xE000_02C1: "not privileged",
+            0xE000_02C5: "exclusive access",
+            0xE000_02CD: "not open",
+            0xE000_02D5: "busy",
+            0xE000_02D6: "timeout",
+            0xE000_02E2: "not permitted",
+            0xE000_02E4: "no device",
+            0xE000_02F0: "not responding",
+        ]
+        return names[UInt32(bitPattern: code)].map { "\($0) (\(hex))" } ?? hex
     }
 }
 
@@ -71,47 +125,173 @@ public enum Earbuds {
     }
 }
 
-/// One open control channel. Callbacks arrive on the main run loop.
+/// One control channel. All calls and callbacks happen on the main thread:
+/// the caller must run the main run loop (an app does; the probe pumps it).
+///
+/// The open sequence follows OpenSCQ30's macOS backend: query SDP if the
+/// cache is empty, open the baseband link if needed, open the channel
+/// asynchronously and wait for rfcommChannelOpenComplete, which is the only
+/// reliable sign that the channel can be written.
 public final class RFCOMMConnection: NSObject, IOBluetoothRFCOMMChannelDelegate {
     public let device: IOBluetoothDevice
     private var channel: IOBluetoothRFCOMMChannel?
+    private var openComplete = false
     private var decoder = PacketDecoder()
+
+    private var pending: ((Result<Void, ConnectionError>) -> Void)?
+    private var pendingStep: OpenStep = .channelStart
+    private var timeoutTimer: Timer?
+    private var openTimeout: TimeInterval = 5
 
     public var onPacket: ((Packet) -> Void)?
     public var onClose: (() -> Void)?
+    /// Progress lines for diagnostics; never carries identifiers.
+    public var onLog: ((String) -> Void)?
 
     public init(device: IOBluetoothDevice) {
         self.device = device
     }
 
-    public func open() throws {
-        if channel != nil { return }
+    public var isOpen: Bool { openComplete && (channel?.isOpen() ?? false) }
+
+    /// Opens the control channel and calls `completion` once, on the main
+    /// thread. `resetLink` first closes and reopens the baseband link, which
+    /// unsticks a channel that never completes opening but drops audio for
+    /// a few seconds.
+    public func open(resetLink: Bool = false, timeout: TimeInterval = 5, completion: @escaping (Result<Void, ConnectionError>) -> Void) {
+        if isOpen { completion(.success(())); return }
+        if pending != nil { fail(.openFailed(.channelStart, kIOReturnBusy)) }
+        closeChannel()
+        pending = completion
+        openTimeout = timeout
         if (device.services ?? []).isEmpty {
-            device.performSDPQuery(nil)
+            log("no cached service records; querying the earbuds")
+            pendingStep = .serviceQuery
+            let status = device.performSDPQuery(self)
+            guard status == kIOReturnSuccess else { fail(.openFailed(.serviceQuery, status)); return }
+            arm(timeout: 10)
+        } else {
+            afterServiceQuery(resetLink: resetLink)
         }
-        guard let id = Earbuds.controlChannelID(device) else { throw ConnectionError.noControlService }
-        var opened: IOBluetoothRFCOMMChannel?
-        let status = device.openRFCOMMChannelSync(&opened, withChannelID: id, delegate: self)
-        guard status == kIOReturnSuccess, let opened else { throw ConnectionError.openFailed(status) }
-        channel = opened
     }
+
+    @objc public func sdpQueryComplete(_ device: IOBluetoothDevice!, status: IOReturn) {
+        guard pending != nil, pendingStep == .serviceQuery else { return }
+        disarm()
+        guard status == kIOReturnSuccess else { fail(.openFailed(.serviceQuery, status)); return }
+        afterServiceQuery(resetLink: false)
+    }
+
+    private func afterServiceQuery(resetLink: Bool) {
+        guard let id = Earbuds.controlChannelID(device) else { fail(.noControlService); return }
+        log("control service on channel \(id)")
+        if resetLink {
+            resetBaseband { [weak self] in self?.startChannel(id) }
+        } else if !device.isConnected() {
+            log("earbuds not connected; opening the link")
+            let status = device.openConnection()
+            guard status == kIOReturnSuccess else { fail(.openFailed(.link, status)); return }
+            startChannel(id)
+        } else {
+            startChannel(id)
+        }
+    }
+
+    private func resetBaseband(then next: @escaping () -> Void) {
+        log("closing the link to the earbuds")
+        pendingStep = .linkReset
+        let status = device.closeConnection()
+        if status != kIOReturnSuccess { log("closing the link returned \(IOReturnName.describe(status))") }
+        // Opening while the close is still in flight leaves the channel stuck.
+        let deadline = Date().addingTimeInterval(5)
+        func poll() {
+            if !device.isConnected() {
+                log("link closed; reopening it")
+                let status = device.openConnection()
+                guard status == kIOReturnSuccess else { fail(.openFailed(.linkReset, status)); return }
+                next()
+            } else if Date() > deadline {
+                fail(.timedOut(.linkReset))
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: poll)
+            }
+        }
+        poll()
+    }
+
+    private func startChannel(_ id: BluetoothRFCOMMChannelID) {
+        pendingStep = .channelStart
+        log("opening channel \(id)")
+        var opened: IOBluetoothRFCOMMChannel?
+        let status = device.openRFCOMMChannelAsync(&opened, withChannelID: id, delegate: self)
+        guard status == kIOReturnSuccess, let opened else { fail(.openFailed(.channelStart, status)); return }
+        channel = opened
+        pendingStep = .channelOpen
+        arm(timeout: openTimeout)
+    }
+
+    public func rfcommChannelOpenComplete(_ rfcommChannel: IOBluetoothRFCOMMChannel!, status error: IOReturn) {
+        guard rfcommChannel === channel else { return }
+        disarm()
+        guard error == kIOReturnSuccess else { fail(.openFailed(.channelOpen, error)); return }
+        openComplete = true
+        log("channel open (MTU \(rfcommChannel.getMTU()))")
+        let completion = pending
+        pending = nil
+        completion?(.success(()))
+    }
+
+    private func arm(timeout: TimeInterval) {
+        disarm()
+        let step = pendingStep
+        timeoutTimer = Timer.scheduledTimer(withTimeInterval: timeout, repeats: false) { [weak self] _ in
+            self?.fail(.timedOut(step))
+        }
+    }
+
+    private func disarm() {
+        timeoutTimer?.invalidate()
+        timeoutTimer = nil
+    }
+
+    private func fail(_ error: ConnectionError) {
+        disarm()
+        closeChannel()
+        let completion = pending
+        pending = nil
+        completion?(.failure(error))
+    }
+
+    private func closeChannel() {
+        openComplete = false
+        guard let channel else { return }
+        channel.setDelegate(nil)
+        channel.close()
+        self.channel = nil
+    }
+
+    private func log(_ line: String) { onLog?(line) }
 
     public func close() {
-        channel?.close()
-        channel = nil
+        disarm()
+        pending = nil
+        closeChannel()
     }
-
-    public var isOpen: Bool { channel?.isOpen() ?? false }
 
     /// Sends a packet if the write policy allows it.
     public func send(_ packet: Packet) throws {
         guard WritePolicy.allows(packet) else { throw ConnectionError.blockedByWritePolicy(packet.command) }
-        guard let channel else { throw ConnectionError.notOpen }
-        var bytes = packet.bytes()
-        let status = bytes.withUnsafeMutableBytes { raw in
-            channel.writeSync(raw.baseAddress, length: UInt16(raw.count))
+        guard let channel, openComplete else { throw ConnectionError.notOpen }
+        let bytes = packet.bytes()
+        let mtu = Int(channel.getMTU())
+        let chunkSize = mtu > 0 ? mtu : bytes.count
+        for start in stride(from: 0, to: bytes.count, by: max(chunkSize, 1)) {
+            var chunk = Array(bytes[start..<min(start + chunkSize, bytes.count)])
+            let status = chunk.withUnsafeMutableBytes { raw in
+                channel.writeSync(raw.baseAddress, length: UInt16(raw.count))
+            }
+            guard status == kIOReturnSuccess else { throw ConnectionError.writeFailed(status) }
         }
-        guard status == kIOReturnSuccess else { throw ConnectionError.writeFailed(status) }
     }
 
     public func rfcommChannelData(_ rfcommChannel: IOBluetoothRFCOMMChannel!, data dataPointer: UnsafeMutableRawPointer!, length dataLength: Int) {
@@ -120,7 +300,13 @@ public final class RFCOMMConnection: NSObject, IOBluetoothRFCOMMChannelDelegate 
     }
 
     public func rfcommChannelClosed(_ rfcommChannel: IOBluetoothRFCOMMChannel!) {
+        guard rfcommChannel === channel else { return }
+        if pending != nil {
+            fail(.openFailed(pendingStep, kIOReturnNotOpen))
+            return
+        }
         channel = nil
+        openComplete = false
         onClose?()
     }
 }
