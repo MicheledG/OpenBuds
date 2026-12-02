@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Holds the control channel while the earbuds are connected and keeps the
-// notification, tile and widget current. See adr/0003-android-quick-controls.md.
+// notification, tile and widget current. See adr/0003-android-quick-controls.md
+// and adr/0007-device-profiles-for-soundcore-models.md.
 package io.github.micheledg.openbuds.service
 
 import android.Manifest
@@ -30,7 +31,10 @@ import io.github.micheledg.openbuds.protocol.Direction
 import io.github.micheledg.openbuds.protocol.ListeningMode
 import io.github.micheledg.openbuds.protocol.Packet
 import io.github.micheledg.openbuds.protocol.SoundModes
+import io.github.micheledg.openbuds.protocol.DeviceProfile
+import io.github.micheledg.openbuds.protocol.SupportStatus
 import io.github.micheledg.openbuds.protocol.WritePolicy
+import io.github.micheledg.openbuds.protocol.allowsChange
 import io.github.micheledg.openbuds.tile.ListeningModeTileService
 import io.github.micheledg.openbuds.ui.MainActivity
 import io.github.micheledg.openbuds.widget.BudsWidget
@@ -49,6 +53,7 @@ class BudsService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         createChannel(this)
+        UntestedControls.load(this)
         lifecycleScope.launch {
             BudsRepository.snapshot.collect { snapshot ->
                 notify(snapshot)
@@ -72,7 +77,7 @@ class BudsService : LifecycleService() {
             ACTION_SET_MODE -> intent.getStringExtra(EXTRA_MODE)
                 ?.let { name -> ListeningMode.entries.firstOrNull { it.name == name } }
                 ?.let { mode -> setSoundModes { it.withMode(mode) } }
-            ACTION_CYCLE_MODE -> setSoundModes { it.withMode(nextMode(it.mode)) }
+            ACTION_CYCLE_MODE -> setSoundModes { it.withMode(nextMode(it.mode, connectedProfile().listeningModes)) }
             ACTION_SET_LEVEL -> intent.getIntExtra(EXTRA_LEVEL, 0).takeIf { it in 1..5 }?.let { level ->
                 // The earbuds only apply the level in noise cancelling mode.
                 setSoundModes { if (it.mode == ListeningMode.NoiseCanceling) it.withNoiseCancelingLevel(level) else it }
@@ -96,8 +101,10 @@ class BudsService : LifecycleService() {
             return
         }
         BudsRepository.setStatus(LinkStatus.Connecting)
+        BudsRepository.setProfile(Earbuds.profile(device))
         val conn = BudsConnection(
             device,
+            profile = ::connectedProfile,
             onPacket = { packet ->
                 if (!BudsRepository.apply(packet)) scheduleRefresh()
             },
@@ -155,7 +162,7 @@ class BudsService : LifecycleService() {
         val conn = connection ?: return
         val current = BudsRepository.snapshot.value.state?.soundModes ?: return
         val target = change(current)
-        if (!WritePolicy.allowsChange(current, target)) return
+        if (!WritePolicy.allowsChange(current, target, connectedProfile())) return
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 conn.send(target.setPacket())
@@ -178,6 +185,8 @@ class BudsService : LifecycleService() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
+
+    private fun connectedProfile(): DeviceProfile = BudsRepository.snapshot.value.profile ?: DeviceProfile.unknown()
 
     override fun onDestroy() {
         pollJob?.cancel()
@@ -204,7 +213,7 @@ class BudsService : LifecycleService() {
         )
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_earbuds)
-            .setContentTitle(getString(R.string.device_name))
+            .setContentTitle(deviceName(this, snapshot.profile))
             .setContentText(Format.summary(this, snapshot))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -237,9 +246,20 @@ class BudsService : LifecycleService() {
         const val EXTRA_MODE = "mode"
         const val EXTRA_LEVEL = "level"
 
-        /** Noise cancelling → transparency → normal → noise cancelling, like a long press. */
-        fun nextMode(mode: ListeningMode): ListeningMode =
-            ListeningMode.entries[(mode.ordinal + 1) % ListeningMode.entries.size]
+        /** Noise cancelling → transparency → normal → noise cancelling, like a long press; only the model's modes. */
+        fun nextMode(mode: ListeningMode, modes: List<ListeningMode> = ListeningMode.entries): ListeningMode {
+            val cycle = modes.ifEmpty { ListeningMode.entries }
+            val i = cycle.indexOf(mode)
+            return if (i < 0) cycle.first() else cycle[(i + 1) % cycle.size]
+        }
+
+        /** "soundcore <product>" for a known model, a generic name otherwise. */
+        fun deviceName(context: Context, profile: DeviceProfile?): String =
+            if (profile == null || profile.support == SupportStatus.Unknown) {
+                context.getString(R.string.device_name)
+            } else {
+                context.getString(R.string.device_name_model, profile.displayName)
+            }
 
         fun hasBluetoothPermission(context: Context) =
             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED

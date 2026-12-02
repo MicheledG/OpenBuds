@@ -42,6 +42,9 @@ public struct Command: Hashable, Sendable, CustomStringConvertible {
     /// decoded: byte 1 went 00/01 with the ear, but entry 47, which moved with
     /// it, also read 00 with both buds in (it may follow playback instead).
     public static let wearUpdate = Command(0x01, 0xBC)
+    /// Serial number and firmware versions on older models. Carries the
+    /// serial number: never logged.
+    public static let serialNumberAndFirmware = Command(0x01, 0x05)
     /// Pushed by the earbuds when the listening mode changes.
     public static let soundModesUpdate = Command(0x06, 0x01)
     public static let setSoundModes = Command(0x06, 0x81)

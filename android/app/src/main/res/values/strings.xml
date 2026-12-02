@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenBuds</string>
-    <string name="device_name">Liberty Buds 2</string>
+    <string name="device_name">soundcore earbuds</string>
+    <string name="device_name_model">soundcore %1$s</string>
     <string name="channel_name">Earbuds</string>
     <string name="left">Left</string>
     <string name="right">Right</string>
@@ -11,7 +12,7 @@
     <string name="status_connecting">Connecting…</string>
     <string name="status_disconnected">Not connected</string>
     <string name="error_permission">Allow Nearby devices to connect to your earbuds.</string>
-    <string name="error_not_paired">Pair the Liberty Buds 2 in Bluetooth settings first.</string>
+    <string name="error_not_paired">Pair your soundcore earbuds in Bluetooth settings first.</string>
     <string name="error_connect">Could not connect to the earbuds.</string>
     <string name="action_refresh">Refresh</string>
     <string name="action_connect">Connect</string>
@@ -29,4 +30,7 @@
     <string name="wearing_off">Pause when removed: off</string>
     <string name="widget_description">Battery and listening mode of your earbuds</string>
     <string name="disclaimer">OpenBuds is an independent open-source project, not affiliated with the earbuds\' manufacturer.</string>
+    <string name="untested_controls">Enable untested controls for this model</string>
+    <string name="untested_controls_warning">OpenBuds was tested only on the soundcore Liberty Buds 2. Controls for this model are based on public reverse engineering and have not been tested: they may not work or may change the wrong setting. Use them at your own risk. OpenBuds never updates firmware.</string>
+    <string name="unknown_model_note">OpenBuds does not know this model yet, so it only shows what it can read and never changes its settings.</string>
 </resources>

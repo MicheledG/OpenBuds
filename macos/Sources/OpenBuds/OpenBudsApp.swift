@@ -62,7 +62,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSPopoverDelegat
     private func showSettings() {
         popover.performClose(nil)
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(controller: controller)))
             window.title = "OpenBuds Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
@@ -82,7 +82,7 @@ struct MenuContent: View {
     var body: some View {
         let availability = controller.availability
         VStack(alignment: .leading, spacing: 12) {
-            Text("Liberty Buds 2").font(.headline)
+            Text(controller.deviceName).font(.headline)
             statusLine
             if let state = controller.state, controller.status == .connected {
                 HStack(spacing: 16) {
@@ -91,22 +91,27 @@ struct MenuContent: View {
                     BatteryView(label: "Case", battery: state.caseBattery, symbol: "earbuds.case")
                 }
                 Divider()
-                Text("Listening mode").font(.subheadline).foregroundStyle(.secondary)
+                if !availability.listeningModes.isEmpty {
+                    Text("Listening mode").font(.subheadline).foregroundStyle(.secondary)
+                }
                 HStack {
-                    ForEach(ListeningMode.allCases, id: \.self) { mode in
+                    ForEach(availability.listeningModes, id: \.self) { mode in
                         Button(mode.title) { controller.setMode(mode) }
                             .buttonStyle(.bordered)
                             .tint(state.listeningMode == mode ? .accentColor : nil)
                             .disabled(!availability.canSetMode)
                     }
                 }
-                if let level = state.noiseCancelingLevel {
+                if let hint = availability.modeHint {
+                    Text(hint).font(.caption).foregroundStyle(.secondary)
+                }
+                if let level = state.noiseCancelingLevel, let levels = availability.levelRange {
                     Text("Noise cancelling level").font(.subheadline).foregroundStyle(.secondary)
                     Picker("Noise cancelling level", selection: Binding(
                         get: { level },
                         set: { controller.setNoiseCancelingLevel($0) }
                     )) {
-                        ForEach(1...5, id: \.self) { Text("\($0)").tag($0) }
+                        ForEach(levels, id: \.self) { Text("\($0)").tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -139,7 +144,7 @@ struct MenuContent: View {
     @ViewBuilder private var statusLine: some View {
         switch controller.status {
         case .noEarbuds:
-            Text("No Liberty Buds 2 paired with this Mac.").foregroundStyle(.secondary)
+            Text("No soundcore earbuds paired with this Mac.").foregroundStyle(.secondary)
         case .disconnected:
             Text("Not connected.").foregroundStyle(.secondary)
         case .connecting:
@@ -189,6 +194,7 @@ extension ListeningMode {
 }
 
 struct SettingsView: View {
+    @ObservedObject var controller: BudsController
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var error: String?
 
@@ -204,6 +210,7 @@ struct SettingsView: View {
                     }
                 }
             if let error { Text(error).foregroundStyle(.red) }
+            UntestedControlsSetting(controller: controller)
         }
         .padding(20)
         .frame(width: 360)

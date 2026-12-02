@@ -25,9 +25,12 @@ Owning ADR:
 
 ## Status
 
-- Claimed by: claude (Orca worker), 2026-12-02, branch
-  `MicheledG/generalise-earbuds-support`
-- Progress: research, ADR, protocol layer and vectors (PR 1); app wiring and
-  README next (PR 2).
-- Blockers: none
+- Claimed by: claude (Orca worker), 2026-12-02, branches
+  `MicheledG/generalise-earbuds-support` (PR #9, merged) and
+  `MicheledG/soundcore-profiles-apps` (PR 2)
+- Progress: research, ADR, protocol layer and vectors merged (PR #9). App
+  wiring, the per-model setting in both apps, probe masking for other models
+  and the README in PR 2.
+- Blockers: the owner's check that the Liberty Buds 2 behave as before
+  (exit criterion 2); an owner of any other model to verify it.
 - Stopped:

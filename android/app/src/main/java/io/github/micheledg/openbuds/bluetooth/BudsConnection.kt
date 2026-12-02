@@ -10,9 +10,12 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
 import android.util.Log
+import io.github.micheledg.openbuds.protocol.DeviceCatalog
+import io.github.micheledg.openbuds.protocol.DeviceProfile
 import io.github.micheledg.openbuds.protocol.Packet
 import io.github.micheledg.openbuds.protocol.PacketDecoder
 import io.github.micheledg.openbuds.protocol.WritePolicy
+import io.github.micheledg.openbuds.protocol.allows
 import java.io.IOException
 import java.util.UUID
 import kotlin.concurrent.thread
@@ -34,7 +37,20 @@ object Earbuds {
 
     @SuppressLint("MissingPermission")
     fun looksSupported(device: BluetoothDevice): Boolean =
-        controlService(device) != null || (device.name ?: "").contains("Liberty Buds 2", ignoreCase = true)
+        controlService(device) != null || DeviceCatalog.looksLikeSoundcore(device.name ?: "")
+
+    /** The device profile: from the control service UUID, then the Bluetooth name. See adr/0007. */
+    @SuppressLint("MissingPermission")
+    fun profile(device: BluetoothDevice): DeviceProfile =
+        DeviceCatalog.detect(serviceUuid = controlService(device)?.toString(), bluetoothName = device.name)
+
+    /** The control service UUID for a model, used when the SDP cache is empty. */
+    fun controlServiceFor(profile: DeviceProfile): UUID =
+        if (profile.modelCode.length == 5 && profile.modelCode.all { it.isLetterOrDigit() }) {
+            UUID.fromString("0cf12d31-fac3-4553-bd80-d6832e7${profile.modelCode.lowercase()}")
+        } else {
+            LIBERTY_BUDS_2
+        }
 
     @SuppressLint("MissingPermission")
     fun bondedCandidates(adapter: BluetoothAdapter?): List<BluetoothDevice> =
@@ -43,6 +59,8 @@ object Earbuds {
 
 class BudsConnection(
     private val device: BluetoothDevice,
+    /** The model the earbuds are detected as, which may be refined after the first state; every send is checked against it. */
+    private val profile: () -> DeviceProfile,
     private val onPacket: (Packet) -> Unit,
     private val onClosed: (IOException?) -> Unit,
 ) {
@@ -52,7 +70,7 @@ class BudsConnection(
     /** Blocking; call off the main thread. */
     @SuppressLint("MissingPermission")
     fun open() {
-        val uuid = Earbuds.controlService(device) ?: Earbuds.LIBERTY_BUDS_2
+        val uuid = Earbuds.controlService(device) ?: Earbuds.controlServiceFor(profile())
         val s = device.createRfcommSocketToServiceRecord(uuid)
         s.connect()
         socket = s
@@ -78,7 +96,7 @@ class BudsConnection(
 
     /** Sends a packet if the write policy allows it. */
     fun send(packet: Packet) {
-        if (!WritePolicy.allows(packet)) {
+        if (!WritePolicy.allows(packet, profile())) {
             Log.w(TAG, "blocked ${packet.command}: writes are not enabled")
             return
         }

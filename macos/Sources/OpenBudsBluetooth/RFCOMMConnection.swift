@@ -89,8 +89,7 @@ public enum Earbuds {
         let paired = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
         return paired
             .filter { device in
-                let name = (device.name ?? "").lowercased()
-                return name.contains("liberty") || name.contains("soundcore") || controlChannelID(device) != nil
+                DeviceCatalog.looksLikeSoundcore(bluetoothName: device.name ?? "") || controlChannelID(device) != nil
             }
             .sorted { $0.isConnected() && !$1.isConnected() }
     }
@@ -106,6 +105,24 @@ public enum Earbuds {
             }
         }
         return nil
+    }
+
+    /// The vendor control service UUID from the cached SDP records, as a
+    /// string; its last 20 bits carry the model number.
+    public static func controlServiceUUID(_ device: IOBluetoothDevice) -> String? {
+        let records = (device.services as? [IOBluetoothSDPServiceRecord]) ?? []
+        for record in records {
+            for uuid in serviceClassUUIDs(record) where isVendor(uuid) {
+                return Hex.encode(uuid)
+            }
+        }
+        return nil
+    }
+
+    /// The device profile for these earbuds: from the control service UUID,
+    /// then the Bluetooth name. See adr/0007-device-profiles-for-soundcore-models.md.
+    public static func profile(for device: IOBluetoothDevice) -> DeviceProfile {
+        DeviceCatalog.detect(serviceUUID: controlServiceUUID(device), bluetoothName: device.name)
     }
 
     static func serviceClassUUIDs(_ record: IOBluetoothSDPServiceRecord) -> [[UInt8]] {
@@ -142,6 +159,10 @@ public final class RFCOMMConnection: NSObject, IOBluetoothRFCOMMChannelDelegate 
     private var pendingStep: OpenStep = .channelStart
     private var timeoutTimer: Timer?
     private var openTimeout: TimeInterval = 5
+
+    /// The model these earbuds were detected as; the write policy checks
+    /// every send against it. Unknown until set, so nothing is written.
+    public var profile: DeviceProfile = .unknown()
 
     public var onPacket: ((Packet) -> Void)?
     public var onClose: (() -> Void)?
@@ -280,7 +301,7 @@ public final class RFCOMMConnection: NSObject, IOBluetoothRFCOMMChannelDelegate 
 
     /// Sends a packet if the write policy allows it.
     public func send(_ packet: Packet) throws {
-        guard WritePolicy.allows(packet) else { throw ConnectionError.blockedByWritePolicy(packet.command) }
+        guard WritePolicy.allows(packet, profile: profile) else { throw ConnectionError.blockedByWritePolicy(packet.command) }
         guard let channel, openComplete else { throw ConnectionError.notOpen }
         let bytes = packet.bytes()
         let mtu = Int(channel.getMTU())
