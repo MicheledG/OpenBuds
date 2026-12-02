@@ -56,7 +56,6 @@ class TestVectorTest {
                 assertEquals(name, e.getInt("noiseCancelingLevel"), state.noiseCancelingLevel)
                 assertEquals(name, e.getBoolean("wearingDetection"), state.wearingDetection)
                 assertEquals(name, mode(e.getString("listeningMode")), state.listeningMode)
-                if (e.has("inEar")) assertEquals(name, e.getBoolean("inEar"), state.inEar)
             }
         }
     }
@@ -94,7 +93,6 @@ class TestVectorTest {
                     if (!e.has(key)) continue
                     if (e.isNull(key)) assertNull(name, battery) else assertEquals(name, e.getInt(key), battery?.percent)
                 }
-                if (e.has("inEar")) assertEquals(name, e.getBoolean("inEar"), state.inEar)
             }
         }
     }
@@ -144,18 +142,27 @@ class TestVectorTest {
     }
 
     @Test
-    fun onlyTheStateRequestIsAllowedWhileWritesAreDisabled() {
-        assertFalse(WritePolicy.WRITES_ENABLED_BY_DEFAULT)
+    fun defaultPolicyAllowsLevelChangesOnly() {
+        assertTrue(WritePolicy.LEVEL_WRITES_ENABLED_BY_DEFAULT)
+        assertFalse(WritePolicy.MODE_WRITES_ENABLED_BY_DEFAULT)
+        val nc5 = SoundModes.template(ListeningMode.NoiseCanceling, 5, 0)
         assertTrue(WritePolicy.allows(Packet(Direction.Outbound, Command.RequestState)))
-        assertFalse(WritePolicy.allows(SoundModes.template(ListeningMode.Transparency, 5, 0).setPacket()))
+        assertTrue(WritePolicy.allowsChange(nc5, nc5.withNoiseCancelingLevel(3)))
+        assertFalse(WritePolicy.allowsChange(nc5, nc5))
+        assertFalse(WritePolicy.allowsChange(nc5, nc5.withMode(ListeningMode.Transparency)))
+        val transparency = nc5.withMode(ListeningMode.Transparency)
+        assertFalse(WritePolicy.allowsChange(transparency, transparency.withNoiseCancelingLevel(3)))
         assertFalse(WritePolicy.allows(Packet(Direction.Outbound, Command(0x01, 0x05))))
+        assertFalse(WritePolicy.allows(Packet(Direction.Outbound, Command.SetSoundModes, byteArrayOf(0, 0, 0, 0))))
     }
 
     @Test
     fun fieldTestAllowsOnlyWellFormedSoundModes() {
         WritePolicy.fieldTestOverride = true
         try {
-            assertTrue(WritePolicy.allows(SoundModes.template(ListeningMode.Transparency, 5, 0).setPacket()))
+            val nc5 = SoundModes.template(ListeningMode.NoiseCanceling, 5, 0)
+            assertTrue(WritePolicy.allowsChange(nc5, nc5.withMode(ListeningMode.Transparency)))
+            assertTrue(WritePolicy.allows(nc5.withMode(ListeningMode.Transparency).setPacket()))
             assertFalse(WritePolicy.allows(Packet(Direction.Outbound, Command.SetSoundModes, byteArrayOf(0, 0, 0, 0))))
             assertFalse(WritePolicy.allows(Packet(Direction.Outbound, Command.SetSoundModes, Hex.decode("0000000000ff00ff"))))
             assertFalse(WritePolicy.allows(Packet(Direction.Outbound, Command(0x01, 0x81), byteArrayOf(1))))

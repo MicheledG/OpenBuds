@@ -31,9 +31,10 @@ Owning ADRs:
 
 - Claimed by: claude (Orca worker), 2026-12-02, branch `feat/mvp-apps`;
   item 6 on `feat/d1206-sound-modes`
-- Progress (item 6): probe run done; mode, level, battery and ear state
-  decoded and shown live from the pushes. The sound modes write (`06 81`)
-  is built from OpenSCQ30's newer models and blocked by the write policy.
-- Blockers: owner's field test of the write (`openbuds-probe set`); if it
-  fails, the Pixel HCI capture
+- Progress (item 6): probe run done; mode, level and battery decoded and
+  shown live from the pushes (PR #4). Field test 2026-12-02 confirmed the
+  `06 81` level write (no-op, 5 → 3, 3 → 5 acknowledged and applied); level
+  writes are on by default. Entry 47 / push `01 bc` turned out not to be an
+  in-ear flag and are no longer shown.
+- Blockers: owner's field test of mode switching (probe-plan step 2b)
 - Stopped:

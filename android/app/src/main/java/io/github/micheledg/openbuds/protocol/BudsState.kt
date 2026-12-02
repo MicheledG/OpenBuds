@@ -101,8 +101,6 @@ data class BudsState(
     val listeningMode: ListeningMode? = null,
     val noiseCancelingLevel: Int? = null,
     val wearingDetection: Boolean? = null,
-    /** False while an earbud is out of the ear (entry 47, push 01 bc). */
-    val inEar: Boolean? = null,
     /** What a set command starts from: the last 06 01 push, or a body rebuilt from the state entries. */
     val soundModes: SoundModes? = null,
     val entryCount: Int = 0,
@@ -131,8 +129,6 @@ data class BudsState(
         } else {
             null
         }
-        // [01, in ear]. Byte 0 was 01 for the right bud; its meaning is unknown.
-        Command.WearUpdate -> if (packet.body.size == 2) copy(inEar = packet.body[1].toInt() != 0) else null
         else -> null
     }
 
@@ -146,7 +142,6 @@ data class BudsState(
         private const val SOUND_MODE = 36
         private const val NOISE_CANCELING_LEVEL = 37
         private const val TRANSPARENCY_MODE = 38
-        private const val IN_EAR = 47
         private const val WEARING_DETECTION = 58
 
         /** Pushes whose layout is not decoded; the app reads the full state when one arrives. */
@@ -169,7 +164,6 @@ data class BudsState(
                     SOUND_MODE -> state.copy(listeningMode = first?.let(ListeningMode::fromByte))
                     NOISE_CANCELING_LEVEL -> state.copy(noiseCancelingLevel = first?.takeIf { it in 1..5 })
                     TRANSPARENCY_MODE -> state.also { transparencyMode = first ?: 0 }
-                    IN_EAR -> state.copy(inEar = first?.let { it != 0 })
                     WEARING_DETECTION -> state.copy(wearingDetection = first?.let { it != 0 })
                     else -> state
                 }
@@ -198,22 +192,42 @@ data class BudsState(
 
 /**
  * Every send goes through this check. The state request is always allowed.
- * The only write is the sound modes command with a well-formed body, and
- * only once writes are turned on: by default after a field test has proven
- * the command (docs/research/probe-plan.md), or for that field test.
+ * The only write is the sound modes command (06 81) with a well-formed body.
+ * Each kind of change is enabled by default only after a field test on a
+ * real device has proven it (docs/research/probe-plan.md).
  */
 object WritePolicy {
-    /** Flip only together with test vectors for the confirmed write commands. */
-    const val WRITES_ENABLED_BY_DEFAULT = false
+    /** Noise-cancelling level in noise cancelling mode: proven by the field test of 2026-12-02. */
+    const val LEVEL_WRITES_ENABLED_BY_DEFAULT = true
+
+    /** Listening-mode switches: not field-tested yet. */
+    const val MODE_WRITES_ENABLED_BY_DEFAULT = false
 
     /** Set only for a field test. Never set by default. */
     @Volatile var fieldTestOverride = false
 
-    val writesEnabled: Boolean get() = WRITES_ENABLED_BY_DEFAULT || fieldTestOverride
+    val levelWritesEnabled: Boolean get() = LEVEL_WRITES_ENABLED_BY_DEFAULT || fieldTestOverride
+    val modeWritesEnabled: Boolean get() = MODE_WRITES_ENABLED_BY_DEFAULT || fieldTestOverride
 
+    /** The transport check: the state request, or a well-formed sound modes body while any write is enabled. */
     fun allows(packet: Packet): Boolean {
         if (packet.command == Command.RequestState && packet.body.isEmpty()) return true
-        if (!writesEnabled || packet.command != Command.SetSoundModes) return false
+        if (!(levelWritesEnabled || modeWritesEnabled) || packet.command != Command.SetSoundModes) return false
         return SoundModes.from(packet.body)?.isWritable == true
     }
+
+    /** Whether the apps may send [target] while the earbuds report [current]. */
+    fun allowsChange(current: SoundModes, target: SoundModes): Boolean {
+        if (!target.isWritable || target == current) return false
+        val level = target.noiseCancelingLevel
+        if (level != null && current.mode == ListeningMode.NoiseCanceling && current.withNoiseCancelingLevel(level) == target) {
+            return levelWritesEnabled
+        }
+        return modeWritesEnabled
+    }
+
+    fun canSetMode(state: BudsState?): Boolean = modeWritesEnabled && state?.soundModes != null
+
+    /** The earbuds only apply the level in noise cancelling mode. */
+    fun canSetLevel(state: BudsState?): Boolean = levelWritesEnabled && state?.soundModes?.mode == ListeningMode.NoiseCanceling
 }

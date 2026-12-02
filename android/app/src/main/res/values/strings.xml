@@ -26,7 +26,6 @@
     <string name="anc_level_hint">The level applies in noise cancelling mode.</string>
     <string name="anc_short">ANC %1$d</string>
     <string name="action_next_mode">Next mode</string>
-    <string name="out_of_ear">An earbud is out of the ear</string>
     <string name="wearing_on">Pause when removed: on</string>
     <string name="wearing_off">Pause when removed: off</string>
     <string name="widget_description">Battery and listening mode of your earbuds</string>

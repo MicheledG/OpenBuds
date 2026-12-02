@@ -38,7 +38,10 @@ final class BudsController: NSObject, ObservableObject {
 
     private var refreshWork: DispatchWorkItem?
 
-    var canWrite: Bool { WritePolicy.writesEnabled && status == .connected && state?.soundModes != nil }
+    private var connectedModes: SoundModes? { status == .connected ? state?.soundModes : nil }
+    var canSetMode: Bool { WritePolicy.modeWritesEnabled && connectedModes != nil }
+    /// The earbuds only apply the level in noise cancelling mode.
+    var canSetLevel: Bool { WritePolicy.levelWritesEnabled && connectedModes?.mode == .noiseCanceling }
 
     /// Hidden setting for field tests of the mode and level commands:
     /// `defaults write io.github.micheledg.openbuds fieldTestWrites -bool true`.
@@ -61,18 +64,17 @@ final class BudsController: NSObject, ObservableObject {
     }
 
     func setMode(_ mode: ListeningMode) {
-        guard canWrite, let modes = state?.soundModes, modes.mode != mode else { return }
-        send(modes.with(mode: mode))
+        guard let modes = connectedModes else { return }
+        send(modes.with(mode: mode), from: modes)
     }
 
-    /// The earbuds only apply the level in noise cancelling mode.
     func setNoiseCancelingLevel(_ level: Int) {
-        guard canWrite, let modes = state?.soundModes, modes.mode == .noiseCanceling,
-              modes.noiseCancelingLevel != level else { return }
-        send(modes.with(noiseCancelingLevel: level))
+        guard let modes = connectedModes else { return }
+        send(modes.with(noiseCancelingLevel: level), from: modes)
     }
 
-    private func send(_ modes: SoundModes) {
+    private func send(_ modes: SoundModes, from current: SoundModes) {
+        guard WritePolicy.allowsChange(from: current, to: modes) else { return }
         do {
             try connection?.send(modes.setPacket())
         } catch {

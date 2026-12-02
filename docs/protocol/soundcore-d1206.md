@@ -86,7 +86,7 @@ with a fake value.
 | 39 | 3 | `00 5a 00` | Volume limit: enabled flag, limit in dB (`5a` = 90; the issue capture has `01 50 00`, on at 80 dB) | hypothesis |
 | 44 | 3 | `00 01 00` | Unknown | unknown |
 | 46 | 1 | `77` | Changed to `67` when the right bud went into the case and stayed there | unknown |
-| 47 | 1 | `01` | **In ear**: `00` while an earbud is out of the ear | confirmed for the right bud |
+| 47 | 1 | `01` | Went `00` when the right bud left the ear or went into the case and back to `01` after, but read `00` for a whole later session with both buds in, so it is not an in-ear flag. It may follow audio playback, which pauses on ear removal | unknown |
 | 48 | 1 | `02` | Unknown | unknown |
 | 51 | 6 | all `00` | Unknown | unknown |
 | 52 | 27 | float32 LE values | Adaptive ANC or fit-test parameters (53 bytes in the issue capture) | hypothesis |
@@ -104,7 +104,7 @@ fields that have no push.
 |---|---|---|---|
 | `06 01` | 8 bytes, e.g. `01 50 00 00 00 ff 00 ff` | Every listening-mode change: a long press, and when an earbud leaves or returns to the ear | Sound modes, see below |
 | `01 03` | 3 bytes, e.g. `08 08 07` | Now and then, and when a bud goes into or out of the case | Battery levels 0–10: left, right, case; `ff` = unknown (a bud in the case) |
-| `01 bc` | 2 bytes, `01 00` / `01 01` | An earbud taken out of / put back in the ear | Byte 1 = in ear. Byte 0 was `01` for the right bud; meaning unknown |
+| `01 bc` | 2 bytes, `01 00` / `01 01` | An earbud taken out of / put back in the ear | Not decoded. Byte 1 moved with entry 47, which is not an in-ear flag (see above); possibly playback state |
 | `01 02` | 2 bytes, `00 00` in the case, `00 01` out | An earbud goes into / comes out of the case | Not decoded; the apps read the full state when it arrives |
 | `0b 02` | 7 bytes | Connection changes | Multipoint; carries other devices' addresses, so never logged |
 
@@ -126,7 +126,7 @@ models (D1202, D1402, A3955 and others):
 | 4 | `00` | Wind-noise reduction on other models | hypothesis |
 | 5–7 | `ff 00 ff` | Unknown | unknown |
 
-## Write commands — sound modes (hypothesis, disabled)
+## Write commands — sound modes (level confirmed, mode switching not yet tested)
 
 Every soundcore model OpenSCQ30 supports sets the sound modes with `06 81`,
 and the TLV-era models send **the same body as their `06 01` push**. So the
@@ -144,10 +144,19 @@ an empty-body packet carrying the same command.
 | Transparency | `08 ee 00 00 00 06 81 12 00 01 50 00 00 00 ff 00 ff de` |
 | Normal | `08 ee 00 00 00 06 81 12 00 02 50 00 00 00 ff 00 ff df` |
 
-This is still a hypothesis. The apps build the command but the write policy
-blocks it until a field test (`openbuds-probe set`, see
-`../research/probe-plan.md`) shows the buds accept it. No other write
-command is sent.
+**Field test, 2026-12-02 12:09–12:11, firmware 03.61** (`openbuds-probe
+set`, earbuds in noise cancelling):
+
+| Write | Packet | Answer | State read back |
+|---|---|---|---|
+| No change (level 5) | `08 ee 00 00 00 06 81 12 00 00 50 00 00 00 ff 00 ff dd` | `09 ff 00 00 01 06 81 0a 00 9a` (empty ack) | entry 37 `05 ff`, unchanged |
+| Level 3 | `08 ee 00 00 00 06 81 12 00 00 30 00 00 00 ff 00 ff bd` | empty ack, then push `06 01` `00 30 00 00 00 ff 00 ff` | entry 37 `03 ff` |
+| Level 5 | `08 ee 00 00 00 06 81 12 00 00 50 00 00 00 ff 00 ff dd` | empty ack, then push `06 01` `00 50 00 00 00 ff 00 ff` | entry 37 `05 ff` |
+
+So the level write in noise cancelling mode is **confirmed** and on by
+default in both apps. Switching the listening mode with the same command
+(byte 0) has **not** been tested yet: the write policy still blocks it
+outside a field test. No other write command is sent.
 
 ## Sources
 

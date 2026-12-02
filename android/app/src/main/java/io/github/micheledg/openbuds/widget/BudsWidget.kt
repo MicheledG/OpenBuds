@@ -78,27 +78,35 @@ class BudsWidget : GlanceAppWidget() {
                 val mode = state.listeningMode
                 if (mode != null) {
                     Spacer(GlanceModifier.height(6.dp))
-                    if (WritePolicy.writesEnabled && state.soundModes != null) {
-                        Row(modifier = GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Button(
+                    val level = state.noiseCancelingLevel?.takeIf { mode == ListeningMode.NoiseCanceling }
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (WritePolicy.canSetMode(state)) {
+                            Button(context.getString(Format.modeLabel(mode)), onClick = actionRunCallback<CycleModeAction>())
+                        } else {
+                            Text(
                                 context.getString(Format.modeLabel(mode)),
-                                onClick = actionRunCallback<CycleModeAction>(),
+                                style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurfaceVariant),
+                                modifier = GlanceModifier.padding(horizontal = 6.dp),
                             )
-                            val level = state.noiseCancelingLevel
-                            if (mode == ListeningMode.NoiseCanceling && level != null) {
+                        }
+                        if (level != null) {
+                            val canSetLevel = WritePolicy.canSetLevel(state)
+                            if (canSetLevel && level > 1) {
                                 Button("−", onClick = actionRunCallback<SetLevelAction>(actionParametersOf(SetLevelAction.level to level - 1)))
-                                Text(
-                                    context.getString(R.string.anc_short, level),
-                                    style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurface),
-                                    modifier = GlanceModifier.padding(horizontal = 6.dp),
-                                )
+                            }
+                            Text(
+                                context.getString(R.string.anc_short, level),
+                                style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurface),
+                                modifier = GlanceModifier.padding(horizontal = 6.dp),
+                            )
+                            if (canSetLevel && level < 5) {
                                 Button("+", onClick = actionRunCallback<SetLevelAction>(actionParametersOf(SetLevelAction.level to level + 1)))
                             }
                         }
-                    } else {
-                        val level = state.noiseCancelingLevel?.takeIf { mode == ListeningMode.NoiseCanceling }
-                        val text = context.getString(Format.modeLabel(mode)) + (level?.let { " · " + context.getString(R.string.anc_short, it) } ?: "")
-                        Text(text, style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurfaceVariant))
                     }
                 }
             } else {

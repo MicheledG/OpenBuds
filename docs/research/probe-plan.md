@@ -56,6 +56,24 @@ the state the buds report, and reads the state back. Without
 If the buds do not acknowledge, disconnect, or the state does not change,
 stop and use step 3.
 
+Result (2026-12-02 12:09–12:11): every write was acknowledged with an
+empty `06 81`; the level writes were followed by a `06 01` push with the new
+level and entry 37 read back 3, then 5. Level writes are now on by default.
+
+### Step 2b — mode switching
+
+Same setup, starting in noise cancelling, one command at a time with a few
+seconds between them:
+
+1. `swift run openbuds-probe set --mode transparency --allow-write`
+2. `swift run openbuds-probe set --mode normal --allow-write`
+3. `swift run openbuds-probe set --mode nc --allow-write`
+
+Expected each time: the empty `06 81` acknowledgement, a `06 01` push with
+the new mode, entry 36 byte 0 = `01`, `02`, `00`, and `RESULT: the state
+matches the packet.` You should hear the mode change (the earbuds may also
+play their mode prompt).
+
 ## Step 3 — capture of the vendor app on the Pixel (for write commands)
 
 1. Settings → System → Developer options → "Enable Bluetooth HCI snoop log"

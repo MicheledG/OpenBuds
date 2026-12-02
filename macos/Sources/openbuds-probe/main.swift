@@ -79,8 +79,7 @@ func modeName(_ mode: ListeningMode?) -> String {
 
 func reading(_ state: BudsState) -> String {
     let fmt = { (b: Battery?) in b.map { "\($0.percent)%\($0.isCharging ? " charging" : "")" } ?? "?" }
-    let ear = state.inEar.map { $0 ? "yes" : "no" } ?? "?"
-    return "left \(fmt(state.left)), right \(fmt(state.right)), case \(fmt(state.caseBattery)), mode \(modeName(state.listeningMode)), ANC level \(state.noiseCancelingLevel.map(String.init) ?? "?"), in ear \(ear), wearing detection \(state.wearingDetection.map { $0 ? "on" : "off" } ?? "?")"
+    return "left \(fmt(state.left)), right \(fmt(state.right)), case \(fmt(state.caseBattery)), mode \(modeName(state.listeningMode)), ANC level \(state.noiseCancelingLevel.map(String.init) ?? "?"), wearing detection \(state.wearingDetection.map { $0 ? "on" : "off" } ?? "?")"
 }
 
 /// Describes a push the probe can decode.
@@ -93,7 +92,7 @@ func describePush(_ packet: Packet) -> String? {
         let pct = { (b: UInt8) in b <= 10 ? "\(Int(b) * 10)%" : "unknown" }
         return "battery: left \(pct(packet.body[0])), right \(pct(packet.body[1])), case \(pct(packet.body[2]))"
     case .wearUpdate where packet.body.count == 2:
-        return "wear: earbud \(packet.body[1] != 0 ? "in the ear" : "out of the ear")"
+        return "ear event (not decoded)"
     case .setSoundModes where packet.body.isEmpty:
         return "acknowledged the sound modes command"
     default:

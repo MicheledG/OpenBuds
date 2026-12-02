@@ -6,8 +6,8 @@ from wherever is fastest — without opening the vendor app.
 
 > **Status: early preview.** The first supported device is the soundcore
 > Liberty Buds 2 (model D1206). Battery, the listening mode and the
-> noise-cancelling level show on both platforms; changing them from the apps
-> is still being tested. See
+> noise-cancelling level show on both platforms, and the level can be changed
+> from both apps; switching the mode from the apps is still being tested. See
 > [docs/install.md](docs/install.md).
 
 ## Planned features

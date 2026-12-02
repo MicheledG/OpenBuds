@@ -71,10 +71,7 @@ class MainActivity : ComponentActivity() {
                         BatteryCard(stringResource(R.string.right), Format.battery(state.right), Modifier.weight(1f))
                         BatteryCard(stringResource(R.string.case_label), Format.battery(state.case), Modifier.weight(1f))
                     }
-                    if (state.inEar == false) {
-                        Text(stringResource(R.string.out_of_ear), style = MaterialTheme.typography.bodyMedium)
-                    }
-                    val canWrite = WritePolicy.writesEnabled && state.soundModes != null
+                    val canSetMode = WritePolicy.canSetMode(state)
                     Text(stringResource(R.string.listening_mode), style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ListeningMode.entries.forEach { mode ->
@@ -83,12 +80,12 @@ class MainActivity : ComponentActivity() {
                                 onClick = {
                                     BudsService.start(context, BudsService.ACTION_SET_MODE) { putExtra(BudsService.EXTRA_MODE, mode.name) }
                                 },
-                                enabled = canWrite,
+                                enabled = canSetMode,
                                 label = { Text(stringResource(Format.modeLabel(mode))) },
                             )
                         }
                     }
-                    if (!canWrite) {
+                    if (!WritePolicy.modeWritesEnabled) {
                         Text(stringResource(R.string.mode_not_available), style = MaterialTheme.typography.bodySmall)
                     }
                     state.noiseCancelingLevel?.let { current ->
@@ -100,12 +97,12 @@ class MainActivity : ComponentActivity() {
                                     onClick = {
                                         BudsService.start(context, BudsService.ACTION_SET_LEVEL) { putExtra(BudsService.EXTRA_LEVEL, level) }
                                     },
-                                    enabled = canWrite && state.listeningMode == ListeningMode.NoiseCanceling,
+                                    enabled = WritePolicy.canSetLevel(state),
                                     label = { Text(level.toString()) },
                                 )
                             }
                         }
-                        if (canWrite && state.listeningMode != ListeningMode.NoiseCanceling) {
+                        if (state.listeningMode != ListeningMode.NoiseCanceling) {
                             Text(stringResource(R.string.anc_level_hint), style = MaterialTheme.typography.bodySmall)
                         }
                     }

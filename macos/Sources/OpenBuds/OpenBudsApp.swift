@@ -36,10 +36,6 @@ struct MenuContent: View {
                     BatteryView(label: "Right", battery: state.right, symbol: "earbud.right")
                     BatteryView(label: "Case", battery: state.caseBattery, symbol: "earbuds.case")
                 }
-                if state.inEar == false {
-                    Label("An earbud is out of the ear", systemImage: "ear")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
                 Divider()
                 Text("Listening mode").font(.subheadline).foregroundStyle(.secondary)
                 HStack {
@@ -47,7 +43,7 @@ struct MenuContent: View {
                         Button(mode.title) { controller.setMode(mode) }
                             .buttonStyle(.bordered)
                             .tint(state.listeningMode == mode ? .accentColor : nil)
-                            .disabled(!controller.canWrite)
+                            .disabled(!controller.canSetMode)
                     }
                 }
                 if let level = state.noiseCancelingLevel {
@@ -60,13 +56,14 @@ struct MenuContent: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    .disabled(!controller.canWrite || state.listeningMode != .noiseCanceling)
+                    .disabled(!controller.canSetLevel)
                 }
-                if !controller.canWrite {
+                if !WritePolicy.modeWritesEnabled {
                     Text("Changing the mode from the Mac is not available yet. Long-press an earbud to switch.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if state.listeningMode != .noiseCanceling {
+                }
+                if state.listeningMode != .noiseCanceling {
                     Text("The level applies in noise cancelling mode.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
