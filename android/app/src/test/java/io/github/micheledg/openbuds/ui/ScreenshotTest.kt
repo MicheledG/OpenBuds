@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Renders the app screen, settings, connect sheet and both widgets on the JVM,
+// light and dark. `./gradlew recordRoborazziDebug` writes the PNGs to
+// app/build/outputs/roborazzi; a plain test run checks that they render.
+package io.github.micheledg.openbuds.ui
+
+import android.content.Context
+import android.widget.FrameLayout
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.compose
+import androidx.activity.ComponentActivity
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.micheledg.openbuds.service.BudsRepository
+import io.github.micheledg.openbuds.service.BudsSnapshot
+import io.github.micheledg.openbuds.settings.Settings
+import io.github.micheledg.openbuds.ui.theme.OpenBudsTheme
+import io.github.micheledg.openbuds.widget.MediumBudsWidget
+import io.github.micheledg.openbuds.widget.SmallBudsWidget
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w412dp-h915dp-xxhdpi")
+class ScreenshotTest {
+    private fun shoot(name: String, content: @Composable () -> Unit) {
+        for (dark in listOf(false, true)) {
+            RuntimeEnvironment.setQualifiers(if (dark) "+night" else "+notnight")
+            captureRoboImage("build/outputs/roborazzi/${name}_${if (dark) "dark" else "light"}.png") {
+                OpenBudsTheme(dark = dark, dynamic = false) {
+                    Surface(color = MaterialTheme.colorScheme.surface) { content() }
+                }
+            }
+        }
+    }
+
+    @Test fun homeConnected() = shoot("app_connected") { HomeScreen(Samples.both, HomeActions()) }
+
+    @Test fun homeLeftOnly() = shoot("app_left_only") { HomeScreen(Samples.leftOnlyLow, HomeActions()) }
+
+    @Test fun homeInCase() = shoot("app_in_case") { HomeScreen(Samples.inCaseCharging, HomeActions()) }
+
+    @Test fun homeDisconnected() = shoot("app_disconnected") { HomeScreen(Samples.disconnected, HomeActions()) }
+
+    @Test fun settings() = shoot("settings") { SettingsScreen(Settings(), SystemStatus(presenceSetUp = true), SettingsActions()) }
+
+    @Test fun connectSheet() = shoot("connect_sheet") { ConnectSheetContent(Samples.both, {}, {}, {}) }
+
+    @Test fun smallWidget() = widget("widget_small", SmallBudsWidget(), DpSize(180.dp, 64.dp))
+
+    @Test fun smallWidgetSquare() = widget("widget_small_square", SmallBudsWidget(), DpSize(120.dp, 120.dp))
+
+    @Test fun mediumWidget() = widget("widget_medium", MediumBudsWidget(), DpSize(300.dp, 200.dp))
+
+    @Test fun mediumWidgetDisconnected() = widget("widget_medium_disconnected", MediumBudsWidget(), DpSize(300.dp, 120.dp), BudsSnapshot())
+
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    private fun widget(name: String, widget: GlanceAppWidget, size: DpSize, snapshot: BudsSnapshot = Samples.both) {
+        BudsRepository.replaceForPreview(snapshot)
+        for (dark in listOf(false, true)) {
+            RuntimeEnvironment.setQualifiers(if (dark) "+night" else "+notnight")
+            val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+            val context: Context = activity
+            val views = runBlocking { widget.compose(context, size = size) }
+            val density = context.resources.displayMetrics.density
+            val host = FrameLayout(context)
+            activity.setContentView(host)
+            val view = views.apply(context, host)
+            host.addView(view, FrameLayout.LayoutParams((size.width.value * density).toInt(), (size.height.value * density).toInt()))
+            host.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec((size.width.value * density).toInt(), android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec((size.height.value * density).toInt(), android.view.View.MeasureSpec.EXACTLY),
+            )
+            host.layout(0, 0, host.measuredWidth, host.measuredHeight)
+            view.captureRoboImage("build/outputs/roborazzi/${name}_${if (dark) "dark" else "light"}.png")
+        }
+    }
+}

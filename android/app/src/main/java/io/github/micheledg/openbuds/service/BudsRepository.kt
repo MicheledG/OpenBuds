@@ -41,6 +41,11 @@ object BudsRepository {
     fun setState(state: BudsState) =
         _snapshot.update { it.copy(state = state, updatedAt = System.currentTimeMillis(), status = LinkStatus.Connected, error = null) }
 
+    /** Sets a whole snapshot: previews, screenshot tests and the debug build's demo mode. */
+    fun replaceForPreview(snapshot: BudsSnapshot) {
+        _snapshot.value = snapshot
+    }
+
     /** Applies a packet from the earbuds. Returns false when the full state should be read. */
     fun apply(packet: Packet): Boolean {
         if (packet.command in BudsState.refreshTriggers) return false

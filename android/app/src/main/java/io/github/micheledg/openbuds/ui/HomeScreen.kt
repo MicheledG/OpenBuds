@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.micheledg.openbuds.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import io.github.micheledg.openbuds.protocol.SupportStatus
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import io.github.micheledg.openbuds.R
+import io.github.micheledg.openbuds.model.BatteryReading
+import io.github.micheledg.openbuds.model.DevicePresence
+import io.github.micheledg.openbuds.protocol.ListeningMode
+import io.github.micheledg.openbuds.protocol.WritePolicy
+import io.github.micheledg.openbuds.service.BudsSnapshot
+import io.github.micheledg.openbuds.service.Format
+import io.github.micheledg.openbuds.service.LinkStatus
+import io.github.micheledg.openbuds.ui.components.BatteryRow
+import io.github.micheledg.openbuds.ui.components.BudsIllustration
+import io.github.micheledg.openbuds.ui.components.LevelSlider
+import io.github.micheledg.openbuds.ui.components.ModeButtonGroup
+
+class HomeActions(
+    val connect: () -> Unit = {},
+    val setMode: (ListeningMode) -> Unit = {},
+    val setLevel: (Int) -> Unit = {},
+    val setWearing: (Boolean) -> Unit = {},
+    val openSettings: () -> Unit = {},
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun HomeScreen(snapshot: BudsSnapshot, actions: HomeActions) {
+    val presence = DevicePresence.of(snapshot)
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = { Text(Format.deviceName(LocalContext.current, snapshot.profile)) },
+                subtitle = { Text(stringResource(Format.presenceLabel(presence))) },
+                actions = {
+                    IconButton(onClick = actions.openSettings) {
+                        Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
+                    }
+                },
+                scrollBehavior = scroll,
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item { Hero(snapshot, presence, actions) }
+            val state = snapshot.state
+            if (presence.isConnected && state != null) {
+                item {
+                    Section(R.string.battery) {
+                        BatteryRow(
+                            left = BatteryReading.bud(state.left, presence),
+                            right = BatteryReading.bud(state.right, presence),
+                            case = BatteryReading.case(state.case),
+                        )
+                    }
+                }
+                item {
+                    Section(R.string.listening_mode) {
+                        ModeButtonGroup(state.listeningMode, WritePolicy.canSetMode(state), actions.setMode, modes = Format.modesOf(snapshot.profile))
+                    }
+                }
+                state.noiseCancelingLevel?.let { level ->
+                    item {
+                        Section(R.string.anc_level_title) {
+                            LevelSlider(level, WritePolicy.canSetLevel(state), actions.setLevel)
+                            if (state.listeningMode != ListeningMode.NoiseCanceling) Hint(R.string.anc_level_hint)
+                        }
+                    }
+                }
+            }
+            // Write-only: the earbuds do not report this setting, so no current value is shown.
+            if (presence.isConnected && WritePolicy.canSetWearingDetection(state)) {
+                item {
+                    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.wearing_title)) },
+                            supportingContent = { Text(stringResource(R.string.wearing_summary)) },
+                            trailingContent = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { actions.setWearing(true) }) { Text(stringResource(R.string.wearing_set_on)) }
+                                    OutlinedButton(onClick = { actions.setWearing(false) }) { Text(stringResource(R.string.wearing_set_off)) }
+                                }
+                            },
+                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+            if (snapshot.profile != null && snapshot.profile.support != SupportStatus.Verified) {
+                item {
+                    Section(R.string.settings_model) { UntestedControlsSetting(snapshot.profile) }
+                }
+            }
+            item {
+                Text(
+                    stringResource(R.string.disclaimer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, actions: HomeActions) {
+    val context = LocalContext.current
+    Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    Modifier
+                        .size(220.dp)
+                        .background(
+                            if (presence.isConnected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            MaterialShapes.Cookie9Sided.toShape(),
+                        ),
+                )
+                BudsIllustration(
+                    presence,
+                    description = context.getString(Format.presenceLabel(presence)),
+                    modifier = Modifier.widthIn(max = 240.dp).fillMaxWidth(0.8f),
+                )
+            }
+            when (snapshot.status) {
+                LinkStatus.Connecting -> {
+                    Spacer(Modifier.height(12.dp))
+                    LoadingIndicator()
+                }
+                LinkStatus.Disconnected, LinkStatus.Failed -> {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        snapshot.error ?: stringResource(R.string.disconnected_hint),
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                        color = if (snapshot.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = actions.connect, contentPadding = ButtonDefaults.MediumContentPadding, modifier = Modifier.height(56.dp)) {
+                        Icon(painterResource(R.drawable.ic_bluetooth), null, Modifier.size(20.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text(stringResource(R.string.action_connect), style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                LinkStatus.Connected -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: Int, content: @Composable () -> Unit) {
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                stringResource(title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Hint(text: Int) {
+    Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}

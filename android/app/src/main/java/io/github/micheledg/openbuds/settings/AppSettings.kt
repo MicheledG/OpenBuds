@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.micheledg.openbuds.settings
+
+import android.content.Context
+import android.content.SharedPreferences
+import io.github.micheledg.openbuds.model.LiveUpdatePolicy
+import io.github.micheledg.openbuds.model.TileBehaviour
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class Settings(
+    /** Slide up the connect sheet when the earbuds connect. */
+    val connectSheet: Boolean = true,
+    val liveUpdates: LiveUpdatePolicy = LiveUpdatePolicy.WhileCharging,
+    val tileBehaviour: TileBehaviour = TileBehaviour.CycleAll,
+    /** Switch to transparency while a call is in progress or the microphone is open. */
+    val transparencyDuringCalls: Boolean = true,
+    /** Pause playing media then, and resume it afterwards. */
+    val pauseMediaOnMic: Boolean = true,
+)
+
+/** The user's choices, in SharedPreferences, observable by every surface. */
+object AppSettings {
+    private const val FILE = "settings"
+    private const val CONNECT_SHEET = "connect_sheet"
+    private const val LIVE_UPDATES = "live_updates"
+    private const val TILE_BEHAVIOUR = "tile_behaviour"
+    private const val CALLS = "transparency_during_calls"
+    private const val PAUSE_MEDIA = "pause_media_on_mic"
+
+    private val _settings = MutableStateFlow(Settings())
+    val settings: StateFlow<Settings> = _settings.asStateFlow()
+    private var prefs: SharedPreferences? = null
+
+    fun init(context: Context) {
+        if (prefs != null) return
+        val p = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        prefs = p
+        _settings.value = read(p)
+    }
+
+    fun current(context: Context): Settings {
+        init(context)
+        return _settings.value
+    }
+
+    fun update(context: Context, change: (Settings) -> Settings) {
+        init(context)
+        val next = change(_settings.value)
+        prefs!!.edit()
+            .putBoolean(CONNECT_SHEET, next.connectSheet)
+            .putString(LIVE_UPDATES, next.liveUpdates.name)
+            .putString(TILE_BEHAVIOUR, next.tileBehaviour.name)
+            .putBoolean(CALLS, next.transparencyDuringCalls)
+            .putBoolean(PAUSE_MEDIA, next.pauseMediaOnMic)
+            .apply()
+        _settings.value = next
+    }
+
+    private fun read(p: SharedPreferences): Settings {
+        val d = Settings()
+        return Settings(
+            connectSheet = p.getBoolean(CONNECT_SHEET, d.connectSheet),
+            liveUpdates = enumOr(p.getString(LIVE_UPDATES, null), d.liveUpdates),
+            tileBehaviour = enumOr(p.getString(TILE_BEHAVIOUR, null), d.tileBehaviour),
+            transparencyDuringCalls = p.getBoolean(CALLS, d.transparencyDuringCalls),
+            pauseMediaOnMic = p.getBoolean(PAUSE_MEDIA, d.pauseMediaOnMic),
+        )
+    }
+
+    private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
+        enumValues<E>().firstOrNull { it.name == name } ?: default
+}

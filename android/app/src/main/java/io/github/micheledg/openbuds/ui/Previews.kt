@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Sample states for previews, screenshot tests and the debug build's demo mode.
+// Values are invented; nothing here comes from a real device.
+package io.github.micheledg.openbuds.ui
+
+import android.content.res.Configuration
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.tooling.preview.Preview
+import io.github.micheledg.openbuds.protocol.Battery
+import io.github.micheledg.openbuds.protocol.BudsState
+import io.github.micheledg.openbuds.protocol.DeviceProfile
+import io.github.micheledg.openbuds.protocol.ListeningMode
+import io.github.micheledg.openbuds.protocol.SoundModes
+import io.github.micheledg.openbuds.service.BudsSnapshot
+import io.github.micheledg.openbuds.service.LinkStatus
+import io.github.micheledg.openbuds.settings.Settings
+import io.github.micheledg.openbuds.ui.theme.OpenBudsTheme
+
+object Samples {
+    private fun state(left: Battery?, right: Battery?, case: Battery?, mode: ListeningMode, level: Int = 3) = BudsState(
+        left = left,
+        right = right,
+        case = case,
+        listeningMode = mode,
+        noiseCancelingLevel = level,
+        soundModes = SoundModes.template(mode, level, 0),
+    )
+
+    private val model = DeviceProfile.LibertyBuds2
+
+    val both = BudsSnapshot(
+        LinkStatus.Connected,
+        state(Battery(80, false), Battery(70, false), Battery(60, false), ListeningMode.NoiseCanceling),
+        profile = model,
+    )
+    val leftOnlyLow = BudsSnapshot(
+        LinkStatus.Connected,
+        state(Battery(20, false), null, Battery(90, false), ListeningMode.Transparency),
+        profile = model,
+    )
+    val inCaseCharging = BudsSnapshot(
+        LinkStatus.Connected,
+        state(null, null, Battery(40, true), ListeningMode.Normal),
+        profile = model,
+    )
+    val disconnected = BudsSnapshot(LinkStatus.Disconnected)
+
+    val all = mapOf("both" to both, "left_low" to leftOnlyLow, "in_case_charging" to inCaseCharging, "disconnected" to disconnected)
+}
+
+@Composable
+private fun PreviewFrame(content: @Composable () -> Unit) {
+    OpenBudsTheme(dynamic = false) { Surface(color = MaterialTheme.colorScheme.surface) { content() } }
+}
+
+@Preview(name = "Home, light", heightDp = 900)
+@Preview(name = "Home, dark", heightDp = 900, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+fun HomePreview() = PreviewFrame { HomeScreen(Samples.both, HomeActions()) }
+
+@Preview(name = "Home, disconnected", heightDp = 700)
+@Composable
+fun HomeDisconnectedPreview() = PreviewFrame { HomeScreen(Samples.disconnected, HomeActions()) }
+
+@Preview(name = "Settings", heightDp = 1200)
+@Composable
+fun SettingsPreview() = PreviewFrame { SettingsScreen(Settings(), SystemStatus(presenceSetUp = true), SettingsActions()) }
+
+@Preview(name = "Connect sheet")
+@Composable
+fun ConnectSheetPreview() = PreviewFrame { ConnectSheetContent(Samples.both, {}, {}, {}) }

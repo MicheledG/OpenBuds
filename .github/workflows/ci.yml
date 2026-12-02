@@ -22,12 +22,18 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
-      - name: Unit tests and debug APK
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Unit tests, screenshots and debug APK
+        run: ./gradlew --no-daemon :app:recordRoborazziDebug :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: openbuds-android-debug
           path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: openbuds-android-screenshots
+          path: android/app/build/outputs/roborazzi/*.png
           retention-days: 14
 
   macos:

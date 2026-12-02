@@ -11,10 +11,20 @@ profile to expire.
 2. Open it. The first time, allow your browser to install unknown apps.
 3. Open OpenBuds, tap **Connect**, and allow **Nearby devices** and
    **Notifications**.
-4. Add the controls:
+4. Open **Settings** (gear icon) and turn on **Background presence**;
+   confirm the earbuds in the system dialog. From then on OpenBuds connects
+   by itself whenever the earbuds connect, with no permanent notification,
+   and the connect sheet slides up.
+5. Optional: under **Calls and microphone**, tap **Open notification
+   access** and allow OpenBuds, so it can pause and resume any player when
+   the microphone opens.
+6. Add the controls:
    - Quick Settings: swipe down twice, tap the pencil, drag **Liberty Buds
-     2** into the active tiles.
-   - Home screen: long-press the wallpaper → Widgets → OpenBuds.
+     2** into the active tiles. Tap switches mode; long-press opens the
+     settings.
+   - Home screen: long-press the wallpaper → Widgets → OpenBuds. There is a
+     small widget (mode and battery) and a medium one (all batteries and the
+     modes).
 
 Updates install over the previous version.
 

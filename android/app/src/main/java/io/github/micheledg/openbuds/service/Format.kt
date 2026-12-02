@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.micheledg.openbuds.service
+
+import android.content.Context
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import io.github.micheledg.openbuds.R
+import io.github.micheledg.openbuds.model.BatteryReading
+import io.github.micheledg.openbuds.model.DevicePresence
+import io.github.micheledg.openbuds.protocol.Battery
+import io.github.micheledg.openbuds.protocol.DeviceProfile
+import io.github.micheledg.openbuds.protocol.SupportStatus
+import io.github.micheledg.openbuds.protocol.ListeningMode
+
+/** Labels and icons shared by the app, tile, widgets and notifications. */
+object Format {
+    /** "soundcore <product>" for a known model, a generic name otherwise. */
+    fun deviceName(context: Context, profile: DeviceProfile?): String =
+        if (profile == null || profile.support == SupportStatus.Unknown) {
+            context.getString(R.string.device_name)
+        } else {
+            context.getString(R.string.device_name_model, profile.displayName)
+        }
+
+    fun battery(b: Battery?): String = b?.let { "${it.percent}%" } ?: "–"
+
+    fun reading(context: Context, r: BatteryReading): String = when {
+        r.percent != null -> "${r.percent}%"
+        r.inCase -> context.getString(R.string.in_case)
+        else -> "–"
+    }
+
+    /** Spoken form: "Left earbud, 80 percent, charging". */
+    fun readingDescription(context: Context, @StringRes part: Int, r: BatteryReading): String {
+        val name = context.getString(part)
+        val level = when {
+            r.percent != null -> context.getString(R.string.a11y_percent, r.percent)
+            r.inCase -> context.getString(R.string.in_case)
+            else -> context.getString(R.string.a11y_unknown)
+        }
+        val charging = if (r.isCharging) ", " + context.getString(R.string.charging) else ""
+        return "$name, $level$charging"
+    }
+
+    /** The modes to offer: the model's, or all three when it is not known. */
+    fun modesOf(profile: DeviceProfile?): List<ListeningMode> =
+        profile?.listeningModes?.takeIf { it.isNotEmpty() } ?: ListeningMode.entries
+
+    @StringRes
+    fun modeLabel(mode: ListeningMode): Int = when (mode) {
+        ListeningMode.NoiseCanceling -> R.string.mode_noise_canceling
+        ListeningMode.Transparency -> R.string.mode_transparency
+        ListeningMode.Normal -> R.string.mode_off
+    }
+
+    /** Fits a third of a phone's width. */
+    @StringRes
+    fun modeShortLabel(mode: ListeningMode): Int = when (mode) {
+        ListeningMode.NoiseCanceling -> R.string.mode_short_noise_canceling
+        ListeningMode.Transparency -> R.string.mode_transparency
+        ListeningMode.Normal -> R.string.mode_off
+    }
+
+    /** At most 6 characters, so the status bar chip shows it whole. */
+    @StringRes
+    fun modeChip(mode: ListeningMode): Int = when (mode) {
+        ListeningMode.NoiseCanceling -> R.string.chip_noise_canceling
+        ListeningMode.Transparency -> R.string.chip_transparency
+        ListeningMode.Normal -> R.string.chip_off
+    }
+
+    @DrawableRes
+    fun modeIcon(mode: ListeningMode): Int = when (mode) {
+        ListeningMode.NoiseCanceling -> R.drawable.ic_mode_nc
+        ListeningMode.Transparency -> R.drawable.ic_mode_transparency
+        ListeningMode.Normal -> R.drawable.ic_mode_normal
+    }
+
+    /** The state icon, matching the macOS menu bar: disconnected, in case, left, right, both. */
+    @DrawableRes
+    fun presenceIcon(presence: DevicePresence): Int = when (presence) {
+        DevicePresence.Disconnected, DevicePresence.Connecting -> R.drawable.ic_state_disconnected
+        DevicePresence.InCase -> R.drawable.ic_state_case_open
+        DevicePresence.LeftOnly -> R.drawable.ic_state_left
+        DevicePresence.RightOnly -> R.drawable.ic_state_right
+        DevicePresence.Both -> R.drawable.ic_state_both
+    }
+
+    @StringRes
+    fun presenceLabel(presence: DevicePresence): Int = when (presence) {
+        DevicePresence.Disconnected -> R.string.status_disconnected
+        DevicePresence.Connecting -> R.string.status_connecting
+        DevicePresence.InCase -> R.string.presence_in_case
+        DevicePresence.LeftOnly -> R.string.presence_left
+        DevicePresence.RightOnly -> R.string.presence_right
+        DevicePresence.Both -> R.string.presence_both
+    }
+
+    /** One line for the tile subtitle and the notification: "L 80% · R 70% · Case 60%". */
+    fun batteryLine(context: Context, snapshot: BudsSnapshot): String? {
+        val state = snapshot.state ?: return null
+        val presence = DevicePresence.of(snapshot)
+        val l = reading(context, BatteryReading.bud(state.left, presence))
+        val r = reading(context, BatteryReading.bud(state.right, presence))
+        return context.getString(R.string.battery_summary, l, r, battery(state.case))
+    }
+
+    fun summary(context: Context, snapshot: BudsSnapshot): String = when (snapshot.status) {
+        LinkStatus.Connected -> batteryLine(context, snapshot) ?: context.getString(R.string.status_reading)
+        LinkStatus.Connecting -> context.getString(R.string.status_connecting)
+        LinkStatus.Disconnected -> context.getString(R.string.status_disconnected)
+        LinkStatus.Failed -> snapshot.error ?: context.getString(R.string.error_connect)
+    }
+}

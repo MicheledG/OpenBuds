@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.roborazzi)
 }
 
 // CI passes configuration as environment variables; a local build falls back
@@ -15,7 +16,7 @@ fun conf(name: String): String = System.getenv(name) ?: localProps.getProperty(n
 
 android {
     namespace = "io.github.micheledg.openbuds"
-    compileSdk = 36
+    compileSdk = 37
     defaultConfig {
         applicationId = "io.github.micheledg.openbuds"
         minSdk = 31
@@ -57,8 +58,10 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
             // The packet test vectors are shared with the macOS app.
             it.systemProperty("openbuds.testVectors", rootProject.file("../protocol/test-vectors").absolutePath)
@@ -78,6 +81,20 @@ dependencies {
     implementation(libs.androidx.glance.material3)
     implementation(libs.kotlinx.coroutines.android)
 
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+}
+
+roborazzi {
+    // Screenshots of the app screen, connect sheet and widgets, rendered on the JVM.
+    outputDir.set(file("build/outputs/roborazzi"))
 }

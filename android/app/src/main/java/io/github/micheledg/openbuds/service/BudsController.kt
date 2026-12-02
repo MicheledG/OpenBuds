@@ -1,0 +1,332 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Owns the control channel while the earbuds are connected. Two hosts keep the
+// process alive while it is open: the companion presence service, bound by the
+// system while the earbuds are connected (no notification needed), or, without
+// a companion association, the connected-device foreground service.
+// See adr/0008-android-pixel-style-experience.md.
+package io.github.micheledg.openbuds.service
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
+import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.service.quicksettings.TileService
+import android.util.Log
+import androidx.core.content.ContextCompat
+import io.github.micheledg.openbuds.R
+import io.github.micheledg.openbuds.bluetooth.BudsConnection
+import io.github.micheledg.openbuds.bluetooth.Earbuds
+import io.github.micheledg.openbuds.model.CallTransparency
+import io.github.micheledg.openbuds.model.DevicePresence
+import io.github.micheledg.openbuds.protocol.Command
+import io.github.micheledg.openbuds.protocol.Direction
+import io.github.micheledg.openbuds.protocol.ListeningMode
+import io.github.micheledg.openbuds.protocol.Packet
+import io.github.micheledg.openbuds.protocol.SoundModes
+import io.github.micheledg.openbuds.protocol.WritePolicy
+import io.github.micheledg.openbuds.protocol.DeviceProfile
+import io.github.micheledg.openbuds.protocol.allowsChange
+import io.github.micheledg.openbuds.protocol.wearingDetectionPacket
+import io.github.micheledg.openbuds.settings.AppSettings
+import io.github.micheledg.openbuds.tile.ListeningModeTileService
+import io.github.micheledg.openbuds.ui.ConnectSheetActivity
+import io.github.micheledg.openbuds.ui.MainActivity
+import io.github.micheledg.openbuds.widget.BudsWidgets
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@SuppressLint("StaticFieldLeak") // Holds the application context only.
+object BudsController {
+    private const val TAG = "OpenBuds"
+    private const val POLL_INTERVAL_MS = 60_000L
+
+    private lateinit var app: Context
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var connection: BudsConnection? = null
+    private var pollJob: Job? = null
+    private var refreshJob: Job? = null
+    private var callJob: Job? = null
+    private var sheetShown = false
+    private val calls = CallTransparency()
+    private var audioListener: AudioManager.OnModeChangedListener? = null
+
+    /** True while the companion presence service is bound, so no foreground service is needed. */
+    @Volatile var presenceBound = false
+
+    val isOpen: Boolean get() = connection != null
+
+    fun init(context: Context) {
+        if (::app.isInitialized) return
+        app = context.applicationContext
+        AppSettings.init(app)
+        UntestedControls.load(app)
+        StatusNotifier.createChannels(app)
+        scope.launch {
+            var previous = BudsRepository.snapshot.value
+            BudsRepository.snapshot.collect { snapshot ->
+                StatusNotifier.update(app, previous, snapshot)
+                previous = snapshot
+                TileService.requestListeningState(app, ComponentName(app, ListeningModeTileService::class.java))
+                BudsWidgets.refreshAll(app)
+                snapshot.state?.listeningMode?.let(calls::onModeReported)
+                maybeShowConnectSheet(snapshot)
+            }
+        }
+        scope.launch {
+            AppSettings.settings.map { it.transparencyDuringCalls }.distinctUntilChanged().collect { watchCalls(it && isOpen) }
+        }
+        scope.launch {
+            AppSettings.settings.map { it.liveUpdates }.distinctUntilChanged().collect {
+                StatusNotifier.update(app, BudsRepository.snapshot.value, BudsRepository.snapshot.value)
+            }
+        }
+    }
+
+    fun hasBluetoothPermission(context: Context) =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Connects or refreshes from any surface. Without a bound presence service
+     * the foreground service hosts the connection.
+     */
+    fun connectOrRefresh(context: Context) {
+        init(context)
+        when {
+            connection != null -> requestState()
+            presenceBound -> connect()
+            else -> BudsService.start(context)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun connect(): Boolean {
+        if (connection != null || BudsRepository.snapshot.value.status == LinkStatus.Connecting) return true
+        if (!hasBluetoothPermission(app)) {
+            BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_permission))
+            return false
+        }
+        val adapter = app.getSystemService(BluetoothManager::class.java).adapter
+        val device: BluetoothDevice = Earbuds.bondedCandidates(adapter).firstOrNull() ?: run {
+            BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_not_paired))
+            return false
+        }
+        BudsRepository.setStatus(LinkStatus.Connecting)
+        BudsRepository.setProfile(Earbuds.profile(device))
+        sheetShown = false
+        val conn = BudsConnection(
+            device,
+            profile = ::connectedProfile,
+            onPacket = { packet -> scope.launch { if (!BudsRepository.apply(packet)) scheduleRefresh() } },
+            onClosed = { error ->
+                Log.i(TAG, "control channel closed", error)
+                scope.launch { disconnect() }
+            },
+        )
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { conn.open() }
+                connection = conn
+                BudsRepository.setStatus(LinkStatus.Connected)
+                startPolling()
+                watchCalls(AppSettings.settings.value.transparencyDuringCalls)
+            } catch (e: Exception) {
+                Log.w(TAG, "could not open the control channel", e)
+                BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_connect))
+            }
+        }
+        return true
+    }
+
+    fun disconnect() {
+        pollJob?.cancel()
+        refreshJob?.cancel()
+        watchCalls(false)
+        connection?.close()
+        connection = null
+        if (BudsRepository.snapshot.value.status != LinkStatus.Failed) BudsRepository.setStatus(LinkStatus.Disconnected)
+    }
+
+    fun refresh() = requestState()
+
+    fun setMode(mode: ListeningMode) = setSoundModes { it.withMode(mode) }
+
+    fun setLevel(level: Int) {
+        if (level !in 1..5) return
+        // The earbuds only apply the level in noise cancelling mode.
+        setSoundModes { if (it.mode == ListeningMode.NoiseCanceling) it.withNoiseCancelingLevel(level) else it }
+    }
+
+    fun cycleMode() {
+        val behaviour = AppSettings.settings.value.tileBehaviour
+        setSoundModes { it.withMode(behaviour.next(it.mode, connectedProfile().listeningModes)) }
+    }
+
+    /**
+     * "Pause when removed", the earbuds' own setting. Write-only: the earbuds
+     * acknowledge it but do not report it. Does nothing until the write policy allows it.
+     */
+    fun setWearingDetection(enabled: Boolean) {
+        val conn = connection ?: return
+        val state = BudsRepository.snapshot.value.state
+        if (!WritePolicy.canSetWearingDetection(state)) return
+        scope.launch(Dispatchers.IO) {
+            try {
+                conn.send(WritePolicy.wearingDetectionPacket(enabled))
+            } catch (e: Exception) {
+                Log.w(TAG, "wearing detection command failed", e)
+            }
+        }
+    }
+
+    fun connectedProfile(): DeviceProfile = BudsRepository.snapshot.value.profile ?: DeviceProfile.unknown()
+
+    private fun startPolling() {
+        pollJob?.cancel()
+        pollJob = scope.launch {
+            while (isActive) {
+                requestState()
+                // The earbuds do not push every change (charging, for one).
+                delay(POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun requestState() {
+        val conn = connection ?: return
+        scope.launch(Dispatchers.IO) {
+            try {
+                conn.send(Packet(Direction.Outbound, Command.RequestState))
+            } catch (e: Exception) {
+                Log.w(TAG, "state request failed", e)
+            }
+        }
+    }
+
+    /** Reads the full state shortly, once, however many pushes ask for it. */
+    private fun scheduleRefresh(delayMs: Long = 1_000) {
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
+            delay(delayMs)
+            requestState()
+        }
+    }
+
+    private fun setSoundModes(change: (SoundModes) -> SoundModes) {
+        val conn = connection ?: return
+        val current = BudsRepository.snapshot.value.state?.soundModes ?: return
+        val target = change(current)
+        if (!WritePolicy.allowsChange(current, target, connectedProfile())) return
+        scope.launch(Dispatchers.IO) {
+            try {
+                conn.send(target.setPacket())
+            } catch (e: Exception) {
+                Log.w(TAG, "sound modes command failed", e)
+            }
+        }
+        // The earbuds push 06 01 on a mode change; read the state too, so a level change shows.
+        scheduleRefresh()
+    }
+
+    // Transparency during calls and recordings (adr/0009-transparency-during-calls.md).
+
+    private var inCallMode = false
+    private var recording = false
+    private var recordingCallback: AudioManager.AudioRecordingCallback? = null
+
+    /** Sources an app uses to talk or dictate; the system's hotword listener is not one of them. */
+    private val userSources = setOf(
+        MediaRecorder.AudioSource.DEFAULT, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.CAMCORDER,
+        MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+        MediaRecorder.AudioSource.UNPROCESSED, MediaRecorder.AudioSource.VOICE_PERFORMANCE,
+    )
+
+    private fun watchCalls(enabled: Boolean) {
+        val audio = app.getSystemService(AudioManager::class.java)
+        audioListener?.let(audio::removeOnModeChangedListener)
+        audioListener = null
+        recordingCallback?.let(audio::unregisterAudioRecordingCallback)
+        recordingCallback = null
+        callJob?.cancel()
+        if (calls.phase is CallTransparency.Phase.InCall || calls.phase is CallTransparency.Phase.CallEnding) MediaPauser.resume(app)
+        calls.reset()
+        BudsRepository.snapshot.value.state?.listeningMode?.let(calls::onModeReported)
+        if (!enabled || connection == null) return
+        val listener = AudioManager.OnModeChangedListener { mode ->
+            inCallMode = mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
+            onCallAudio()
+        }
+        audio.addOnModeChangedListener(ContextCompat.getMainExecutor(app), listener)
+        audioListener = listener
+        val callback = object : AudioManager.AudioRecordingCallback() {
+            override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
+                recording = isRecording(configs)
+                onCallAudio()
+            }
+        }
+        audio.registerAudioRecordingCallback(callback, Handler(Looper.getMainLooper()))
+        recordingCallback = callback
+        inCallMode = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION
+        recording = isRecording(audio.activeRecordingConfigurations)
+        onCallAudio()
+    }
+
+    private fun isRecording(configs: List<AudioRecordingConfiguration>): Boolean =
+        configs.any { !it.isClientSilenced && it.clientAudioSource in userSources }
+
+    private fun onCallAudio() {
+        val pause = AppSettings.settings.value.pauseMediaOnMic
+        perform(calls.onCallAudio(inCallMode || recording, SystemClock.elapsedRealtime(), MediaPauser.isPlaying(app), pause))
+        scheduleCallTick()
+    }
+
+    private fun perform(action: CallTransparency.Action?) {
+        action ?: return
+        if (action.pauseMedia) MediaPauser.pause(app)
+        action.mode?.let(::setMode)
+        if (action.resumeMedia) MediaPauser.resume(app)
+    }
+
+    private fun scheduleCallTick() {
+        callJob?.cancel()
+        val deadline = calls.nextDeadline ?: return
+        callJob = scope.launch {
+            delay((deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+            val pause = AppSettings.settings.value.pauseMediaOnMic
+            perform(calls.tick(SystemClock.elapsedRealtime(), MediaPauser.isPlaying(app), pause))
+        }
+    }
+
+    // The connect sheet: once per connection, when the first state arrives.
+
+    private fun maybeShowConnectSheet(snapshot: BudsSnapshot) {
+        if (sheetShown || !DevicePresence.of(snapshot).isConnected) return
+        sheetShown = true
+        if (!AppSettings.settings.value.connectSheet || MainActivity.isVisible) return
+        // Only a companion app may start an activity from the background; without the
+        // association Android blocks this launch and the sheet is simply skipped.
+        if (!presenceBound) return
+        try {
+            app.startActivity(Intent(app, ConnectSheetActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            Log.w(TAG, "could not show the connect sheet", e)
+        }
+    }
+}

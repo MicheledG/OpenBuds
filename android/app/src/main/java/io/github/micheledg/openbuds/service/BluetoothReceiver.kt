@@ -9,14 +9,20 @@ import androidx.core.content.IntentCompat
 import io.github.micheledg.openbuds.bluetooth.Earbuds
 
 /**
- * Starts the service when the earbuds connect. On disconnect the control
- * channel closes and the service stops by itself.
+ * Without background presence, tries to start the foreground service when the
+ * earbuds connect; Android may refuse it from the background. With presence
+ * set up the companion service handles connections and this does nothing.
+ * After a reboot or an app update it re-arms presence observation.
  */
 class BluetoothReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (!BudsService.hasBluetoothPermission(context)) return
-        val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
-        if (!Earbuds.looksSupported(device)) return
-        if (intent.action == BluetoothDevice.ACTION_ACL_CONNECTED) BudsService.start(context)
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> Presence.observeAll(context)
+            BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                if (!BudsController.hasBluetoothPermission(context) || Presence.isSetUp(context)) return
+                val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
+                if (Earbuds.looksSupported(device)) BudsController.connectOrRefresh(context)
+            }
+        }
     }
 }

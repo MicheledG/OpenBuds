@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug builds only: shows sample states without earbuds, for screenshots. -->
+        <receiver
+            android:name=".debug.DemoReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver"
+            xmlns:tools="http://schemas.android.com/tools">
+            <intent-filter>
+                <action android:name="io.github.micheledg.openbuds.DEMO" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
