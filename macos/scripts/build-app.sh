@@ -34,6 +34,23 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/OpenBuds"
 cp Resources/Info.plist "$app/Contents/Info.plist"
+
+# App icon: the layered Icon Composer icon (Liquid Glass on macOS 26+) when
+# this Xcode's actool can compile it, else the committed AppIcon.icns, which
+# is the same artwork rendered for older systems.
+icon_out="$(mktemp -d)"
+if xcrun actool "$PWD/Resources/AppIcon.icon" --compile "$icon_out" --platform macosx \
+     --minimum-deployment-target 14.0 --app-icon AppIcon \
+     --output-partial-info-plist "$icon_out/partial.plist" >/dev/null 2>&1 \
+   && [ -f "$icon_out/Assets.car" ]; then
+  cp "$icon_out/Assets.car" "$icon_out/AppIcon.icns" "$app/Contents/Resources/"
+  /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string AppIcon" "$app/Contents/Info.plist"
+  echo "app icon: compiled from Resources/AppIcon.icon"
+else
+  cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+  echo "app icon: Resources/AppIcon.icns (this actool cannot compile .icon files)"
+fi
+rm -rf "$icon_out"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$app/Contents/Info.plist"
 build_number="$(echo "$version" | awk -F. '{ printf "%d", $1 * 10000 + $2 * 100 + $3 }')"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$app/Contents/Info.plist"

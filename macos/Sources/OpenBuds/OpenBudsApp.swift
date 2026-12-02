@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The app: a menu bar item with an anchored panel, and a Settings window.
+// See adr/0004-macos-menu-bar-app.md and docs/design/macos-menu.md.
 
 import Combine
 import OpenBudsKit
+import OpenBudsUI
 import ServiceManagement
 import SwiftUI
 
@@ -10,59 +13,159 @@ struct OpenBudsApp: App {
     @NSApplicationDelegateAdaptor(MenuBarController.self) private var menuBar
 
     var body: some Scene {
-        // The menu and the Settings window are AppKit-managed (see
+        // The panel and the Settings window are AppKit-managed (see
         // MenuBarController); an app needs at least one scene.
         Settings { EmptyView() }
     }
 }
 
-/// The menu bar item and its popover. A SwiftUI MenuBarExtra window in an app
-/// with no Dock icon never became key: it drew greyed out, its buttons
-/// swallowed clicks, and it could end up floating away from the icon. An
-/// NSPopover stays anchored under the icon, closes on a click outside or Esc,
-/// and the app activates while it shows.
+enum Defaults {
+    static let transparencyDuringCalls = "transparencyDuringCalls"
+    static let pauseMediaDuringCalls = "pauseMediaDuringCalls"
+    static let askedLaunchAtLogin = "askedLaunchAtLogin"
+}
+
+/// The menu bar item and its panel. The panel is a borderless window placed
+/// right under the item, like the system's menu bar modules; it activates the
+/// app so its controls take the first click, and closes on a click outside,
+/// on Esc, or when another window takes the focus.
 @MainActor
-final class MenuBarController: NSObject, NSApplicationDelegate, NSPopoverDelegate {
-    private let controller = BudsController()
+final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    let controller = BudsController()
     private var statusItem: NSStatusItem!
-    private let popover = NSPopover()
+    private var panel: MenuPanel!
     private var settingsWindow: NSWindow?
-    private var statusObserver: AnyCancellable?
+    private var observers: Set<AnyCancellable> = []
+    private var outsideClickMonitor: Any?
+    private let callMonitor = CallMonitor()
+    private var calls = CallTransparency()
+    private var shownPresence: DevicePresence?
+    /// True only while media is paused by OpenBuds, so only that is resumed.
+    private var pausedMedia = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UserDefaults.standard.register(defaults: [Defaults.transparencyDuringCalls: true, Defaults.pauseMediaDuringCalls: true])
+
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.action = #selector(togglePopover(_:))
+        statusItem.button?.action = #selector(togglePanel(_:))
         statusItem.button?.target = self
-        statusObserver = controller.$status.sink { [weak self] status in
-            let name = status == .connected ? "earbuds" : "earbuds.case"
-            self?.statusItem.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "OpenBuds")
-        }
 
-        popover.behavior = .transient
-        popover.animates = false
-        popover.delegate = self
-        popover.contentViewController = NSHostingController(rootView: MenuContent(
-            controller: controller,
-            openSettings: { [weak self] in self?.showSettings() },
-            close: { [weak self] in self?.popover.performClose(nil) }
-        ))
+        var actions = PanelActions()
+        actions.setMode = { [weak self] in self?.controller.userSetMode($0) }
+        actions.setLevel = { [weak self] in self?.controller.setNoiseCancelingLevel($0) }
+        actions.setWearingDetection = { [weak self] in self?.controller.setWearingDetection($0) }
+        actions.connect = { [weak self] in self?.controller.connect() }
+        actions.refresh = { [weak self] in self?.controller.refresh() }
+        actions.openBluetoothSettings = {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings")!)
+        }
+        actions.openSettings = { [weak self] in self?.showSettings() }
+        actions.quit = { NSApp.terminate(nil) }
+        actions.close = { [weak self] in self?.closePanel() }
+
+        panel = MenuPanel()
+        panel.delegate = self
+        let host = NSHostingView(rootView: PanelHost(controller: controller, actions: actions) { [weak self] size in
+            self?.resizePanel(to: size)
+        })
+        host.sizingOptions = []
+        panel.contentView = host
+
+        controller.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateStatusItem() }
+            .store(in: &observers)
+        updateStatusItem()
+
+        controller.onUserModeChange = { [weak self] in self?.calls.userChangedMode() }
+        callMonitor.budsAddress = { [weak self] in
+            guard let self, self.controller.status == .connected else { return nil }
+            return self.controller.deviceAddress
+        }
+        callMonitor.onCallChange = { [weak self] active in self?.callChanged(active) }
+        callMonitor.start()
+
         controller.start()
+        askLaunchAtLoginOnce()
     }
 
-    @objc private func togglePopover(_ sender: NSStatusBarButton) {
-        if popover.isShown {
-            popover.performClose(sender)
-            return
+    // MARK: Status item
+
+    private func updateStatusItem() {
+        // objectWillChange fires before the change lands; read it next turn.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let button = self.statusItem.button else { return }
+            let presence = self.controller.presence
+            let description = self.statusDescription(presence)
+            // Only touch the button when something changed: resetting the
+            // image makes the menu bar item flash.
+            if presence != self.shownPresence {
+                self.shownPresence = presence
+                button.image = NSImage(systemSymbolName: presence.symbolName, accessibilityDescription: description)
+                button.appearsDisabled = !presence.isConnected
+            }
+            if button.toolTip != description { button.toolTip = description }
         }
-        NSApp.activate()
-        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeKey()
     }
+
+    private func statusDescription(_ presence: DevicePresence) -> String {
+        var parts = [controller.deviceName, presence.summary]
+        if presence.isConnected, let mode = controller.state?.listeningMode { parts.append(mode.title) }
+        return parts.joined(separator: " – ")
+    }
+
+    // MARK: Panel
+
+    @objc private func togglePanel(_ sender: NSStatusBarButton) {
+        if panel.isVisible {
+            closePanel()
+        } else {
+            showPanel()
+        }
+    }
+
+    private func showPanel() {
+        resizePanel(to: panel.contentView?.fittingSize ?? NSSize(width: 300, height: 200))
+        NSApp.activate()
+        panel.makeKeyAndOrderFront(nil)
+        statusItem.button?.highlight(true)
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.closePanel() }
+        }
+    }
+
+    private func closePanel() {
+        guard panel.isVisible else { return }
+        panel.orderOut(nil)
+        statusItem.button?.highlight(false)
+        if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
+        outsideClickMonitor = nil
+    }
+
+    /// Keeps the panel's top edge just under the menu bar item and inside the screen.
+    private func resizePanel(to size: NSSize) {
+        guard size.width > 0, size.height > 0,
+              let buttonWindow = statusItem.button?.window,
+              let screen = buttonWindow.screen ?? NSScreen.main else { return }
+        let item = buttonWindow.frame
+        let visible = screen.visibleFrame
+        var x = item.midX - 24
+        x = min(max(x, visible.minX + 8), visible.maxX - size.width - 8)
+        let top = item.minY - 5
+        panel.setFrame(NSRect(x: x, y: top - size.height, width: size.width, height: size.height), display: true)
+        panel.invalidateShadow()
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if (notification.object as? NSWindow) === panel { closePanel() }
+    }
+
+    // MARK: Settings
 
     private func showSettings() {
-        popover.performClose(nil)
+        closePanel()
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(controller: controller)))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsHost(controller: controller)))
             window.title = "OpenBuds Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
@@ -72,147 +175,125 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSPopoverDelegat
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
+
+    /// Asks once, on the first run, whether to open at login.
+    private func askLaunchAtLoginOnce() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: Defaults.askedLaunchAtLogin) else { return }
+        defaults.set(true, forKey: Defaults.askedLaunchAtLogin)
+        guard SMAppService.mainApp.status != .enabled else { return }
+        let alert = NSAlert()
+        alert.messageText = "Open OpenBuds at login?"
+        alert.informativeText = "OpenBuds lives in the menu bar. You can change this later in OpenBuds Settings."
+        alert.addButton(withTitle: "Open at Login")
+        alert.addButton(withTitle: "Not Now")
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn {
+            try? SMAppService.mainApp.register()
+        }
+    }
+
+    // MARK: Calls
+
+    /// The microphone opened (a call, dictation, a voice memo) or closed
+    /// while the earbuds are in use, after the debounce.
+    private func callChanged(_ active: Bool) {
+        let defaults = UserDefaults.standard
+        let mode = controller.state?.listeningMode
+        if active {
+            if defaults.bool(forKey: Defaults.pauseMediaDuringCalls), MediaKeys.canPost,
+               CallMonitor.mediaIsPlaying() == true {
+                MediaKeys.playPause()
+                pausedMedia = true
+                // If the media did not stop, the key went elsewhere: do not resume later.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                    MainActor.assumeIsolated {
+                        if CallMonitor.mediaIsPlaying() == true { self?.pausedMedia = false }
+                    }
+                }
+            }
+            guard defaults.bool(forKey: Defaults.transparencyDuringCalls) else { return }
+            if let target = calls.callStarted(currentMode: mode) { controller.setMode(target) }
+        } else {
+            if let previous = calls.callEnded(currentMode: mode) { controller.setMode(previous) }
+            if pausedMedia {
+                pausedMedia = false
+                if CallMonitor.mediaIsPlaying() != true { MediaKeys.playPause() }
+            }
+        }
+    }
 }
 
-struct MenuContent: View {
+/// A borderless panel that can take the keyboard focus and closes on Esc.
+final class MenuPanel: NSPanel {
+    init() {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
+                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        level = .popUpMenu
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        isReleasedWhenClosed = false
+        hidesOnDeactivate = false
+    }
+
+    override var canBecomeKey: Bool { true }
+
+    override func cancelOperation(_ sender: Any?) {
+        (delegate as? MenuBarController)?.perform(#selector(MenuBarController.closeFromPanel))
+    }
+}
+
+extension MenuBarController {
+    @objc func closeFromPanel() { closePanel() }
+}
+
+/// Feeds the controller's state to the panel and reports the panel's size.
+struct PanelHost: View {
     @ObservedObject var controller: BudsController
-    let openSettings: () -> Void
-    let close: () -> Void
+    let actions: PanelActions
+    let onSize: (NSSize) -> Void
 
     var body: some View {
-        let availability = controller.availability
-        VStack(alignment: .leading, spacing: 12) {
-            Text(controller.deviceName).font(.headline)
-            statusLine
-            if let state = controller.state, controller.status == .connected {
-                HStack(spacing: 16) {
-                    BatteryView(label: "Left", battery: state.left, symbol: "earbud.left")
-                    BatteryView(label: "Right", battery: state.right, symbol: "earbud.right")
-                    BatteryView(label: "Case", battery: state.caseBattery, symbol: "earbuds.case")
-                }
-                Divider()
-                if !availability.listeningModes.isEmpty {
-                    Text("Listening mode").font(.subheadline).foregroundStyle(.secondary)
-                }
-                HStack {
-                    ForEach(availability.listeningModes, id: \.self) { mode in
-                        Button(mode.title) { controller.setMode(mode) }
-                            .buttonStyle(.bordered)
-                            .tint(state.listeningMode == mode ? .accentColor : nil)
-                            .disabled(!availability.canSetMode)
-                    }
-                }
-                if let hint = availability.modeHint {
-                    Text(hint).font(.caption).foregroundStyle(.secondary)
-                }
-                if let level = state.noiseCancelingLevel, let levels = availability.levelRange {
-                    Text("Noise cancelling level").font(.subheadline).foregroundStyle(.secondary)
-                    Picker("Noise cancelling level", selection: Binding(
-                        get: { level },
-                        set: { controller.setNoiseCancelingLevel($0) }
-                    )) {
-                        ForEach(levels, id: \.self) { Text("\($0)").tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .disabled(!availability.canSetLevel)
-                    if let hint = availability.levelHint {
-                        Text(hint).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                if let wearing = state.wearingDetection {
-                    LabeledContent("Pause when removed", value: wearing ? "On" : "Off")
-                }
-            }
-            Divider()
-            HStack {
-                Button(controller.isRefreshing ? "Refreshing…" : "Refresh") { controller.refresh() }
-                    .disabled(!availability.canRefresh || controller.isRefreshing)
-                Button("Settings…") { openSettings() }
-                .disabled(!availability.canOpenSettings)
-                Spacer()
-                Button("Quit") { NSApp.terminate(nil) }
-                    .keyboardShortcut("q")
-                    .disabled(!availability.canQuit)
-            }
-        }
-        .padding(14)
-        .frame(width: 320)
-        .onExitCommand { close() }
-    }
-
-    @ViewBuilder private var statusLine: some View {
-        switch controller.status {
-        case .noEarbuds:
-            Text("No soundcore earbuds paired with this Mac.").foregroundStyle(.secondary)
-        case .disconnected:
-            Text("Not connected.").foregroundStyle(.secondary)
-        case .connecting:
-            Text("Connecting…").foregroundStyle(.secondary)
-        case .connected:
-            if let date = controller.lastUpdate {
-                Text("Updated \(date.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary)
-            } else {
-                Text("Reading…").foregroundStyle(.secondary)
-            }
-        case .failed(let message):
-            Text(message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-        }
+        PanelView(model: controller.panelModel, actions: actions)
+            .fixedSize()
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { onSize($0) }
     }
 }
 
-struct BatteryView: View {
-    let label: String
-    let battery: Battery?
-    let symbol: String
-
-    var body: some View {
-        VStack(spacing: 4) {
-            Image(systemName: symbol).font(.title2)
-            if let battery {
-                HStack(spacing: 2) {
-                    if battery.isCharging { Image(systemName: "bolt.fill").font(.caption2) }
-                    Text("\(battery.percent)%").monospacedDigit()
-                }
-            } else {
-                Text("—")
-            }
-            Text(label).font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(minWidth: 60)
-    }
-}
-
-extension ListeningMode {
-    var title: String {
-        switch self {
-        case .noiseCanceling: return "Noise Cancelling"
-        case .transparency: return "Transparency"
-        case .normal: return "Off"
-        }
-    }
-}
-
-struct SettingsView: View {
+struct SettingsHost: View {
     @ObservedObject var controller: BudsController
+    @AppStorage(Defaults.transparencyDuringCalls) private var transparencyDuringCalls = true
+    @AppStorage(Defaults.pauseMediaDuringCalls) private var pauseMediaDuringCalls = true
+    @State private var canPostMediaKeys = MediaKeys.canPost
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var error: String?
 
     var body: some View {
-        Form {
-            Toggle("Open at login", isOn: $launchAtLogin)
-                .onChange(of: launchAtLogin) { _, enabled in
-                    do {
-                        if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                        error = nil
-                    } catch let failure {
-                        self.error = failure.localizedDescription
-                    }
-                }
-            if let error { Text(error).foregroundStyle(.red) }
+        SettingsForm(
+            launchAtLogin: $launchAtLogin,
+            transparencyDuringCalls: $transparencyDuringCalls,
+            pauseMediaDuringCalls: $pauseMediaDuringCalls,
+            canPauseMedia: canPostMediaKeys,
+            allowPausingMedia: { MediaKeys.requestPermission() },
+            launchAtLoginError: error,
+            deviceName: controller.deviceName,
+            state: controller.state,
+            version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
+        ) {
             UntestedControlsSetting(controller: controller)
         }
-        .padding(20)
-        .frame(width: 360)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            canPostMediaKeys = MediaKeys.canPost
+        }
+        .onChange(of: launchAtLogin) { _, enabled in
+            do {
+                if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                error = nil
+            } catch let failure {
+                error = failure.localizedDescription
+            }
+        }
     }
 }

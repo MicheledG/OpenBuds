@@ -7,6 +7,7 @@ import Foundation
 import IOBluetooth
 import OpenBudsBluetooth
 import OpenBudsKit
+import OpenBudsUI
 
 @MainActor
 final class BudsController: NSObject, ObservableObject {
@@ -45,9 +46,42 @@ final class BudsController: NSObject, ObservableObject {
     private var refreshWork: DispatchWorkItem?
     private var refreshTimeout: DispatchWorkItem?
 
+    /// What the earbuds last reported; `state` is what the menu shows.
+    private var reported: BudsState?
+    private var reportedAt: Date?
+    /// Pushes often come in bursts (06 01, 01 03, then the state answer):
+    /// the menu updates once per burst.
+    private var publishWork: DispatchWorkItem?
+    private let coalesceDelay: TimeInterval = 0.25
+    /// A write the earbuds have not confirmed yet. The menu shows it right
+    /// away, and older state answers do not move the control back.
+    private var pendingWrite: (modes: SoundModes, until: Date)?
+    private let pendingWriteTimeout: TimeInterval = 3
+
     private var connectedModes: SoundModes? { status == .connected ? state?.soundModes : nil }
     var availability: MenuAvailability {
         MenuAvailability(connectedModes: connectedModes, profile: profile ?? .libertyBuds2, state: status == .connected ? state : nil)
+    }
+
+    var presence: DevicePresence { DevicePresence(connected: status == .connected, state: state) }
+
+    /// Called after the user picks a mode in the menu (not for automatic changes).
+    var onUserModeChange: (() -> Void)?
+
+    /// The Bluetooth address of the earbuds in use, for matching audio devices.
+    private(set) var deviceAddress: String?
+
+    var panelModel: PanelModel {
+        let connection: PanelModel.Connection
+        switch status {
+        case .noEarbuds: connection = .noEarbuds
+        case .disconnected: connection = .disconnected
+        case .connecting: connection = .connecting
+        case .connected: connection = .connected
+        case .failed(let message): connection = .failed(message)
+        }
+        return PanelModel(deviceName: deviceName, connection: connection, state: state, lastUpdate: lastUpdate,
+                          isRefreshing: isRefreshing, availability: availability)
     }
 
     /// The product name of the connected model, or a generic name.
@@ -101,6 +135,35 @@ final class BudsController: NSObject, ObservableObject {
         }
     }
 
+    /// A mode picked in the menu.
+    func userSetMode(_ mode: ListeningMode) {
+        onUserModeChange?()
+        setMode(mode)
+    }
+
+    /// Connects the Mac to the paired earbuds; the control channel opens from
+    /// the connect notification.
+    func connect() {
+        guard let device = Earbuds.pairedCandidates().first else {
+            status = .noEarbuds
+            return
+        }
+        if device.isConnected() {
+            refresh()
+            return
+        }
+        status = .connecting
+        if device.openConnection(self) != kIOReturnSuccess {
+            status = .failed("Could not connect to the earbuds. Take them out of the case and try again.")
+        }
+    }
+
+    @objc func connectionComplete(_ device: IOBluetoothDevice, status result: IOReturn) {
+        if result != kIOReturnSuccess {
+            status = .failed("Could not connect to the earbuds. Take them out of the case and try again.")
+        }
+    }
+
     func setMode(_ mode: ListeningMode) {
         guard let modes = connectedModes else { return }
         send(modes.with(mode: mode), from: modes)
@@ -131,6 +194,8 @@ final class BudsController: NSObject, ObservableObject {
             status = .failed("\(error)")
             return
         }
+        pendingWrite = (modes, Date().addingTimeInterval(pendingWriteTimeout))
+        publish()
         // The earbuds push 06 01 on a mode change; read the state too, so a
         // level change shows even if they do not push it.
         scheduleRefresh(after: 1)
@@ -160,6 +225,7 @@ final class BudsController: NSObject, ObservableObject {
 
     private func open(_ device: IOBluetoothDevice) {
         guard connection == nil else { return }
+        deviceAddress = device.addressString
         retryWork?.cancel()
         switch BluetoothAccess.current {
         case .denied, .restricted:
@@ -246,8 +312,8 @@ final class BudsController: NSObject, ObservableObject {
         }
         let model = profile ?? .unknown()
         let next: BudsState?
-        if let state {
-            next = state.applying(packet, profile: model)
+        if let reported {
+            next = reported.applying(packet, profile: model)
         } else if packet.command == .requestState {
             next = BudsState().applying(packet, profile: model)
         } else {
@@ -260,8 +326,44 @@ final class BudsController: NSObject, ObservableObject {
             isRefreshing = false
         }
         guard let next else { return }
-        state = next
-        lastUpdate = Date()
+        reported = next
+        reportedAt = Date()
+        schedulePublish()
+    }
+
+    private func schedulePublish() {
+        guard publishWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.publishWork = nil
+                self?.publish()
+            }
+        }
+        publishWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + coalesceDelay, execute: work)
+        // Re-check once the pending write expires, so a refused write shows.
+        DispatchQueue.main.asyncAfter(deadline: .now() + pendingWriteTimeout + 0.1) { [weak self] in
+            MainActor.assumeIsolated { self?.publish() }
+        }
+    }
+
+    /// Shows the reported state with any unconfirmed write on top. Publishes
+    /// only real changes, so the menu does not redraw on every poll.
+    private func publish() {
+        guard var shown = reported else { return }
+        if let pending = pendingWrite {
+            if shown.soundModes == pending.modes || Date() > pending.until {
+                pendingWrite = nil
+            } else {
+                shown.soundModes = pending.modes
+                shown.listeningMode = pending.modes.mode
+                if let level = pending.modes.noiseCancelingLevel { shown.noiseCancelingLevel = level }
+            }
+        }
+        if shown != state { state = shown }
+        if let reportedAt, lastUpdate.map({ !Calendar.current.isDate($0, equalTo: reportedAt, toGranularity: .minute) }) ?? true {
+            lastUpdate = reportedAt
+        }
     }
 
     /// Last detection step: the model digits a serial number starts with.
@@ -279,6 +381,10 @@ final class BudsController: NSObject, ObservableObject {
         refreshTimeout?.cancel()
         isRefreshing = false
         retryWork?.cancel()
+        publishWork?.cancel()
+        publishWork = nil
+        pendingWrite = nil
+        reported = nil
         connection = nil
         status = .disconnected
     }

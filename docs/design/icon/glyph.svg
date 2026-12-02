@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later. OpenBuds glyph: two abstract earbuds leaning apart. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <g fill="#FFFFFF" transform="rotate(12 400 520)">
+    <circle cx="380" cy="420" r="124"/>
+    <rect x="392" y="430" width="92" height="300" rx="46"/>
+  </g>
+  <g fill="#FFFFFF" transform="rotate(-12 624 520)">
+    <circle cx="644" cy="420" r="124"/>
+    <rect x="540" y="430" width="92" height="300" rx="46"/>
+  </g>
+  <g fill="#000000" fill-opacity="0.16">
+    <circle cx="352" cy="392" r="36" transform="rotate(12 400 520)"/>
+    <circle cx="672" cy="392" r="36" transform="rotate(-12 624 520)"/>
+  </g>
+</svg>

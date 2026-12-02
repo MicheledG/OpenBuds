@@ -12,7 +12,8 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-15
+    # Xcode 26 or later: Liquid Glass and the Icon Composer app icon.
+    runs-on: macos-26
     permissions:
       contents: write
     defaults:
@@ -31,8 +32,33 @@ jobs:
       - name: Unit tests
         run: swift test
 
-      - name: Universal app, ad-hoc signed
-        run: scripts/build-app.sh --version "${{ steps.version.outputs.name }}" --universal
+      # A self-signed identity that never changes (docs/install.md): macOS
+      # keeps the Bluetooth permission across updates because the designated
+      # requirement (bundle id + this certificate) stays the same.
+      - name: Signing identity
+        env:
+          P12: ${{ secrets.MACOS_SIGNING_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_SIGNING_P12_PASSWORD }}
+        run: |
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          security create-keychain -p "" "$kc"
+          security set-keychain-settings "$kc"
+          security unlock-keychain -p "" "$kc"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign >/dev/null
+          rm "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+
+      - name: Universal app, signed
+        env:
+          OPENBUDS_SIGN_IDENTITY: OpenBuds Release Signing
+        run: |
+          scripts/build-app.sh --version "${{ steps.version.outputs.name }}" --universal
+          requirement=$(codesign -d -r- build/OpenBuds.app 2>&1)
+          echo "$requirement"
+          grep -q 'certificate root = H"772aa3fbfe79b739f35dcb89df77fa476dfb555c"' <<<"$requirement" \
+            || { echo "::error::the app is not signed with the release certificate"; exit 1; }
 
       - name: Zip and checksum
         id: zip
@@ -46,7 +72,8 @@ jobs:
         with:
           name: OpenBuds for macOS ${{ steps.version.outputs.name }}
           body: |
-            Unzip, move OpenBuds.app to Applications, then open it once from
+            Install with Homebrew: `brew install --cask micheledg/tap/openbuds`.
+            From the zip: unzip, move OpenBuds.app to Applications, then open it once from
             System Settings > Privacy & Security > Open Anyway (the app is not notarized).
             See docs/install.md for details.
           files: |
