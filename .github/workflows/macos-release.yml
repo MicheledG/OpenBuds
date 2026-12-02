@@ -12,8 +12,10 @@ permissions:
 
 jobs:
   release:
-    # Xcode 26 or later: Liquid Glass and the Icon Composer app icon.
-    runs-on: macos-26
+    # macos-26 runners were not assigned (capacity); macos-15 has Xcode 26
+    # installed next to the default. Liquid Glass and the Icon Composer icon
+    # need it; older Xcodes build the material and .icns fallbacks.
+    runs-on: macos-15
     permissions:
       contents: write
     defaults:
@@ -21,6 +23,12 @@ jobs:
         working-directory: macos
     steps:
       - uses: actions/checkout@v5
+      - name: Newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcodebuild -version
+
 
       - name: Version from tag
         id: version
