@@ -25,8 +25,10 @@ struct OpenBudsApp: App {
 
 struct MenuContent: View {
     @ObservedObject var controller: BudsController
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
+        let availability = controller.availability
         VStack(alignment: .leading, spacing: 12) {
             Text("Liberty Buds 2").font(.headline)
             statusLine
@@ -43,8 +45,15 @@ struct MenuContent: View {
                         Button(mode.title) { controller.setMode(mode) }
                             .buttonStyle(.bordered)
                             .tint(state.listeningMode == mode ? .accentColor : nil)
-                            .disabled(!controller.canSetMode)
+                            .disabled(!availability.canSetMode)
                     }
+                }
+                .opacity(availability.canSetMode ? 1 : 0.6)
+                .help(availability.modeHint ?? "")
+                if let hint = availability.modeHint {
+                    Label(hint, systemImage: "lock")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let level = state.noiseCancelingLevel {
                     Text("Noise cancelling level").font(.subheadline).foregroundStyle(.secondary)
@@ -56,16 +65,10 @@ struct MenuContent: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    .disabled(!controller.canSetLevel)
-                }
-                if !WritePolicy.modeWritesEnabled {
-                    Text("Changing the mode from the Mac is not available yet. Long-press an earbud to switch.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if state.listeningMode != .noiseCanceling {
-                    Text("The level applies in noise cancelling mode.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    .disabled(!availability.canSetLevel)
+                    if let hint = availability.levelHint {
+                        Text(hint).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 if let wearing = state.wearingDetection {
                     LabeledContent("Pause when removed", value: wearing ? "On" : "Off")
@@ -73,14 +76,24 @@ struct MenuContent: View {
             }
             Divider()
             HStack {
-                Button("Refresh") { controller.refresh() }
-                SettingsLink { Text("Settings…") }
+                Button(controller.isRefreshing ? "Refreshing…" : "Refresh") { controller.refresh() }
+                    .disabled(!availability.canRefresh || controller.isRefreshing)
+                Button("Settings…") {
+                    // A menu bar app is never the active app on its own; without
+                    // this the Settings window opens behind the frontmost app.
+                    NSApp.activate()
+                    openSettings()
+                }
+                .disabled(!availability.canOpenSettings)
                 Spacer()
-                Button("Quit") { NSApplication.shared.terminate(nil) }
+                Button("Quit") { NSApp.terminate(nil) }
+                    .keyboardShortcut("q")
+                    .disabled(!availability.canQuit)
             }
         }
         .padding(14)
         .frame(width: 320)
+        .background(KeyWindowActivator())
     }
 
     @ViewBuilder private var statusLine: some View {
@@ -99,6 +112,44 @@ struct MenuContent: View {
             }
         case .failed(let message):
             Text(message).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Makes the menu window the key window of the active app each time it shows.
+/// The app has no Dock icon, so opening the menu does not activate it: the
+/// window then draws as inactive (everything greyed) and its buttons swallow
+/// clicks instead of acting on them.
+struct KeyWindowActivator: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { ActivatingView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    final class ActivatingView: NSView {
+        private var observer: NSObjectProtocol?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = nil
+            guard let window else { return }
+            observer = NotificationCenter.default.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
+            ) { [weak window] _ in
+                MainActor.assumeIsolated {
+                    guard let window, window.occlusionState.contains(.visible) else { return }
+                    Self.activate(window)
+                }
+            }
+            if window.isVisible { Self.activate(window) }
+        }
+
+        static func activate(_ window: NSWindow) {
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+        }
+
+        deinit {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
         }
     }
 }
