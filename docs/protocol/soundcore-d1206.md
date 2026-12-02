@@ -7,12 +7,23 @@ from other open-source projects for related soundcore models; **hypothesis**
 is our reading of a single packet and must be checked by the read-only probe
 before any code relies on it.
 
-## Transport — from prior art
+## Transport — confirmed
 
 - Classic Bluetooth **RFCOMM** (not BLE GATT). OpenSCQ30 connects to the
   vendor service whose UUID matches `0cf12d31-fac3-4553-bd80-d6832e7xxxxx`
   (the last 20 bits vary per model) and falls back to the Serial Port
   Profile UUID `00001101-0000-1000-8000-00805f9b34fb`.
+- **Confirmed on a Liberty Buds 2** (SDP records cached by macOS, read on
+  2026-12-02): the control service is named "soundcore Liberty NC", UUID
+  `0cf12d31-fac3-4553-bd80-d6832e7d1206`, RFCOMM channel 15 — the model
+  number is the last 20 bits. The other RFCOMM services are
+  "Anker_Log_Spp" (Serial Port Profile UUID, channel 16), "RFCOMM COM"
+  (`df21fe2c-2515-4fdb-8886-f12c4d67927c`, channel 17), "BESOTA"
+  (channel 13, firmware update — never open it) and the hands-free profiles
+  on channel 1. The SPP fallback would hit the log channel, so OpenBuds
+  only uses the vendor UUID.
+- The buds publish the service class as a bare UUID instead of the usual
+  sequence of UUIDs; SDP parsers must accept both.
 - The earbuds must already be paired and connected for audio; the control
   channel is opened next to A2DP/HFP and does not disturb playback.
 - Android opens it with `BluetoothDevice.createRfcommSocketToServiceRecord`;
@@ -45,7 +56,7 @@ Older soundcore models answer `01 01` with a fixed-layout body that differs
 per model. The Liberty Buds 2 answers with a **type-length-value** list
 instead: each entry is `type (1 byte), length (1 byte), value (length
 bytes)`. A capture posted publicly to the OpenSCQ30 issue tracker (firmware
-03.61) parses cleanly as 32 TLV entries that consume the whole 235-byte
+03.61) parses cleanly as 33 TLV entries that consume the whole 235-byte
 body, which is strong evidence for the TLV reading. The meaning of each
 type below is our hypothesis from the values and from the field order of
 older models; the serial number is replaced with a fake value.
