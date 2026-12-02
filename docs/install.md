@@ -22,6 +22,19 @@ With a computer: `adb install -r OpenBuds-X.Y.Z.apk`.
 
 ## macOS (macOS 14 or later)
 
+### With Homebrew
+
+```sh
+brew tap micheledg/tap
+brew trust micheledg/tap
+brew install --cask openbuds
+```
+
+Upgrade with `brew upgrade --cask openbuds`. The first launch, and the first
+launch after each upgrade, needs the Gatekeeper step 3 below. macOS also asks
+for Bluetooth permission again after each upgrade, because every ad-hoc signed
+build looks like a new app.
+
 ### From a release
 
 1. Download `OpenBuds-macOS-X.Y.Z.zip` from the latest "OpenBuds for macOS"
