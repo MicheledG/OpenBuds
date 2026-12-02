@@ -2,13 +2,13 @@
   "comment": "Packet test vectors for the Liberty Buds 2 (D1206). Identifiers are fake. Both the Kotlin and the Swift implementation must pass every vector. Vectors marked \"hypothesis\": true pin a reading that a real device has not confirmed yet (docs/protocol/soundcore-d1206.md), so a field result changes them in one place.",
   "outbound": [
     {
-      "name": "wearing detection off (from OpenSCQ30; not field-tested on the D1206)",
+      "name": "wearing detection off (confirmed on the D1206 by ear; the earbuds acknowledge with an empty 01 81)",
       "command": "0181",
       "body": "00",
       "hex": "08ee00000001810b000083"
     },
     {
-      "name": "wearing detection on (from OpenSCQ30; not field-tested on the D1206)",
+      "name": "wearing detection on (confirmed on the D1206 by ear; the earbuds acknowledge with an empty 01 81)",
       "command": "0181",
       "body": "01",
       "hex": "08ee00000001810b000184"
@@ -62,7 +62,7 @@
         "leftFirmware": "03.61",
         "rightFirmware": "03.61",
         "noiseCancelingLevel": 5,
-        "wearingDetection": true,
+        "wearingDetectionByte": 2,
         "listeningMode": "noiseCanceling"
       }
     },
@@ -81,7 +81,7 @@
         "leftFirmware": "03.61",
         "rightFirmware": "03.61",
         "noiseCancelingLevel": 5,
-        "wearingDetection": true,
+        "wearingDetectionByte": 1,
         "listeningMode": "normal"
       }
     },
@@ -100,7 +100,7 @@
         "leftFirmware": "03.61",
         "rightFirmware": "03.61",
         "noiseCancelingLevel": 5,
-        "wearingDetection": true,
+        "wearingDetectionByte": 1,
         "listeningMode": "normal"
       }
     }

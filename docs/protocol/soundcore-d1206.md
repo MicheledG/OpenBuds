@@ -90,7 +90,7 @@ with a fake value.
 | 48 | 1 | `02` | Unknown | unknown |
 | 51 | 6 | all `00` | Unknown | unknown |
 | 52 | 27 | float32 LE values | Adaptive ANC or fit-test parameters (53 bytes in the issue capture) | hypothesis |
-| 58 | 1 | `02` | Wearing detection; `02` here, `01` in the issue capture, so it may not be a plain flag | hypothesis |
+| 58 | 1 | `02` | Not the wearing detection setting: it stayed `02` while `01 81` turned it off and on; `01` in the issue capture. On the Liberty 5 Pro (D1203) tag 58 is touch sensitivity (OpenSCQ30 pull request 414), which may be what it is here | confirmed not the setting |
 
 Parsers must skip unknown types by their length so that a newer firmware
 (04.68 is already in the field) with extra entries keeps working.
@@ -170,24 +170,37 @@ default in both apps. Other changes within one mode (the level outside
 noise cancelling, the transparency byte) stay blocked outside a field
 test. No other write command is sent.
 
-## Write command — wearing detection (from prior art, not tested)
+## Write command — wearing detection (confirmed; no readback yet)
 
 OpenSCQ30 sets wearing detection on older soundcore models (A3951, A3952,
 A3933 and others) with `01 81` and a one-byte flag, and uses the same
 command for auto play/pause on newer ones (A3947, D1402): the "pause when
 an earbud is removed" behaviour the Liberty Buds 2 app calls Wearing
-Detection. The likely Liberty Buds 2 packets:
+Detection. On the Liberty Buds 2:
 
 | Action | Packet |
 |---|---|
 | Off | `08 ee 00 00 00 01 81 0b 00 00 83` |
 | On | `08 ee 00 00 00 01 81 0b 00 01 84` |
 
-State entry 58 is the likely reading, but it holds `02` on one unit and
-`01` on another, so the on value may not be `01`. The probe's
-`set --wearing` sends this command only with `--allow-write`
-(`../research/probe-plan.md`, step 2c); the apps never send it until that
-field test passes.
+Field test of 2026-12-02 (probe `set --wearing ... --allow-write`): both
+packets got an empty `01 81` acknowledgement. After off, taking a bud out
+no longer paused playback; after on, it paused and putting the bud back
+resumed it. So the write works.
+
+The setting has no known readback. State entry 58 stayed `02` through off
+and on, so it is not the setting. Until a readback is found the apps treat
+the setting as write-only: they offer "on" and "off" and show no current
+value. They do not show the last value they wrote either, because a second
+phone or Mac connected to the same earbuds (multipoint) can change it. The
+search for a readback is step 2d of `../research/probe-plan.md`.
+
+The best lead is the Liberty 5 Pro (D1203), another TLV-state model: per
+OpenSCQ30 pull request 414 it does not report wear detection in `01 01`
+either, and reads it with `41 08` and body `08`, answering `41 08 08` plus
+`00` or `01` (and writes it with `41 88 08` plus the flag). The probe's
+`query` sends that request and a few other read-only ones to the Liberty
+Buds 2 and prints the answers.
 
 ## Sources
 

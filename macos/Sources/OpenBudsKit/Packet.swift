@@ -50,7 +50,8 @@ public struct Command: Hashable, Sendable, CustomStringConvertible {
     public static let setSoundModes = Command(0x06, 0x81)
     /// Wearing detection ("Pause when removed") on/off, one byte. From
     /// OpenSCQ30 (SET_WEARING_DETECTION_COMMAND, also its auto play/pause);
-    /// not yet field-tested on the D1206. See docs/protocol/soundcore-d1206.md.
+    /// confirmed on the D1206, which acknowledges it with an empty 01 81 but
+    /// does not report the setting. See docs/protocol/soundcore-d1206.md.
     public static let setWearingDetection = Command(0x01, 0x81)
 }
 

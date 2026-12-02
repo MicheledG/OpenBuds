@@ -282,6 +282,10 @@ fun WritePolicy.allowsWearing(packet: Packet, profile: DeviceProfile): Boolean {
     return profile.support == SupportStatus.Verified && wearingWritesEnabled
 }
 
-/** Verified model, the earbuds reported the setting, and the write passed its field test (or the override is on). */
+/**
+ * The capability "Pause when removed" set-on / set-off buttons bind to: a verified model is
+ * connected (a state is known) and the write is enabled. Write-only: the earbuds do not report
+ * the setting, so there is no current value to show.
+ */
 fun WritePolicy.canSetWearingDetection(state: BudsState?, profile: DeviceProfile): Boolean =
-    profile.support == SupportStatus.Verified && wearingWritesEnabled && state?.wearingDetection != null
+    profile.support == SupportStatus.Verified && wearingWritesEnabled && state != null

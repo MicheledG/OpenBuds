@@ -19,9 +19,10 @@ Responsibility.disclaimIfNeeded()
 
 let usage = """
 usage: openbuds-probe list
-       openbuds-probe watch [--device N] [--seconds S] [--poll S] [--reset-link]
+       openbuds-probe watch [--device N] [--seconds S] [--poll S] [--reset-link] [--dump]
+       openbuds-probe query [--device N] [--reset-link]
        openbuds-probe set [--device N] [--mode nc|transparency|normal] [--level 1-5] [--allow-write]
-       openbuds-probe set [--device N] --wearing on|off|<hex byte> [--allow-write]
+       openbuds-probe set [--device N] --wearing on|off|<hex byte> [--allow-write] [--dump]
 
   list     paired earbuds that look supported, with their index, and whether
            this program may use Bluetooth
@@ -30,14 +31,22 @@ usage: openbuds-probe list
            request every S seconds (default: only at start and end).
            --reset-link reconnects the earbuds' link before opening the
            channel (audio drops for a few seconds).
+           --dump prints every state packet in full hex and, from the
+           second one on, a byte-by-byte diff against the one before it.
+  query    send read-only requests that may report settings the state
+           does not (wear detection on a related model, extended info) and
+           print every answer in full hex, 2 s apart. Liberty Buds 2 only.
   set      read the state, build the sound modes packet with the given mode
            and noise cancelling level (unchanged when left out), print it,
            and send it only with --allow-write; then read the state back.
            Without --mode and --level it sends the current state (no change).
            --wearing instead builds the wearing detection ("Pause when
-           removed") packet 01 81 with 01 (on), 00 (off) or the given byte
-           (e.g. 02, to restore what entry 58 read), with the same dry run,
-           --allow-write and read-back. Liberty Buds 2 only.
+           removed") packet 01 81 with 01 (on), 00 (off) or the given byte,
+           with the same dry run and --allow-write. The earbuds acknowledge it
+           but do not report the setting, so RESULT reports the
+           acknowledgement and how to check by ear. Liberty Buds 2 only.
+           --dump prints every packet body in full hex and a byte-by-byte
+           diff of the state before and after the write.
 """
 
 func option(_ name: String, _ fallback: Int) -> Int {
@@ -114,7 +123,7 @@ func modeName(_ mode: ListeningMode?) -> String {
 
 func reading(_ state: BudsState) -> String {
     let fmt = { (b: Battery?) in b.map { "\($0.percent)%\($0.isCharging ? " charging" : "")" } ?? "?" }
-    return "left \(fmt(state.left)), right \(fmt(state.right)), case \(fmt(state.caseBattery)), mode \(modeName(state.listeningMode)), ANC level \(state.noiseCancelingLevel.map(String.init) ?? "?"), wearing detection \(state.wearingDetection.map { $0 ? "on" : "off" } ?? "?")"
+    return "left \(fmt(state.left)), right \(fmt(state.right)), case \(fmt(state.caseBattery)), mode \(modeName(state.listeningMode)), ANC level \(state.noiseCancelingLevel.map(String.init) ?? "?")"
 }
 
 /// Describes a push the probe can decode.
@@ -135,6 +144,33 @@ func describePush(_ packet: Packet, profile: DeviceProfile) -> String? {
         return "acknowledged the sound modes command"
     default:
         return nil
+    }
+}
+
+/// --dump: the state body in full hex. Only the Liberty Buds 2 TLV layout is
+/// printed as is (it carries no serial number); other layouts are masked.
+func dumpBody(_ body: [UInt8], profile: DeviceProfile) -> String {
+    Hex.encode(profile.stateLayout == .tlv ? body : maskedFixedState(body), separator: " ")
+}
+
+/// --dump: every byte that differs between two state bodies, with its TLV entry.
+func printDiff(_ before: [UInt8], _ after: [UInt8], profile: DeviceProfile) {
+    let changes = TLV.byteDiff(before, after)
+    guard !changes.isEmpty else { print("      byte diff: none (\(after.count) bytes, identical)"); return }
+    let masked = profile.stateLayout != .tlv
+    print("      byte diff: \(changes.count) byte(s) differ (before \(before.count), after \(after.count) bytes)")
+    for c in changes {
+        let hex = { (b: UInt8?) in b.map { masked ? "··" : String(format: "%02x", $0) } ?? "--" }
+        var place = "not TLV"
+        if let type = c.entryType {
+            switch c.part {
+            case .type: place = "entry \(type) (0x\(String(format: "%02x", type))) type byte"
+            case .length: place = "entry \(type) (0x\(String(format: "%02x", type))) length byte"
+            case .value(let k): place = "entry \(type) (0x\(String(format: "%02x", type))) value[\(k)]"
+            case nil: break
+            }
+        }
+        print("      offset \(c.offset): \(hex(c.before)) -> \(hex(c.after))  \(place)")
     }
 }
 
@@ -226,6 +262,8 @@ case "watch":
     print("model: \(describe(profile))")
     var previous: [UInt8: [UInt8]] = [:]
     var stateCount = 0
+    let dump = flag("--dump")
+    var previousBody: [UInt8]?
 
     connection.onPacket = { packet in
         print("\(timestamp())  <- \(packet.command)  \(packet.body.count) bytes")
@@ -236,6 +274,11 @@ case "watch":
         if packet.command == .serialNumberAndFirmware {
             print("      body masked (carries the serial number)")
             return
+        }
+        if dump, packet.command == .requestState {
+            print("      dump 01 01 (\(packet.body.count) bytes): " + dumpBody(packet.body, profile: profile))
+            if let previousBody { printDiff(previousBody, packet.body, profile: profile) }
+            previousBody = packet.body
         }
         if packet.command == .requestState, profile.stateLayout != .tlv {
             stateCount += 1
@@ -300,6 +343,54 @@ case "watch":
     connection.close()
     exit(0)
 
+case "query":
+    // Read-only requests that may carry the wearing detection setting
+    // (probe-plan step 2d). Nothing here changes a setting.
+    let device = connectedEarbuds()
+    let connection = RFCOMMConnection(device: device)
+    let profile = Earbuds.profile(for: device)
+    connection.profile = profile
+    print("model: \(describe(profile))")
+    guard profile.support == .verified else {
+        print("query is only built for the Liberty Buds 2; nothing sent.")
+        exit(1)
+    }
+    connection.onPacket = { packet in
+        print("\(timestamp())  <- \(packet.command)  \(packet.body.count) bytes")
+        if packet.command.group == 0x0B || packet.command == .serialNumberAndFirmware {
+            print("      body masked")
+        } else if packet.command == .requestState {
+            print("      dump 01 01: " + dumpBody(packet.body, profile: profile))
+        } else if packet.command == Command(0x05, 0x01) {
+            // May carry the serial number: long letter and digit runs masked.
+            print("      dump (serial-like runs masked): " + Hex.encode(maskedFixedState(packet.body), separator: " "))
+        } else if !packet.body.isEmpty {
+            print("      dump: " + Hex.encode(packet.body, separator: " "))
+        }
+    }
+    connection.onClose = {
+        print("\(timestamp())  control channel closed by the earbuds")
+        exit(1)
+    }
+    connection.onLog = { print("\(timestamp())  \($0)") }
+    openOrExit(connection, resetLink: flag("--reset-link"))
+    WritePolicy.probeQueriesEnabled = true
+    let queries = [ProbeQuery(packet: Packet(direction: .outbound, command: .requestState), label: "01 01: state")]
+        + WritePolicy.probeQueries
+    for q in queries {
+        do {
+            try connection.send(q.packet)
+            print("\(timestamp())  -> \(Hex.encode(q.packet.bytes(), separator: " "))  (\(q.label))")
+        } catch {
+            print("\(timestamp())  -> \(q.label): send failed: \(error)")
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(2))
+    }
+    WritePolicy.probeQueriesEnabled = false
+    print("\(timestamp())  done. A request with no <- line after it got no answer.")
+    connection.close()
+    exit(0)
+
 case "set":
     let modeArg = stringOption("--mode")
     let levelArg = option("--level", 0)
@@ -323,10 +414,19 @@ case "set":
         exit(1)
     }
     var state: BudsState?
+    var wearingAcknowledged = false
+    let dump = flag("--dump")
+    var lastStateBody: [UInt8]?
     connection.onPacket = { packet in
+        if packet.command == .setWearingDetection && packet.body.isEmpty { wearingAcknowledged = true }
         let masked = packet.command.group == 0x0B || packet.command == .serialNumberAndFirmware
         let text = masked ? "body masked" : (describePush(packet, profile: profile) ?? "")
         print("\(timestamp())  <- \(packet.command)  \(packet.body.count) bytes  \(text)")
+        if packet.command == .requestState { lastStateBody = packet.body }
+        if dump, !masked, !packet.body.isEmpty {
+            let raw = packet.command == .requestState ? dumpBody(packet.body, profile: profile) : Hex.encode(packet.body, separator: " ")
+            print("      dump: " + raw)
+        }
         state = (state ?? BudsState()).applying(packet, profile: profile) ?? state
     }
     connection.onClose = {
@@ -371,7 +471,8 @@ case "set":
             exit(1)
         }
         guard let before = readState("before") else { exit(1) }
-        print("      entry 58 (wearing detection) before: \(entry(before, 58))")
+        let beforeBody = lastStateBody
+        print("      entry 58 before: \(entry(before, 58)) (does not follow this setting; for the record only)")
         let packet = WritePolicy.wearingDetectionPacket(byte: byte)
         print("\(timestamp())  packet: \(Hex.encode(packet.bytes(), separator: " "))  (wearing detection byte \(String(format: "%02x", byte)))")
         guard allowWrite else {
@@ -390,15 +491,19 @@ case "set":
         WritePolicy.fieldTestOverride = false
         RunLoop.main.run(until: Date().addingTimeInterval(3))
         if let after = readState("after") {
-            let value = after.wearingDetectionByte
-            print("      entry 58 (wearing detection) after: \(entry(after, 58))")
-            if value == byte {
-                print("RESULT: entry 58 now reads the byte sent.")
-            } else if value != before.wearingDetectionByte {
-                print("RESULT: entry 58 changed, but not to the byte sent. Note both values.")
-            } else {
-                print("RESULT: entry 58 did not change.")
+            // Entry 58 does not follow this setting on the Liberty Buds 2
+            // (it stayed 02 through off and on in the 2026-12-02 field test).
+            print("      entry 58 after: \(entry(after, 58)) (does not follow this setting; for the record only)")
+            if dump, let beforeBody, let afterBody = lastStateBody {
+                print("      01 01 body before vs after:")
+                printDiff(beforeBody, afterBody, profile: profile)
             }
+        }
+        if wearingAcknowledged {
+            let check = byte == 0 ? "take a bud out: playback should keep going" : "take a bud out: playback should pause"
+            print("RESULT: acknowledged. The earbuds do not report this setting, so check it by ear: \(check).")
+        } else {
+            print("RESULT: no acknowledgement within 3 s; the setting is probably unchanged.")
         }
         connection.close()
         exit(0)

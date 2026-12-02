@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The wearing detection ("Pause when removed") write stays off in the apps
-// until its field test passes (docs/research/probe-plan.md, step 2c).
+// The wearing detection ("Pause when removed") write: on for the Liberty Buds 2
+// after the field test (docs/research/probe-plan.md, step 2c), write-only
+// because the earbuds do not report the setting.
 package io.github.micheledg.openbuds.protocol
 
 import org.junit.After
@@ -10,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WearingDetectionTest {
-    private val state = BudsState(wearingDetection = true, wearingDetectionByte = 2)
+    private val state = BudsState(wearingDetectionByte = 2)
 
     @After
     fun reset() {
@@ -26,20 +27,19 @@ class WearingDetectionTest {
     }
 
     @Test
-    fun offInTheAppsUntilTheFieldTest() {
-        assertFalse(WritePolicy.WEARING_WRITES_ENABLED_BY_DEFAULT)
-        assertFalse(WritePolicy.canSetWearingDetection(state))
-        assertFalse(WritePolicy.allows(WritePolicy.wearingDetectionPacket(false), DeviceProfile.LibertyBuds2))
+    fun onForTheLibertyBuds2AfterTheFieldTest() {
+        assertTrue(WritePolicy.WEARING_WRITES_ENABLED_BY_DEFAULT)
+        assertTrue(WritePolicy.canSetWearingDetection(state))
+        assertTrue(WritePolicy.allows(WritePolicy.wearingDetectionPacket(false), DeviceProfile.LibertyBuds2))
+        assertTrue(WritePolicy.allows(WritePolicy.wearingDetectionPacket(true), DeviceProfile.LibertyBuds2))
     }
 
     @Test
-    fun fieldTestOverrideAllowsOnlyWellFormedPacketsToVerifiedModels() {
-        WritePolicy.fieldTestOverride = true
-        assertTrue(WritePolicy.canSetWearingDetection(state))
+    fun onlyWellFormedPacketsWhenConnected() {
+        assertFalse("no buttons before the earbuds are connected", WritePolicy.canSetWearingDetection(null))
         assertTrue(WritePolicy.allows(WritePolicy.wearingDetectionPacket(2), DeviceProfile.LibertyBuds2))
         assertFalse(WritePolicy.allows(WritePolicy.wearingDetectionPacket(3), DeviceProfile.LibertyBuds2))
         assertFalse(WritePolicy.allows(Packet(Direction.Outbound, Command.SetWearingDetection, byteArrayOf(0, 0)), DeviceProfile.LibertyBuds2))
-        assertFalse("no toggle before the earbuds report it", WritePolicy.canSetWearingDetection(BudsState()))
     }
 
     @Test
@@ -54,9 +54,9 @@ class WearingDetectionTest {
     }
 
     @Test
-    fun entry58KeepsTheRawByte() {
+    fun entry58KeepsTheRawByteOnly() {
+        // Entry 58 does not follow the setting, so the state never claims a value for it.
         val decoded = BudsState.fromStateBody(Hex.decode("3a0102"))!!
         assertEquals(2, decoded.wearingDetectionByte)
-        assertEquals(true, decoded.wearingDetection)
     }
 }

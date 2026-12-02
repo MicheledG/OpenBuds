@@ -30,10 +30,10 @@ public struct BudsState: Equatable, Sendable {
     public var rightFirmware: String?
     public var listeningMode: ListeningMode?
     public var noiseCancelingLevel: Int?
-    public var wearingDetection: Bool?
-    /// The raw byte of state entry 58, which reads 01 or 02 on different
-    /// units, so it may not be a plain flag. The wearing-detection field test
-    /// records which values mean on and off.
+    /// The raw byte of state entry 58 (02 on one unit, 01 on another). It
+    /// does not follow "Pause when removed": it stayed 02 while the 01 81
+    /// write turned the behaviour off and on (field test 2026-12-02). The
+    /// setting itself is write-only until a readback is found.
     public var wearingDetectionByte: UInt8?
     /// What a set command starts from: the last 06 01 push, or a body
     /// rebuilt from the state entries when no push has arrived yet.
@@ -77,10 +77,7 @@ public struct BudsState: Equatable, Sendable {
                 if let level = v.first, (1...5).contains(level) { noiseCancelingLevel = Int(level) }
             case Field.transparencyMode: transparencyMode = v.first ?? 0
             case Field.wearingDetection:
-                if let flag = v.first {
-                    wearingDetection = flag != 0
-                    wearingDetectionByte = flag
-                }
+                wearingDetectionByte = v.first
             default: break
             }
         }

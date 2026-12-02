@@ -176,11 +176,15 @@ class BudsService : LifecycleService() {
         scheduleRefresh()
     }
 
-    /** "Pause when removed". Does nothing until [WritePolicy.canSetWearingDetection] allows it. */
+    /**
+     * "Pause when removed". Write-only: the earbuds acknowledge it but do not report
+     * the setting, so nothing is stored or shown. Does nothing until
+     * [WritePolicy.canSetWearingDetection] allows it.
+     */
     private fun setWearingDetection(enabled: Boolean) {
         val conn = connection ?: return
         val state = BudsRepository.snapshot.value.state
-        if (!WritePolicy.canSetWearingDetection(state) || state?.wearingDetection == enabled) return
+        if (!WritePolicy.canSetWearingDetection(state)) return
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 conn.send(WritePolicy.wearingDetectionPacket(enabled))
@@ -188,7 +192,6 @@ class BudsService : LifecycleService() {
                 Log.w(TAG, "wearing detection command failed", e)
             }
         }
-        scheduleRefresh()
     }
 
     private fun stop() {
