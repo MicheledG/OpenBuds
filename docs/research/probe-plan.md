@@ -167,72 +167,83 @@ mask it.
 
 ## Step 4 — vendor-app parity: read first, then reversible writes
 
-Ordered by value to the owner (`soundcore-app-parity.md`). **Prerequisite
-(code, not done yet):** the probe's `query` gains the read-only requests
-below, and a printer for `0b` bodies that shows the connected flag, an index
-instead of each address (`device 1`, `device 2`, …) and the name's length,
-never the address or the name. A generic `send` subcommand for the writes,
-behind `--allow-write`, one packet per run, printing the acknowledgement and
-then a `01 01` diff. Quit the menu bar app first; buds in both ears unless
-said otherwise; run from `macos/`; append everything to
-`~/Desktop/openbuds-parity.txt`. Stop at the first step that does not answer
-as expected.
+Ordered by value to the owner (`soundcore-app-parity.md`). The probe prints
+multipoint devices only as "device 1", "device 2", … with a name length and
+says which one is this Mac; it never prints an address or a name. Each
+`send` reads the state (or the device list), prints the packet, sends it
+only with `--allow-write`, reads back and prints `RESULT`. Without
+`--allow-write` it is a dry run.
+
+Quit the menu bar app first; buds in both ears unless said otherwise; the
+Pixel connected to the buds as well; run from `macos/`, one command at a
+time, and keep the output:
+`… 2>&1 | tee -a ~/Desktop/openbuds-parity.txt`. Stop at the first step
+whose RESULT is not the expected one, and restore that setting in the
+vendor app.
 
 ### 4a — read-only (no risk)
 
-| # | Request | Packet | Expected |
-|---|---|---|---|
-| 1 | Remembered devices | `08 ee 00 00 00 0b 01 0a 00 0c` | One or more `0b 01` answers: `count, index`, then 40-byte entries; with the Mac and the Pixel both connected, two entries flagged connected |
-| 2 | Active device | `08 ee 00 00 00 0b 02 0a 00 0d` | `0b 02`, 7 bytes, flag `01` and the address of the device playing (or `00` when nothing plays) |
-| 3 | Game mode | `08 ee 00 00 00 41 08 0b 00 01 4b` | `01 00` (entry 27 byte 0 bit 1 is 0) |
-| 4 | LDAC | `08 ee 00 00 00 41 08 0b 00 02 4c` | `02 00` |
-| 5 | Low battery tone | `08 ee 00 00 00 41 07 0b 00 01 4a` | `01 01` (entry 26 bit 1) |
-| 6 | Power on/off tone | `08 ee 00 00 00 41 07 0b 00 02 4b` | `02 00` (entry 26 bit 2) |
-| 7 | Ambient sound tone | `08 ee 00 00 00 41 07 0b 00 06 4f` | `06 00` (entry 26 bit 6) |
-
-Repeat 1 and 2 with the Pixel's Bluetooth off, then on again: the list keeps
-the Pixel but flags it not connected, and a `0b 02` push arrives.
+1. `swift run openbuds-probe devices`
+   Expected: a `0b 01` device list with two devices connected (this Mac and
+   the Pixel), "this Mac is device N", and `active source: device N` for
+   the one playing (or `none`).
+2. `swift run openbuds-probe query`
+   Expected, besides the known answers: `0b 01` and `0b 02` as above,
+   `41 08 01` → `01 00` (game mode off), `41 08 02` → `02 00` (LDAC off),
+   `41 07 01` → `01 01` (low battery tone on), `41 07 02` → `02 00`,
+   `41 07 06` → `06 00`.
+3. Turn the Pixel's Bluetooth off, run `swift run openbuds-probe devices`,
+   turn it back on, run it again. Expected: the Pixel's device flagged
+   "not connected", then "connected".
 
 ### 4b — find earbuds (low risk, loud: take both buds out of the ears)
 
-1. Left beeps: `08 ee 00 00 00 10 89 0d 00 01 00 00 9d` — expect an
-   acknowledgement and a beep from the left bud.
-2. Stop: `08 ee 00 00 00 10 89 0d 00 00 00 00 9c` — beeping stops.
-3. Right beeps: `08 ee 00 00 00 10 89 0d 00 00 01 00 9d`, then stop as in 2.
+4. `swift run openbuds-probe send find left --allow-write` — the left bud beeps.
+5. `swift run openbuds-probe send find stop --allow-write` — it stops.
+6. `swift run openbuds-probe send find right --allow-write`, then
+   `swift run openbuds-probe send find stop --allow-write`.
 
-### 4c — multipoint connect and disconnect (medium: audio moves)
+### 4c — multipoint disconnect and reconnect (medium: audio moves)
 
-Both the Mac (running the probe) and the Pixel connected, nothing playing on
-the Pixel. The probe builds the address from the `0b 01` entry of the Pixel
-(chosen by its index, never typed).
+Nothing playing on the Pixel. N is the Pixel's number from step 1 (the
+probe refuses this Mac's own number).
 
-1. Disconnect the Pixel: `0b 81` + its address. Expect an acknowledgement,
-   a `0b 01` push or answer with the Pixel flagged not connected, and the Pixel
-   showing the buds as disconnected. The Mac's link and the control channel
-   stay up.
-2. Connect it again: `0b 82` + the same address. Expect the Pixel flagged
-   connected within ~5 s. If it does not reconnect, tap the buds in the Pixel's
-   Bluetooth settings.
+7. `swift run openbuds-probe send device disconnect N --allow-write`
+   Expected: `RESULT: device N is now not connected`; the Pixel shows the
+   buds disconnected; the probe's link stays up.
+8. `swift run openbuds-probe send device connect N --allow-write`
+   Expected: `RESULT: device N is now connected`. If not, tap the buds in the
+   Pixel's Bluetooth settings.
 
-### 4d — reversible settings, one at a time (low risk)
+### 4d — reversible settings (low risk), each a change then a restore
 
-Each pair is "change" then "restore"; after each packet check the
-acknowledgement and the `01 01` diff.
+9. `swift run openbuds-probe send tone tap off --allow-write --dump` —
+   entry 26 `0b → 0a`, RESULT shows the write; tapping a bud is silent.
+10. `swift run openbuds-probe send tone tap on --allow-write` — entry 26 `0b`.
+11. `swift run openbuds-probe send switch wearing off --allow-write --dump` —
+    entry 27 byte 1 `01 → 00`; a bud taken out keeps playing.
+12. `swift run openbuds-probe send switch wearing on --allow-write`.
+13. `swift run openbuds-probe send touch left triple previous --allow-write` —
+    no change (entry 17 stays `02 0f`), RESULT shows the write.
+14. `swift run openbuds-probe send touch left triple next --allow-write` —
+    entry 17 `03 0f`; a triple tap on the left skips forward.
+15. `swift run openbuds-probe send touch left triple previous --allow-write` — restored.
+16. `swift run openbuds-probe send auto-off 60 --allow-write` — entry 25 `01 03`.
+17. `swift run openbuds-probe send auto-off 30 --allow-write` — entry 25 `01 02`.
+18. `swift run openbuds-probe send sensitivity medium --allow-write` — entry 58 `01`.
+19. `swift run openbuds-probe send sensitivity high --allow-write` — entry 58 `02`.
+20. `swift run openbuds-probe send switch game on --allow-write --dump` —
+    entry 27 byte 0 `08 → 0a`; the link may restart (the probe then exits
+    with "control channel closed"; run step 21 anyway).
+21. `swift run openbuds-probe send switch game off --allow-write`.
 
-| # | Setting | Change | Expected | Restore |
-|---|---|---|---|---|
-| 1 | Tap tone off / on | `08 ee 00 00 00 41 87 0c 00 00 00 ca` | entry 26 `0b → 0a`; `41 07 00` → `00 00`; no tone on tap | `08 ee 00 00 00 41 87 0c 00 00 01 cb` |
-| 2 | Wearing detection via the vendor command | `08 ee 00 00 00 41 88 0c 00 08 00 d3` | entry 27 byte 1 `01 → 00`; bud out keeps playing | `08 ee 00 00 00 41 88 0c 00 08 01 d4` |
-| 3 | Touch control, left triple, no-op | `08 ee 00 00 00 04 8c 0e 00 00 05 02 0f aa` (rewrites the current previous/none) | acknowledgement, entry 17 unchanged `02 0f` | — |
-| 4 | Left triple → next | `08 ee 00 00 00 04 8c 0e 00 00 05 03 0f ab` | entry 17 `03 0f`; triple tap left skips forward | the no-op packet of row 3 |
-| 5 | Auto power off 60 min | `08 ee 00 00 00 01 86 0c 00 01 03 8d` | entry 25 `01 03` | `08 ee 00 00 00 01 86 0c 00 01 02 8c` (30 min) |
-| 6 | Touch sensitivity medium | `08 ee 00 00 00 04 85 0b 00 01 8b` | entry 58 `01` | `08 ee 00 00 00 04 85 0b 00 02 8c` |
-| 7 | Game mode on | `08 ee 00 00 00 41 88 0c 00 01 01 cd` | entry 27 byte 0 `08 → 0a`; the link may restart | `08 ee 00 00 00 41 88 0c 00 01 00 cc` |
+The values in 13–19 restore the state read on 2026-12-02 (triple left =
+previous, auto power off 30 min, sensitivity high); if step 1 or a `--dump`
+shows different values, restore those instead.
 
-Not in this step: multipoint off (`0b 84 00`) and LDAC (`01 ff`) restart the
-link and drop the second device; forget (`0b 83`) needs re-pairing; the
-equalizer write (`03 8a`) waits until the filter tables are ported and has its
-own step. If anything misbehaves, set the setting back in the vendor app and
-stop.
+Not in this step and refused by the probe: multipoint off (`0b 84`) and LDAC
+(`01 ff`, `41 88 02`) restart the link and drop the second device; forget
+(`0b 83`) needs re-pairing; the equalizer write (`03 8a`) waits for the
+filter tables.
 
 Result: not run yet.

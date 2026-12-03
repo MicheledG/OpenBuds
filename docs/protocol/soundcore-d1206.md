@@ -243,10 +243,9 @@ the older `01 81` write has been tried.
 Address byte order: Gadgetbridge reads the six bytes as little-endian
 (reversed against the usual `AA:BB:…` text); OpenSCQ30 keeps them as sent.
 Both echo the bytes exactly as `0b 01` delivered them, which is what OpenBuds
-must do. Our probe masks every `0b` body; to decode `0b 01` on ours the probe
-needs a masking printer (connected flag, address replaced by an index, name
-length only). That and the field test are step 4 of
-`../research/probe-plan.md`.
+must do. The probe prints `0b` bodies only as "device 1", "device 2", … with the
+connected flag and the name's length (`openbuds-probe devices`); the field
+test is step 4 of `../research/probe-plan.md`.
 
 ## Other writes known from the vendor code (not yet tried on ours)
 
