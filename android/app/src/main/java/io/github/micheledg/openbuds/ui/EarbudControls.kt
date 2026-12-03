@@ -41,6 +41,9 @@ import androidx.compose.ui.unit.dp
 import io.github.micheledg.openbuds.R
 import io.github.micheledg.openbuds.protocol.BudSide
 import io.github.micheledg.openbuds.protocol.EarbudSettings
+import io.github.micheledg.openbuds.protocol.Equalizer
+import io.github.micheledg.openbuds.protocol.WritePolicy
+import io.github.micheledg.openbuds.protocol.equalizerWritesEnabled
 import io.github.micheledg.openbuds.protocol.FeatureSwitch
 import io.github.micheledg.openbuds.protocol.FindTarget
 import io.github.micheledg.openbuds.protocol.Gesture
@@ -153,6 +156,9 @@ private fun SettingsCard(s: EarbudSettings, actions: EarbudControlActions) {
         s.lowBatteryTone?.let { on ->
             SwitchItem(R.string.low_battery_tone_title, R.string.low_battery_tone_summary, on) { actions.apply(SettingsWrite.SetTone(Tone.LowBattery, it)) }
         }
+        s.wearingTone?.let { on ->
+            SwitchItem(R.string.wearing_tone_title, R.string.wearing_tone_summary, on) { actions.apply(SettingsWrite.SetTone(Tone.Wearing, it)) }
+        }
         s.gameMode?.let { on ->
             SwitchItem(R.string.game_mode_title, R.string.game_mode_summary, on) { actions.apply(SettingsWrite.SetSwitch(FeatureSwitch.Game, it)) }
         }
@@ -163,8 +169,26 @@ private fun SettingsCard(s: EarbudSettings, actions: EarbudControlActions) {
                 actions.apply(SettingsWrite.AutoPowerOff(it))
             }
         }
+        s.equalizerPosition?.let { position ->
+            val title = stringResource(R.string.equalizer_title)
+            if (WritePolicy.equalizerWritesEnabled) {
+                val options = Equalizer.PRESETS.map { it.id }.let { if (position in it) it else it + position }
+                MenuItem(title, position, options, label = { eqLabel(it) }) { id ->
+                    if (Equalizer.preset(id) != null) actions.apply(SettingsWrite.SetEqualizer(id, s.hearId))
+                }
+            } else {
+                ListItem(
+                    headlineContent = { Text(title) },
+                    supportingContent = { Text(stringResource(R.string.equalizer_testing, eqLabel(position))) },
+                    colors = rowColors,
+                )
+            }
+        }
     }
 }
+
+@Composable
+private fun eqLabel(id: Int): String = Equalizer.preset(id)?.title ?: stringResource(R.string.equalizer_custom)
 
 @Composable
 private fun minutesLabel(minutes: Int?): String =
@@ -173,6 +197,11 @@ private fun minutesLabel(minutes: Int?): String =
 @Composable
 private fun TouchCard(s: EarbudSettings, actions: EarbudControlActions) {
     Card(R.string.touch_title, R.string.touch_summary) {
+        s.touchSensitivity?.let { level ->
+            MenuItem(stringResource(R.string.sensitivity_title), level, listOf(0, 1, 2), label = { sensitivityLabel(it) }) {
+                actions.apply(SettingsWrite.TouchSensitivity(it))
+            }
+        }
         BudSide.entries.forEach { side ->
             Gesture.entries.forEach { gesture ->
                 s.touch[side to gesture]?.let { action ->
@@ -187,6 +216,15 @@ private fun TouchCard(s: EarbudSettings, actions: EarbudControlActions) {
         }
     }
 }
+
+@Composable
+private fun sensitivityLabel(level: Int): String = stringResource(
+    when (level) {
+        0 -> R.string.sensitivity_low
+        1 -> R.string.sensitivity_medium
+        else -> R.string.sensitivity_high
+    },
+)
 
 /** A row showing the current choice; tapping opens the options. */
 @Composable

@@ -275,3 +275,28 @@ Result (2026-12-03, firmware 03.61): passed; every setting restored.
 
 The apps now offer these controls on the Liberty Buds 2: the device list with connect and disconnect, the sounds, game
 mode, auto power off, touch controls and find earbuds.
+
+## Step 5 — equalizer preset, and the new app controls
+
+The equalizer write (`03 8a`) is rebuilt from the vendor app's code and
+preset table (via PairFree) and has not been tried on our earbuds, so the
+apps keep it behind the field-test switch until this step passes. Touch
+sensitivity and the in-ear sound were proven in step 4 and are on in the
+apps. Buds in the ears, music playing, menu bar app quit for 1–3; from
+`macos/`, keeping the output as in step 4.
+
+1. `swift run openbuds-probe send eq bass` — dry run: prints entry 11 (the
+   preset now, `00 00` = Soundcore Signature), entry 51 and the packet.
+2. `swift run openbuds-probe send eq bass --allow-write --dump` — expected:
+   acknowledged, entry 11 `02 00`, `RESULT: the state shows the write`, and
+   clearly more bass.
+3. `swift run openbuds-probe send eq signature --allow-write` — expected:
+   entry 11 `00 00` again, the sound as before. If the vendor app showed
+   another preset before step 1, pick that one again in the vendor app.
+4. In OpenBuds for macOS, Settings › Controls: set Touch Sensitivity to
+   Medium, then High again; Settings › Earbuds: turn In-Ear Sound off, put a
+   bud in (no sound), and on again. Each control should follow.
+5. On the Pixel, OpenBuds 0.5.0: the same two controls on the home screen.
+
+Result: not run yet.
+

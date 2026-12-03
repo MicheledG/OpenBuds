@@ -67,6 +67,9 @@ usage: openbuds-probe list
              auto-off 10|20|30|60|never
              sensitivity low|medium|high
              device disconnect|connect <N>   (N from `devices`; never this Mac)
+             eq signature|vocals|bass|calm|balanced   (equalizer preset;
+                   untested, so --allow-write also lifts the field-test gate
+                   for this one write)
 """
 
 func option(_ name: String, _ fallback: Int) -> Int {
@@ -643,6 +646,8 @@ case "devices", "send":
     var touchGesture: SettingsWrite.Gesture?
     var deviceAction: String?
     var deviceNumber = 0
+    let eqNames: [String: UInt16] = ["signature": 0, "vocals": 1, "bass": 2, "calm": 3, "balanced": 4]
+    var eqPreset: UInt16?
     if isSend {
         switch words.first {
         case "find":
@@ -680,6 +685,9 @@ case "devices", "send":
             let levels: [String: UInt8] = ["low": 0, "medium": 1, "high": 2]
             guard words.count == 2, let v = levels[words[1]] else { usageExit("sensitivity takes low, medium or high") }
             planned = .touchSensitivity(v)
+        case "eq":
+            guard words.count == 2, let id = eqNames[words[1]] else { usageExit("eq takes signature, vocals, bass, calm or balanced") }
+            eqPreset = id
         case "device":
             guard words.count == 3, ["disconnect", "connect"].contains(words[1]), let n = Int(words[2]), n >= 1 else {
                 usageExit("device takes disconnect or connect and a device number from `devices`")
@@ -803,6 +811,15 @@ case "devices", "send":
         maskLabel = "device \(deviceNumber)"
         planned = action == "disconnect" ? .disconnect(address: address) : .connect(address: address)
     }
+    if let id = eqPreset {
+        // The write echoes HearID from entry 51.
+        guard readState("before") != nil else {
+            print("Could not read the state; nothing sent.")
+            exit(1)
+        }
+        print("      entry 51 (HearID): \(entry(51).map { Hex.encode($0, separator: " ") } ?? "not reported")")
+        planned = .equalizer(presetID: id, hearID: Equalizer.HearID(entry51: entry(51)))
+    }
     guard let write = planned else { exit(2) }
 
     // Before.
@@ -818,6 +835,9 @@ case "devices", "send":
         exit(0)
     }
     do {
+        // The equalizer is not verified yet: --allow-write is the opt-in.
+        if case .equalizer = write { WritePolicy.fieldTestOverride = true }
+        defer { WritePolicy.fieldTestOverride = false }
         try connection.send(write.packet)
         print("\(timestamp())  -> \(write.packet.command)  sent")
     } catch {

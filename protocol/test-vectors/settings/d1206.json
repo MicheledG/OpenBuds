@@ -1,5 +1,5 @@
 {
-  "comment": "Liberty Buds 2 (D1206) settings and multipoint, field-tested 2026-12-03 except find earbuds. Addresses and names are fake. Shared by the macOS and Android tests.",
+  "comment": "Liberty Buds 2 (D1206) settings, equalizer and multipoint. Field-tested 2026-12-03 except the equalizer (gated: allowed only with the field-test switch). Addresses and names are fake. Shared by the macOS and Android tests.",
   "writes": [
     {
       "name": "find earbuds, left",
@@ -84,6 +84,46 @@
       "kind": "connect",
       "address": "001122334455",
       "hex": "08ee0000000b82100000112233445592"
+    },
+    {
+      "name": "in-ear tone off",
+      "kind": "tone",
+      "id": 3,
+      "on": false,
+      "hex": "08ee00000041870c000300cd"
+    },
+    {
+      "name": "touch sensitivity medium",
+      "kind": "sensitivity",
+      "value": 1,
+      "hex": "08ee00000004850b00018b"
+    },
+    {
+      "name": "equalizer Powerful Bass, HearID empty",
+      "kind": "eq",
+      "preset": 2,
+      "hearIdState": 0,
+      "hearIdTime": 0,
+      "gated": true,
+      "hex": "08ee000000038a4700020000000000000004010000c0400000a0420000003f01000000400000484300002040010000c0bf008002446666a63f010000c03f00c073450000003fcc"
+    },
+    {
+      "name": "equalizer Soundcore Signature, HearID echoed",
+      "kind": "eq",
+      "preset": 0,
+      "hearIdState": 1,
+      "hearIdTime": 16909060,
+      "gated": true,
+      "hex": "08ee000000038a3a00000000010403020103020000c03f0060ea453333333f01000040400000f0419a99993e010000803f000048420000803ff8"
+    },
+    {
+      "name": "equalizer Balanced",
+      "kind": "eq",
+      "preset": 4,
+      "hearIdState": 0,
+      "hearIdTime": 0,
+      "gated": true,
+      "hex": "08ee000000038a4700040000000000000004020000803f00c0f3450000c03f0100000040000070420000003f01000060400000ba430000803f010000404000888c450000c03ff2"
     }
   ],
   "refused": [
@@ -136,6 +176,26 @@
       "command": "0b81",
       "body": "000102",
       "why": "short address"
+    },
+    {
+      "command": "038a",
+      "body": "020001000000000004010000c0400000a0420000003f01000000400000484300002040010000c0bf008002446666a63f010000c03f00c073450000003f",
+      "why": "equalizer with the HearID switch on"
+    },
+    {
+      "command": "038a",
+      "body": "02000000000000000401000040410000a0420000003f01000000400000484300002040010000c0bf008002446666a63f010000c03f00c073450000003f",
+      "why": "equalizer filters not from the table"
+    },
+    {
+      "command": "038a",
+      "body": "050000000000000004010000c0400000a0420000003f01000000400000484300002040010000c0bf008002446666a63f010000c03f00c073450000003f",
+      "why": "equalizer position not in the table"
+    },
+    {
+      "command": "038a",
+      "body": "fefe00000000000000",
+      "why": "custom equalizer curve"
     }
   ],
   "settings": [
@@ -161,6 +221,18 @@
         {
           "type": 20,
           "value": "0405"
+        },
+        {
+          "type": 11,
+          "value": "0000"
+        },
+        {
+          "type": 58,
+          "value": "02"
+        },
+        {
+          "type": 51,
+          "value": "000000000000"
         }
       ],
       "expect": {
@@ -184,7 +256,9 @@
             "both": 4,
             "one": 5
           }
-        ]
+        ],
+        "equalizerPosition": 0,
+        "touchSensitivity": 2
       }
     },
     {
@@ -201,6 +275,14 @@
         {
           "type": 25,
           "value": "0000"
+        },
+        {
+          "type": 11,
+          "value": "fefe"
+        },
+        {
+          "type": 58,
+          "value": "00"
         }
       ],
       "expect": {
@@ -211,7 +293,9 @@
         "multipoint": true,
         "autoPowerOffEnabled": false,
         "autoPowerOffMinutes": null,
-        "touch": []
+        "touch": [],
+        "equalizerPosition": 65278,
+        "touchSensitivity": 0
       }
     },
     {

@@ -10,6 +10,8 @@ import XCTest
 final class SettingsVectorTests: XCTestCase {
     private var vectors: [[String: Any]] = []
 
+    override func tearDown() { WritePolicy.fieldTestOverride = false }
+
     override func setUpWithError() throws {
         let dir = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -41,6 +43,9 @@ final class SettingsVectorTests: XCTestCase {
         case "touch": return .touch(side: side(v["side"]), gesture: gesture(v["gesture"]),
                                     bothBuds: UInt8(v["both"] as! Int), oneBud: UInt8(v["one"] as! Int))
         case "autoOff": return .autoPowerOff(minutes: v["minutes"] as? Int)
+        case "sensitivity": return .touchSensitivity(UInt8(v["value"] as! Int))
+        case "eq": return .equalizer(presetID: UInt16(v["preset"] as! Int),
+                                     hearID: .init(state: UInt8(v["hearIdState"] as! Int), time: UInt32(v["hearIdTime"] as! Int)))
         case "disconnect": return .disconnect(address: bytes(v["address"]))
         default: return .connect(address: bytes(v["address"]))
         }
@@ -50,12 +55,24 @@ final class SettingsVectorTests: XCTestCase {
         for file in vectors {
             for v in file["writes"] as! [[String: Any]] {
                 let w = write(v)
-                XCTAssertEqual(Hex.encode(w.packet.bytes()), v["hex"] as? String, v["name"] as! String)
-                XCTAssertTrue(WritePolicy.allows(w.packet, profile: .libertyBuds2), v["name"] as! String)
+                let name = v["name"] as! String
+                XCTAssertEqual(Hex.encode(w.packet.bytes()), v["hex"] as? String, name)
+                XCTAssertEqual(SettingsWrite(packet: w.packet), w, name)
+                if v["gated"] as? Bool == true {
+                    XCTAssertFalse(WritePolicy.allows(w.packet, profile: .libertyBuds2), "\(name): gated until field-tested")
+                    WritePolicy.fieldTestOverride = true
+                    XCTAssertTrue(WritePolicy.allows(w.packet, profile: .libertyBuds2), name)
+                    WritePolicy.fieldTestOverride = false
+                } else {
+                    XCTAssertTrue(WritePolicy.allows(w.packet, profile: .libertyBuds2), name)
+                }
             }
             for v in file["refused"] as! [[String: Any]] {
                 let p = Packet(direction: .outbound, command: command(v["command"]), body: bytes(v["body"]))
                 XCTAssertFalse(WritePolicy.allows(p, profile: .libertyBuds2), v["why"] as! String)
+                WritePolicy.fieldTestOverride = true
+                XCTAssertFalse(WritePolicy.allows(p, profile: .libertyBuds2), "\(v["why"] as! String), even in a field test")
+                WritePolicy.fieldTestOverride = false
             }
         }
     }
@@ -75,6 +92,8 @@ final class SettingsVectorTests: XCTestCase {
                 XCTAssertEqual(s.multipoint, e["multipoint"] as? Bool, name)
                 XCTAssertEqual(s.autoPowerOffEnabled, e["autoPowerOffEnabled"] as? Bool, name)
                 XCTAssertEqual(s.autoPowerOffMinutes, e["autoPowerOffMinutes"] as? Int, name)
+                XCTAssertEqual(s.equalizerPosition.map(Int.init), e["equalizerPosition"] as? Int, name)
+                XCTAssertEqual(s.touchSensitivity.map(Int.init), e["touchSensitivity"] as? Int, name)
                 let touch = e["touch"] as! [[String: Any]]
                 XCTAssertEqual(s.touch.count, touch.count, name)
                 for t in touch {

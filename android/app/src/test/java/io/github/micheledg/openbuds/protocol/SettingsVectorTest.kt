@@ -13,6 +13,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsVectorTest {
+    @org.junit.After
+    fun resetFieldTest() {
+        WritePolicy.fieldTestOverride = false
+    }
+
     private val vectors: List<JSONObject> by lazy {
         val base = File(System.getProperty("openbuds.testVectors") ?: "../../protocol/test-vectors")
         val files = File(base, "settings").listFiles { f -> f.extension == "json" }.orEmpty()
@@ -44,6 +49,8 @@ class SettingsVectorTest {
         "switch" -> SettingsWrite.SetSwitch(FeatureSwitch.entries.first { it.bit == v.getInt("id") }, v.getBoolean("on"))
         "touch" -> SettingsWrite.Touch(side(v.getString("side")), gesture(v.getString("gesture")), v.getInt("both"), v.getInt("one"))
         "autoOff" -> SettingsWrite.AutoPowerOff(v.intOrNull("minutes"))
+        "sensitivity" -> SettingsWrite.TouchSensitivity(v.getInt("value"))
+        "eq" -> SettingsWrite.SetEqualizer(v.getInt("preset"), Equalizer.HearId(v.getInt("hearIdState"), v.getLong("hearIdTime")))
         "disconnect" -> SettingsWrite.Disconnect(Hex.decode(v.getString("address")))
         else -> SettingsWrite.Connect(Hex.decode(v.getString("address")))
     }
@@ -55,11 +62,21 @@ class SettingsVectorTest {
             val name = v.getString("name")
             assertEquals(name, v.getString("hex"), Hex.encode(w.packet().bytes()))
             assertEquals(name, w, SettingsWrite.from(w.packet()))
-            assertTrue(name, WritePolicy.allows(w.packet(), DeviceProfile.LibertyBuds2))
+            if (v.optBoolean("gated")) {
+                assertFalse("$name: gated until field-tested", WritePolicy.allows(w.packet(), DeviceProfile.LibertyBuds2))
+                WritePolicy.fieldTestOverride = true
+                assertTrue(name, WritePolicy.allows(w.packet(), DeviceProfile.LibertyBuds2))
+                WritePolicy.fieldTestOverride = false
+            } else {
+                assertTrue(name, WritePolicy.allows(w.packet(), DeviceProfile.LibertyBuds2))
+            }
         }
         for (v in items("refused")) {
             val p = Packet(Direction.Outbound, command(v.getString("command")), Hex.decode(v.getString("body")))
             assertFalse(v.getString("why"), WritePolicy.allows(p, DeviceProfile.LibertyBuds2))
+            WritePolicy.fieldTestOverride = true
+            assertFalse(v.getString("why") + ", even in a field test", WritePolicy.allows(p, DeviceProfile.LibertyBuds2))
+            WritePolicy.fieldTestOverride = false
         }
     }
 
@@ -95,6 +112,8 @@ class SettingsVectorTest {
             assertEquals(name, e.boolOrNull("multipoint"), s.multipoint)
             assertEquals(name, e.boolOrNull("autoPowerOffEnabled"), s.autoPowerOffEnabled)
             assertEquals(name, e.intOrNull("autoPowerOffMinutes"), s.autoPowerOffMinutes)
+            assertEquals(name, e.intOrNull("equalizerPosition"), s.equalizerPosition)
+            assertEquals(name, e.intOrNull("touchSensitivity"), s.touchSensitivity)
             val touch = e.getJSONArray("touch")
             assertEquals(name, touch.length(), s.touch.size)
             for (i in 0 until touch.length()) {
