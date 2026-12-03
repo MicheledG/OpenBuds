@@ -54,7 +54,7 @@ class TestVectorTest {
                 assertEquals(name, e.getString("leftFirmware"), state.leftFirmware)
                 assertEquals(name, e.getString("rightFirmware"), state.rightFirmware)
                 assertEquals(name, e.getInt("noiseCancelingLevel"), state.noiseCancelingLevel)
-                assertEquals(name, e.getInt("wearingDetectionByte"), state.wearingDetectionByte)
+                assertEquals(name, e.getBoolean("wearingDetection"), state.wearingDetection)
                 assertEquals(name, mode(e.getString("listeningMode")), state.listeningMode)
             }
         }

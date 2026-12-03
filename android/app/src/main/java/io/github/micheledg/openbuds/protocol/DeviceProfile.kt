@@ -240,6 +240,9 @@ fun WritePolicy.profileAllowsWrites(profile: DeviceProfile): Boolean = when (pro
 fun WritePolicy.allows(packet: Packet, profile: DeviceProfile): Boolean {
     if (packet.command == Command.RequestState && packet.body.isEmpty()) return true
     if (packet.command == Command.SetWearingDetection) return allowsWearing(packet, profile)
+    if (packet.command == Command.WearingDetectionQuery) {
+        return profile.support == SupportStatus.Verified && packet.body.contentEquals(byteArrayOf(0x08))
+    }
     if (!profileAllowsWrites(profile) || packet.command != Command.SetSoundModes) return false
     val modes = SoundModes.from(packet.body, profile.soundModes) ?: return false
     if (!modes.isWritable || modes.mode !in profile.listeningModes) return false
@@ -282,10 +285,13 @@ fun WritePolicy.allowsWearing(packet: Packet, profile: DeviceProfile): Boolean {
     return profile.support == SupportStatus.Verified && wearingWritesEnabled
 }
 
+/** The read request for the setting, for when the state lacks entry 27. */
+fun WritePolicy.wearingDetectionQueryPacket(): Packet =
+    Packet(Direction.Outbound, Command.WearingDetectionQuery, byteArrayOf(0x08))
+
 /**
- * The capability "Pause when removed" set-on / set-off buttons bind to: a verified model is
- * connected (a state is known) and the write is enabled. Write-only: the earbuds do not report
- * the setting, so there is no current value to show.
+ * The capability a "Pause when removed" switch binds to: a verified model, the earbuds reported
+ * the setting ([BudsState.wearingDetection]), and the write is enabled.
  */
 fun WritePolicy.canSetWearingDetection(state: BudsState?, profile: DeviceProfile): Boolean =
-    profile.support == SupportStatus.Verified && wearingWritesEnabled && state != null
+    profile.support == SupportStatus.Verified && wearingWritesEnabled && state?.wearingDetection != null

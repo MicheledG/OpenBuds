@@ -20,8 +20,6 @@ public struct PanelModel: Equatable {
     public var lastUpdate: Date?
     public var isRefreshing: Bool
     public var availability: MenuAvailability
-    /// The outcome of the last "Pause When Removed" click, shown for a few seconds.
-    public var wearingFeedback: WearingFeedback?
 
     public init(
         deviceName: String = "soundcore Liberty Buds 2",
@@ -29,8 +27,7 @@ public struct PanelModel: Equatable {
         state: BudsState?,
         lastUpdate: Date? = nil,
         isRefreshing: Bool = false,
-        availability: MenuAvailability,
-        wearingFeedback: WearingFeedback? = nil
+        availability: MenuAvailability
     ) {
         self.deviceName = deviceName
         self.connection = connection
@@ -38,7 +35,6 @@ public struct PanelModel: Equatable {
         self.lastUpdate = lastUpdate
         self.isRefreshing = isRefreshing
         self.availability = availability
-        self.wearingFeedback = wearingFeedback
     }
 
     public var presence: DevicePresence {
@@ -55,22 +51,6 @@ public struct PanelModel: Equatable {
         case .connecting: return "Connecting…"
         case .failed: return "Could not connect"
         case .connected: return presence.summary
-        }
-    }
-}
-
-/// What the earbuds said to a "Pause When Removed" write. The setting itself
-/// is never stored or shown: the earbuds do not report it.
-public enum WearingFeedback: Equatable {
-    case sending(Bool)
-    case confirmed(Bool)
-    case notConfirmed
-
-    public var text: String {
-        switch self {
-        case .sending: return "Sending…"
-        case .confirmed(let on): return on ? "Turned on" : "Turned off"
-        case .notConfirmed: return "Earbuds did not confirm"
         }
     }
 }

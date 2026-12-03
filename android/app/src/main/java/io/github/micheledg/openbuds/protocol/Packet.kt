@@ -36,9 +36,15 @@ data class Command(val group: Int, val id: Int) {
 
         /**
          * Wearing detection ("Pause when removed") on/off, one byte. From OpenSCQ30 (SET_WEARING_DETECTION_COMMAND,
-         * also its auto play/pause); confirmed on the D1206, which acknowledges it but does not report the setting.
+         * also its auto play/pause); confirmed on the D1206, which reports the setting in state entry 27.
          */
         val SetWearingDetection = Command(0x01, 0x81)
+
+        /**
+         * Read request with a one-byte setting id; 41 08 08 asks for wearing detection and the earbuds
+         * answer 41 08 [08, 00 or 01]. From OpenSCQ30 pull request 414 (Liberty 5 Pro), confirmed on the D1206.
+         */
+        val WearingDetectionQuery = Command(0x41, 0x08)
     }
 }
 

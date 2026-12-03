@@ -35,9 +35,9 @@ public struct PanelView: View {
                     LevelSection(level: level, levels: levels, enabled: model.availability.canSetLevel,
                                  hint: model.availability.levelHint, setLevel: actions.setLevel)
                 }
-                if model.availability.canSetWearingDetection {
+                if let wearing = state.wearingDetection, model.availability.canSetWearingDetection {
                     PanelDivider()
-                    WearingRow(feedback: model.wearingFeedback, set: actions.setWearingDetection)
+                    WearingRow(isOn: wearing, set: actions.setWearingDetection)
                 }
             }
             PanelDivider()
@@ -180,60 +180,29 @@ public struct PanelView: View {
 
 }
 
-/// "Pause When Removed". Write-only: the earbuds do not report this setting,
-/// so the row shows set buttons and no current value; after a click it says
-/// for a few seconds whether the earbuds acknowledged the write.
+/// "Pause When Removed", bound to the setting the earbuds report. A change
+/// is read back from them, so the switch also follows a change made on
+/// another device.
 struct WearingRow: View {
-    let feedback: WearingFeedback?
+    let isOn: Bool
     let set: (Bool) -> Void
 
     var body: some View {
         HStack(spacing: 10) {
             IconCircle(symbol: "ear", active: false)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Pause When Removed")
-                    .lineLimit(1)
-                    .fixedSize()
-                if let feedback {
-                    WearingFeedbackLabel(feedback: feedback)
-                }
-            }
+            Text("Pause When Removed")
+                .font(PanelFont.row)
+                .lineLimit(1)
+                .fixedSize()
             Spacer(minLength: 4)
-            HStack(spacing: 4) {
-                Button("On") { set(true) }
-                Button("Off") { set(false) }
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
-            .fixedSize()
+            Toggle("Pause When Removed", isOn: Binding(get: { isOn }, set: set))
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .labelsHidden()
         }
         .padding(.horizontal, PanelMetrics.inset)
         .padding(.vertical, 3)
         .frame(width: PanelMetrics.width)
-        .animation(.easeInOut(duration: 0.15), value: feedback)
-        .help("Sets it on the earbuds. They do not report the current setting, so it is not shown here.")
-    }
-}
-
-/// One line under "Pause When Removed": what the earbuds said to the last click.
-struct WearingFeedbackLabel: View {
-    let feedback: WearingFeedback
-
-    var body: some View {
-        HStack(spacing: 3) {
-            switch feedback {
-            case .sending: ProgressView().controlSize(.mini)
-            case .confirmed: Image(systemName: "checkmark").foregroundStyle(.green)
-            case .notConfirmed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            }
-            Text(feedback.text).foregroundStyle(.secondary)
-        }
-        .font(PanelFont.secondary)
-        .lineLimit(1)
-        .fixedSize()
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.updatesFrequently)
     }
 }
 

@@ -89,15 +89,11 @@ flat stand-in over a gradient.
   look, also drawn by hand for the same reason. It writes once, when the drag
   ends, with a trackpad tick at each step. Outside noise cancelling it is
   dimmed with a one-line reason.
-- **Pause When Removed.** "On" and "Off" buttons that set it on the
-  earbuds, with no current value: the earbuds do not report the setting,
-  and a value the Mac stored could be wrong after another device changed
-  it. After a click the row says, for 3 s, "Turned on" or "Turned off" with
-  a checkmark once the earbuds acknowledge the write (an empty `01 81`), or
-  "Earbuds did not confirm" if no acknowledgement comes within 2 s, then
-  returns to neutral. Nothing is stored. If a field test finds the setting in
-  the state, the row becomes a normal switch.
-  ![](screenshots/wearing-on-light.png) ![](screenshots/wearing-not-confirmed-dark.png)
+- **Pause When Removed.** A switch showing the setting as the earbuds
+  report it. Changing it writes to the earbuds and reads the state back, so
+  the switch also follows a change made from another device. Shown once
+  the earbuds have reported it.
+  ![](screenshots/wearing-on-light.png) ![](screenshots/wearing-off-dark.png)
 - **Footer.** "OpenBuds Settings…" and "Quit OpenBuds ⌘Q" as menu rows.
 - **Accessibility.** Every control has a label; the battery rows read as
   "Left, 90 percent, charging"; the selected mode carries the selected trait;

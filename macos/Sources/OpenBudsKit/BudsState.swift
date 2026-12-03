@@ -30,11 +30,12 @@ public struct BudsState: Equatable, Sendable {
     public var rightFirmware: String?
     public var listeningMode: ListeningMode?
     public var noiseCancelingLevel: Int?
-    /// The raw byte of state entry 58 (02 on one unit, 01 on another). It
-    /// does not follow "Pause when removed": it stayed 02 while the 01 81
-    /// write turned the behaviour off and on (field test 2026-12-02). The
-    /// setting itself is write-only until a readback is found.
-    public var wearingDetectionByte: UInt8?
+    /// "Pause when removed" as the earbuds report it: state entry 27 (0x1b)
+    /// byte 1 on the Liberty Buds 2, 01 on and 00 off (readback field test
+    /// 2026-12-03), or the answer to 41 08 08 when the state lacks entry 27.
+    /// Nil when not reported, and always nil for models other than the
+    /// Liberty Buds 2.
+    public var wearingDetection: Bool?
     /// What a set command starts from: the last 06 01 push, or a body
     /// rebuilt from the state entries when no push has arrived yet.
     public var soundModes: SoundModes?
@@ -51,7 +52,8 @@ public struct BudsState: Equatable, Sendable {
         static let soundMode: UInt8 = 36
         static let noiseCancelingLevel: UInt8 = 37
         static let transparencyMode: UInt8 = 38
-        static let wearingDetection: UInt8 = 58
+        /// Byte 1 is wearing detection; the other bytes are not decoded.
+        static let wearingDetection: UInt8 = 27
     }
 
     /// Nothing known yet: the state before the first packet.
@@ -76,8 +78,8 @@ public struct BudsState: Equatable, Sendable {
             case Field.noiseCancelingLevel:
                 if let level = v.first, (1...5).contains(level) { noiseCancelingLevel = Int(level) }
             case Field.transparencyMode: transparencyMode = v.first ?? 0
-            case Field.wearingDetection:
-                wearingDetectionByte = v.first
+            case Field.wearingDetection where v.count >= 2:
+                wearingDetection = BudsState.flag(v[1])
             default: break
             }
         }
@@ -102,6 +104,8 @@ public struct BudsState: Equatable, Sendable {
             self = state
             // The sound modes layout of an unknown model is not known: no template to write from.
             soundModes = nil
+            // Nor what its entry 27 means.
+            wearingDetection = nil
         case .fixed(let chargingFlags):
             // [tws status (2), left level, right level, left charging, right charging].
             guard body.count >= (chargingFlags ? 6 : 4) else { return nil }
@@ -134,6 +138,19 @@ public struct BudsState: Equatable, Sendable {
                 // Keep the bytes of the last push that are not in the state entries.
                 next.soundModes = pushed.with(mode: mode).with(noiseCancelingLevel: level)
             }
+            if profile.support != .verified {
+                next.wearingDetection = nil
+            } else if next.wearingDetection == nil {
+                // No entry 27: keep what the 41 08 08 answer said.
+                next.wearingDetection = wearingDetection
+            }
+            return next
+        case .wearingDetectionQuery:
+            // [08, flag]: the answer to 41 08 08.
+            guard profile.support == .verified, packet.body.count == 2, packet.body[0] == 0x08,
+                  let flag = BudsState.flag(packet.body[1]) else { return nil }
+            var next = self
+            next.wearingDetection = flag
             return next
         case .soundModesUpdate:
             guard profile.hasListeningModes, let modes = SoundModes(body: packet.body, layout: profile.soundModes) else { return nil }
@@ -158,6 +175,15 @@ public struct BudsState: Equatable, Sendable {
             return next
         default:
             return nil
+        }
+    }
+
+    /// 01 → true, 00 → false, anything else unknown.
+    static func flag(_ byte: UInt8) -> Bool? {
+        switch byte {
+        case 0: return false
+        case 1: return true
+        default: return nil
         }
     }
 

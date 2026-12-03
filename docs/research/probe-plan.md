@@ -107,12 +107,8 @@ setting, and the probe's RESULT now reports the acknowledgement and how to
 check by ear instead of comparing entry 58.
 
 `wearingWritesEnabledByDefault` (Swift) and
-`WEARING_WRITES_ENABLED_BY_DEFAULT` (Kotlin) are `true`. With no readback,
-the apps offer "on" and "off" buttons bound to
-`MenuAvailability.canSetWearingDetection` (macOS) and
-`WritePolicy.canSetWearingDetection(state)` (Android), and show no current
-value. They do not show the last value they wrote, because another device
-connected to the same earbuds can change it.
+`WEARING_WRITES_ENABLED_BY_DEFAULT` (Kotlin) are `true`. The readback is
+step 2d.
 
 ### Step 2d — finding the wearing detection readback
 
@@ -157,4 +153,14 @@ behave oddly, stop, turn the setting off and on in the vendor app, and
 report the log. Before sharing the log, check it for anything personal;
 the probe masks serial numbers and device names.
 
-Result: not run yet.
+Result (2026-12-03, firmware 03.61): passed. Entry 27 (0x1b) byte 1, offset
+133 of the state body, went `01` → `00` on the off write and `00` → `01` on
+the on write; nothing else in the state changed. `41 08 08` answered
+`08 01`, `08 00`, `08 01` in step, and the behaviour matched each time.
+The apps now read the setting from entry 27 (with `41 08 08` as fallback)
+and show it as a switch. The probe's `set --wearing` RESULT compares the
+setting the state reports after the write.
+
+Logs from probe builds before this result print the serial number in the
+`--dump` state lines; mask entry 7 before sharing such a log. Later builds
+mask it.

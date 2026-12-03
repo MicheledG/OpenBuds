@@ -62,7 +62,7 @@
         "leftFirmware": "03.61",
         "rightFirmware": "03.61",
         "noiseCancelingLevel": 5,
-        "wearingDetectionByte": 2,
+        "wearingDetection": true,
         "listeningMode": "noiseCanceling"
       }
     },
@@ -81,7 +81,7 @@
         "leftFirmware": "03.61",
         "rightFirmware": "03.61",
         "noiseCancelingLevel": 5,
-        "wearingDetectionByte": 1,
+        "wearingDetection": true,
         "listeningMode": "normal"
       }
     },
@@ -100,7 +100,7 @@
         "leftFirmware": "03.61",
         "rightFirmware": "03.61",
         "noiseCancelingLevel": 5,
-        "wearingDetectionByte": 1,
+        "wearingDetection": true,
         "listeningMode": "normal"
       }
     }

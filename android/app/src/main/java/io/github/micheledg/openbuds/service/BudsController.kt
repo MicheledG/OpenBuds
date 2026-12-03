@@ -39,7 +39,9 @@ import io.github.micheledg.openbuds.protocol.SoundModes
 import io.github.micheledg.openbuds.protocol.WritePolicy
 import io.github.micheledg.openbuds.protocol.DeviceProfile
 import io.github.micheledg.openbuds.protocol.allowsChange
+import io.github.micheledg.openbuds.protocol.SupportStatus
 import io.github.micheledg.openbuds.protocol.wearingDetectionPacket
+import io.github.micheledg.openbuds.protocol.wearingDetectionQueryPacket
 import io.github.micheledg.openbuds.settings.AppSettings
 import io.github.micheledg.openbuds.tile.ListeningModeTileService
 import io.github.micheledg.openbuds.ui.ConnectSheetActivity
@@ -136,7 +138,12 @@ object BudsController {
         val conn = BudsConnection(
             device,
             profile = ::connectedProfile,
-            onPacket = { packet -> scope.launch { if (!BudsRepository.apply(packet)) scheduleRefresh() } },
+            onPacket = { packet ->
+                scope.launch {
+                    if (!BudsRepository.apply(packet)) scheduleRefresh()
+                    if (packet.command == Command.RequestState) askWearingDetectionIfMissing()
+                }
+            },
             onClosed = { error ->
                 Log.i(TAG, "control channel closed", error)
                 scope.launch { disconnect() }
@@ -189,18 +196,34 @@ object BudsController {
     }
 
     /**
-     * "Pause when removed", the earbuds' own setting. Write-only: the earbuds
-     * acknowledge it but do not report it. Does nothing until the write policy allows it.
+     * "Pause when removed", the earbuds' own setting. Does nothing until the write policy
+     * allows it. The switch follows the state read back afterwards, so a change made from
+     * another device shows too.
      */
     fun setWearingDetection(enabled: Boolean) {
         val conn = connection ?: return
         val state = BudsRepository.snapshot.value.state
-        if (!WritePolicy.canSetWearingDetection(state)) return
+        if (!WritePolicy.canSetWearingDetection(state) || state?.wearingDetection == enabled) return
         scope.launch(Dispatchers.IO) {
             try {
                 conn.send(WritePolicy.wearingDetectionPacket(enabled))
             } catch (e: Exception) {
                 Log.w(TAG, "wearing detection command failed", e)
+            }
+        }
+        scheduleRefresh()
+    }
+
+    /** A Liberty Buds 2 state without entry 27: ask for the setting on its own (41 08 08). */
+    private fun askWearingDetectionIfMissing() {
+        val conn = connection ?: return
+        val snapshot = BudsRepository.snapshot.value
+        if (snapshot.profile?.support != SupportStatus.Verified || snapshot.state == null || snapshot.state.wearingDetection != null) return
+        scope.launch(Dispatchers.IO) {
+            try {
+                conn.send(WritePolicy.wearingDetectionQueryPacket())
+            } catch (e: Exception) {
+                Log.w(TAG, "wearing detection query failed", e)
             }
         }
     }
