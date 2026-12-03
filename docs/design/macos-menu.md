@@ -144,10 +144,24 @@ depict Apple products.
 
 ## Settings
 
-A grouped form in the System Settings style
-([light](screenshots/settings-light.png), [dark](screenshots/settings-dark.png)):
-Open at login (asked once on the first run), the microphone behaviour below,
-the earbuds' model and firmware, and About.
+A window in the style of current System Settings panes, with toolbar tabs:
+
+- **General**: Open at Login (asked once on the first run), the version and
+  Check for Updates.
+- **Earbuds**: the model and firmware; the microphone behaviour below;
+  Resume Playback when a bud goes into the case
+  ([resume-from-case.md](resume-from-case.md)); the Accessibility permission
+  both media behaviours need; untested controls for unverified models.
+- **About**: version, licence, source code, and the non-affiliation note.
+
+Each pane is a grouped form whose rows carry a white SF Symbol on a coloured
+rounded square, the title in 13 pt and the explanation under it in 11 pt,
+the menu panel's type scale.
+
+| General | Earbuds | About |
+|---|---|---|
+| ![](screenshots/settings-general-light.png) | ![](screenshots/settings-earbuds-light.png) | ![](screenshots/settings-about-light.png) |
+| ![](screenshots/settings-general-dark.png) | ![](screenshots/settings-earbuds-dark.png) | ![](screenshots/settings-about-dark.png) |
 
 ## When the microphone is in use
 

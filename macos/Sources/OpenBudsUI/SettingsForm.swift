@@ -1,99 +1,242 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Settings window, laid out like a System Settings pane (grouped form).
+// The Settings window's panes, laid out like System Settings: a grouped form,
+// rows with a coloured rounded-square symbol, the title in 13 pt and the
+// explanation under it in 11 pt (the menu panel's type scale). The window
+// shows them as toolbar tabs. See docs/design/macos-menu.md (Settings).
 
 import OpenBudsKit
 import SwiftUI
 
-public struct SettingsForm<Extra: View>: View {
-    @Binding var launchAtLogin: Bool
-    @Binding var transparencyDuringCalls: Bool
-    @Binding var pauseMediaDuringCalls: Bool
-    let canPauseMedia: Bool
-    let allowPausingMedia: () -> Void
-    let launchAtLoginError: String?
-    let deviceName: String
-    let state: BudsState?
-    let version: String
-    let extra: Extra
+/// What the panes show and change. Bindings come from the app (AppStorage and
+/// the login item); everything else is read-only.
+public struct SettingsValues {
+    public var launchAtLogin: Binding<Bool>
+    public var launchAtLoginError: String?
+    public var transparencyDuringCalls: Binding<Bool>
+    public var pauseMediaDuringCalls: Binding<Bool>
+    public var resumeFromCase: Binding<Bool>
+    /// Whether OpenBuds may press the play/pause key (Accessibility).
+    public var canPressMediaKeys: Bool
+    public var allowMediaKeys: () -> Void
+    public var checkForUpdates: () -> Void
+    public var deviceName: String
+    public var state: BudsState?
+    public var version: String
 
     public init(
-        launchAtLogin: Binding<Bool>,
-        transparencyDuringCalls: Binding<Bool>,
-        pauseMediaDuringCalls: Binding<Bool>,
-        canPauseMedia: Bool,
-        allowPausingMedia: @escaping () -> Void = {},
-        launchAtLoginError: String?,
-        deviceName: String,
-        state: BudsState?,
-        version: String,
-        @ViewBuilder extra: () -> Extra = { EmptyView() }
+        launchAtLogin: Binding<Bool>, launchAtLoginError: String? = nil,
+        transparencyDuringCalls: Binding<Bool>, pauseMediaDuringCalls: Binding<Bool>, resumeFromCase: Binding<Bool>,
+        canPressMediaKeys: Bool, allowMediaKeys: @escaping () -> Void = {}, checkForUpdates: @escaping () -> Void = {},
+        deviceName: String, state: BudsState?, version: String
     ) {
-        self.extra = extra()
-        _launchAtLogin = launchAtLogin
-        _transparencyDuringCalls = transparencyDuringCalls
-        _pauseMediaDuringCalls = pauseMediaDuringCalls
-        self.canPauseMedia = canPauseMedia
-        self.allowPausingMedia = allowPausingMedia
+        self.launchAtLogin = launchAtLogin
         self.launchAtLoginError = launchAtLoginError
+        self.transparencyDuringCalls = transparencyDuringCalls
+        self.pauseMediaDuringCalls = pauseMediaDuringCalls
+        self.resumeFromCase = resumeFromCase
+        self.canPressMediaKeys = canPressMediaKeys
+        self.allowMediaKeys = allowMediaKeys
+        self.checkForUpdates = checkForUpdates
         self.deviceName = deviceName
         self.state = state
         self.version = version
     }
 
+    var needsMediaKeys: Bool {
+        (pauseMediaDuringCalls.wrappedValue || resumeFromCase.wrappedValue) && !canPressMediaKeys
+    }
+}
+
+public enum SettingsMetrics {
+    public static let width: CGFloat = 500
+}
+
+// MARK: Panes
+
+/// General: login item and updates.
+public struct GeneralSettingsPane: View {
+    let values: SettingsValues
+
+    public init(values: SettingsValues) { self.values = values }
+
     public var body: some View {
-        Form {
+        SettingsPane {
             Section {
-                Toggle("Open at login", isOn: $launchAtLogin)
-                if let launchAtLoginError {
-                    Text(launchAtLoginError).font(.callout).foregroundStyle(.red)
+                Toggle(isOn: values.launchAtLogin) {
+                    SettingsLabel("Open at Login", symbol: "power", color: .gray,
+                                  detail: "Start OpenBuds in the menu bar when you log in.")
                 }
-            } header: {
-                Text("General")
+                if let error = values.launchAtLoginError {
+                    Text(error).font(PanelFont.secondary).foregroundStyle(.red)
+                }
+            }
+            Section {
+                LabeledContent {
+                    Button("Check for Updates…", action: values.checkForUpdates)
+                } label: {
+                    SettingsLabel("Version \(values.version)", symbol: "arrow.down.circle", color: .blue,
+                                  detail: "Updates install with Homebrew.")
+                }
+            }
+        }
+    }
+}
+
+/// Earbuds: the connected model, and what OpenBuds does on its own.
+public struct EarbudsSettingsPane<Extra: View>: View {
+    let values: SettingsValues
+    let extra: Extra
+
+    public init(values: SettingsValues, @ViewBuilder extra: () -> Extra = { EmptyView() }) {
+        self.values = values
+        self.extra = extra()
+    }
+
+    public var body: some View {
+        SettingsPane {
+            Section {
+                LabeledContent {
+                    Text(firmware).foregroundStyle(.secondary)
+                } label: {
+                    SettingsLabel(values.deviceName, symbol: "earbuds", color: .indigo,
+                                  detail: values.state == nil ? "Not connected" : "Connected")
+                }
             }
 
             Section {
-                Toggle("Switch to Transparency", isOn: $transparencyDuringCalls)
-                Toggle("Pause media", isOn: $pauseMediaDuringCalls)
-                if pauseMediaDuringCalls && !canPauseMedia {
+                Toggle(isOn: values.transparencyDuringCalls) {
+                    SettingsLabel("Switch to Transparency", symbol: "person.wave.2.fill", color: .blue,
+                                  detail: "Hear your own voice during calls, dictation and recordings. The previous mode comes back afterwards, unless you changed it.")
+                }
+                Toggle(isOn: values.pauseMediaDuringCalls) {
+                    SettingsLabel("Pause Media", symbol: "pause.fill", color: .orange,
+                                  detail: "Pause music or video while the microphone is in use, and resume only what OpenBuds paused.")
+                }
+            } header: {
+                Text("When the Microphone Is in Use")
+            }
+
+            Section {
+                Toggle(isOn: values.resumeFromCase) {
+                    SettingsLabel("Resume Playback", symbol: "play.fill", color: .green,
+                                  detail: "If taking a bud out paused playback, resume it when you put that bud in the case and keep wearing the other one.")
+                }
+            } header: {
+                Text("When You Put a Bud in the Case")
+            }
+
+            if values.needsMediaKeys {
+                Section {
                     LabeledContent {
-                        Button("Allow…", action: allowPausingMedia)
+                        Button("Allow…", action: values.allowMediaKeys)
                     } label: {
-                        Text("Pausing media needs the Accessibility permission, to press the play/pause key.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                        SettingsLabel("Accessibility Permission", symbol: "hand.raised.fill", color: .blue,
+                                      detail: "Pausing and resuming media press the play/pause key, which needs this permission.")
                     }
                 }
-            } header: {
-                Text("When the microphone is in use")
-            } footer: {
-                Text("During a call, dictation or a recording on the earbuds, OpenBuds switches to Transparency so you hear your own voice and pauses music or video. Afterwards it restores the previous mode, unless you changed it, and resumes only what it paused.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
-                LabeledContent("Model", value: deviceName)
-                LabeledContent("Firmware (left)", value: state?.leftFirmware ?? "—")
-                LabeledContent("Firmware (right)", value: state?.rightFirmware ?? "—")
-            } header: {
-                Text("Earbuds")
             }
 
             extra
+        }
+    }
 
+    private var firmware: String {
+        guard let state = values.state else { return "—" }
+        let left = state.leftFirmware ?? "—", right = state.rightFirmware ?? "—"
+        return left == right ? "Firmware \(left)" : "Firmware \(left) / \(right)"
+    }
+}
+
+/// About: name, version, licence and the non-affiliation note.
+public struct AboutSettingsPane: View {
+    let values: SettingsValues
+
+    public init(values: SettingsValues) { self.values = values }
+
+    public var body: some View {
+        SettingsPane {
             Section {
-                LabeledContent("Version", value: version)
-                Link("Source code and help", destination: URL(string: "https://github.com/MicheledG/OpenBuds")!)
-            } header: {
-                Text("About")
+                LabeledContent {
+                    Text(values.version).foregroundStyle(.secondary)
+                } label: {
+                    SettingsLabel("OpenBuds", symbol: "info", color: .gray,
+                                  detail: "Free software under the GPL-3.0-or-later.")
+                }
+                LabeledContent {
+                    Link("GitHub", destination: URL(string: "https://github.com/MicheledG/OpenBuds")!)
+                } label: {
+                    SettingsLabel("Source Code and Help", symbol: "chevron.left.forwardslash.chevron.right", color: .gray)
+                }
             } footer: {
-                Text("OpenBuds is free software (GPL-3.0-or-later), not affiliated with the earbuds' manufacturer.")
-                    .font(.callout)
+                Text("OpenBuds is not affiliated with the earbuds' manufacturer.")
+                    .font(PanelFont.secondary)
                     .foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// MARK: Building blocks
+
+/// A grouped form at the Settings window's width, sized to its content.
+struct SettingsPane<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Form { content }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
+            .frame(width: SettingsMetrics.width)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A row label as in System Settings: a white symbol on a coloured rounded
+/// square, the title, and an optional explanation under it.
+public struct SettingsLabel: View {
+    let title: String
+    let symbol: String
+    let color: Color
+    let detail: String?
+
+    public init(_ title: String, symbol: String, color: Color, detail: String? = nil) {
+        self.title = title
+        self.symbol = symbol
+        self.color = color
+        self.detail = detail
+    }
+
+    public var body: some View {
+        HStack(alignment: detail == nil ? .center : .top, spacing: 10) {
+            SettingsIcon(symbol: symbol, color: color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(PanelFont.row)
+                if let detail {
+                    Text(detail)
+                        .font(PanelFont.secondary)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The 20 pt rounded square with a white symbol used by System Settings rows.
+struct SettingsIcon: View {
+    let symbol: String
+    let color: Color
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .fill(color.gradient)
+            .frame(width: 20, height: 20)
+            .overlay {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .accessibilityHidden(true)
     }
 }

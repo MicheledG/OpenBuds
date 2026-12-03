@@ -68,6 +68,9 @@ final class BudsController: NSObject, ObservableObject {
     /// Called after the user picks a mode in the menu (not for automatic changes).
     var onUserModeChange: (() -> Void)?
 
+    /// Called on a bud signal: the in/out-of-ear push (01 bc) or the case push (01 02).
+    var onBudSignal: (() -> Void)?
+
     /// The Bluetooth address of the earbuds in use, for matching audio devices.
     private(set) var deviceAddress: String?
 
@@ -305,6 +308,9 @@ final class BudsController: NSObject, ObservableObject {
     }
 
     private func handle(_ packet: Packet) {
+        if packet.command == .wearUpdate || packet.command == .twsUpdate {
+            onBudSignal?()
+        }
         if packet.command == .setWearingDetection {
             // The empty acknowledgement of a "Pause When Removed" write; the
             // state read back after the write is what the switch shows.
