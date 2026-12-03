@@ -15,7 +15,7 @@ earbuds' real capability (from the vendor app inventory in
 | Pause on ear removal | **Yes, native** ("Wearing Detection", optical sensor). The buds pause and resume the phone or Mac themselves over AVRCP. | Show and toggle the setting; nothing to emulate | Show and toggle the setting |
 | Conversation awareness (transparency when you speak) | **No.** The vendor app has no "Easy Chat"/speak-to-chat on this model. | Would need app-side voice detection on the phone or Mac microphone — see below | No (experiment later) |
 | Equalizer presets / custom EQ | Yes (HearID, presets) | Read preset; write after capture | Later |
-| Gaming mode, LDAC, multipoint, touch controls, auto power off, find device | Yes | Settings screen | Later |
+| Gaming mode, LDAC, multipoint, touch controls, auto power off, find device | Yes | Settings screen; commands and priorities in `soundcore-app-parity.md` | Later |
 | Fit test, firmware update | Yes | Not planned (vendor app) | No |
 
 ## Conversation awareness without hardware support
