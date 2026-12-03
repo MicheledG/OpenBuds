@@ -99,6 +99,16 @@ flat stand-in over a gradient.
   "Left, 90 percent, charging"; the selected mode carries the selected trait;
   the level slider is adjustable with VoiceOver.
 
+### Permission needed
+
+When pausing media during calls or resuming from the case is on but OpenBuds
+may not press the play/pause key, a banner under the status row says so and
+opens Privacy & Security at the right list (**Device Control and Data
+Access** on macOS 27, **Accessibility** before). Settings › Earbuds shows the
+same notice at the top.
+
+![](screenshots/panel-permission-needed-light.png)
+
 ### Right-click menu
 
 Right-click or Control-click on the menu bar item opens a standard menu, as

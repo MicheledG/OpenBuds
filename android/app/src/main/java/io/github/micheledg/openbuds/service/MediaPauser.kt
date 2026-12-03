@@ -69,10 +69,15 @@ object MediaPauser {
     fun playPausedSession(context: Context) {
         if (!hasSessionAccess(context)) return
         try {
-            context.getSystemService(MediaSessionManager::class.java)
+            val session = context.getSystemService(MediaSessionManager::class.java)
                 .getActiveSessions(ComponentName(context, MediaAccessListener::class.java))
                 .firstOrNull { it.playbackState?.state == PlaybackState.STATE_PAUSED }
-                ?.transportControls?.play()
+            if (session == null) {
+                Log.i("OpenBuds/resume", "not resumed: no paused media session")
+                return
+            }
+            Log.i("OpenBuds/resume", "resumed: play sent to ${session.packageName}")
+            session.transportControls.play()
         } catch (e: SecurityException) {
             Log.w(TAG, "media sessions not available", e)
         }

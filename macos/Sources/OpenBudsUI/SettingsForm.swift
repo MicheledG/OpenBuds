@@ -17,6 +17,8 @@ public struct SettingsValues {
     public var resumeFromCase: Binding<Bool>
     /// Whether OpenBuds may press the play/pause key (Accessibility).
     public var canPressMediaKeys: Bool
+    /// The permission's name in System Settings ("Device Control and Data Access" on macOS 27).
+    public var permissionName: String
     public var allowMediaKeys: () -> Void
     public var checkForUpdates: () -> Void
     public var deviceName: String
@@ -26,7 +28,7 @@ public struct SettingsValues {
     public init(
         launchAtLogin: Binding<Bool>, launchAtLoginError: String? = nil,
         transparencyDuringCalls: Binding<Bool>, pauseMediaDuringCalls: Binding<Bool>, resumeFromCase: Binding<Bool>,
-        canPressMediaKeys: Bool, allowMediaKeys: @escaping () -> Void = {}, checkForUpdates: @escaping () -> Void = {},
+        canPressMediaKeys: Bool, permissionName: String = "Accessibility", allowMediaKeys: @escaping () -> Void = {}, checkForUpdates: @escaping () -> Void = {},
         deviceName: String, state: BudsState?, version: String
     ) {
         self.launchAtLogin = launchAtLogin
@@ -35,6 +37,7 @@ public struct SettingsValues {
         self.pauseMediaDuringCalls = pauseMediaDuringCalls
         self.resumeFromCase = resumeFromCase
         self.canPressMediaKeys = canPressMediaKeys
+        self.permissionName = permissionName
         self.allowMediaKeys = allowMediaKeys
         self.checkForUpdates = checkForUpdates
         self.deviceName = deviceName
@@ -44,6 +47,13 @@ public struct SettingsValues {
 
     var needsMediaKeys: Bool {
         (pauseMediaDuringCalls.wrappedValue || resumeFromCase.wrappedValue) && !canPressMediaKeys
+    }
+}
+
+/// The text that explains the missing media key permission, in the panel and Settings.
+public enum PermissionCopy {
+    public static func detail(_ name: String) -> String {
+        "Turn on OpenBuds in Privacy & Security › \(name). Without it OpenBuds cannot pause media during calls or resume playback from the case."
     }
 }
 
@@ -94,6 +104,16 @@ public struct EarbudsSettingsPane<Extra: View>: View {
 
     public var body: some View {
         SettingsPane {
+            if values.needsMediaKeys {
+                Section {
+                    LabeledContent {
+                        Button("Open Settings…", action: values.allowMediaKeys)
+                    } label: {
+                        SettingsLabel("Permission Needed", symbol: "exclamationmark.triangle.fill", color: .orange,
+                                      detail: PermissionCopy.detail(values.permissionName))
+                    }
+                }
+            }
             Section {
                 LabeledContent {
                     Text(firmware).foregroundStyle(.secondary)
@@ -123,17 +143,6 @@ public struct EarbudsSettingsPane<Extra: View>: View {
                 }
             } header: {
                 Text("When You Put a Bud in the Case")
-            }
-
-            if values.needsMediaKeys {
-                Section {
-                    LabeledContent {
-                        Button("Allow…", action: values.allowMediaKeys)
-                    } label: {
-                        SettingsLabel("Accessibility Permission", symbol: "hand.raised.fill", color: .blue,
-                                      detail: "Pausing and resuming media press the play/pause key, which needs this permission.")
-                    }
-                }
             }
 
             extra

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// docs/design/resume-from-case.md: the resume rules, as in the macOS CaseResumeTests.
+// adr/0011-resume-playback-when-a-bud-goes-into-the-case.md: the resume rules,
+// the same cases as the macOS CaseResumeTests.
 package io.github.micheledg.openbuds.model
 
 import org.junit.Assert.assertFalse
@@ -16,8 +17,9 @@ class CaseResumeTest {
     fun resumesOnceWhenTheRemovedBudGoesIntoTheCase() {
         val machine = playingWithBothOut()
         machine.budSignal(10_000)
-        machine.playback(false, 11_000)
         assertTrue(machine.isArmed)
+        machine.playback(false, 11_000)
+        assertTrue(machine.pauseSeen)
         assertTrue(machine.presence(DevicePresence.RightOnly, 40_000))
         assertFalse(machine.isArmed)
         assertFalse(machine.presence(DevicePresence.RightOnly, 41_000))
@@ -28,16 +30,33 @@ class CaseResumeTest {
         val machine = playingWithBothOut()
         machine.playback(false, 10_000)
         machine.budSignal(12_000)
+        assertTrue(machine.isArmed)
         assertTrue(machine.presence(DevicePresence.LeftOnly, 20_000))
     }
 
     @Test
-    fun aPauseFarFromABudSignalIsTheUsers() {
+    fun aLateStopStillCountsAsThePause() {
         val machine = playingWithBothOut()
         machine.budSignal(10_000)
-        machine.playback(false, 14_000)
+        machine.playback(false, 25_000)
+        assertTrue(machine.presence(DevicePresence.RightOnly, 40_000))
+    }
+
+    @Test
+    fun noResumeWhenPlaybackNeverStopped() {
+        val machine = playingWithBothOut()
+        machine.budSignal(10_000)
+        assertFalse(machine.presence(DevicePresence.RightOnly, 40_000))
         assertFalse(machine.isArmed)
-        assertFalse(machine.presence(DevicePresence.RightOnly, 20_000))
+    }
+
+    @Test
+    fun aPauseLongBeforeABudSignalIsTheUsers() {
+        val machine = playingWithBothOut()
+        machine.playback(false, 10_000)
+        machine.budSignal(30_000)
+        assertFalse(machine.isArmed)
+        assertFalse(machine.presence(DevicePresence.RightOnly, 40_000))
     }
 
     @Test
@@ -54,6 +73,7 @@ class CaseResumeTest {
         machine.budSignal(10_000)
         machine.playback(false, 10_000)
         machine.playback(true, 20_000)
+        assertFalse(machine.isArmed)
         machine.playback(false, 30_000)
         assertFalse(machine.presence(DevicePresence.RightOnly, 40_000))
     }
@@ -68,7 +88,7 @@ class CaseResumeTest {
     }
 
     @Test
-    fun needsBothBudsOutWhenPaused() {
+    fun needsBothBudsOutWhenTheBudLeavesTheEar() {
         val machine = CaseResume()
         machine.presence(DevicePresence.LeftOnly, 0)
         machine.playback(true, 0)
@@ -78,11 +98,34 @@ class CaseResumeTest {
     }
 
     @Test
-    fun stoppingWithoutHavingPlayedDoesNotArm() {
+    fun nothingPlayedNothingArmed() {
         val machine = CaseResume()
         machine.presence(DevicePresence.Both, 0)
         machine.budSignal(10_000)
         machine.playback(false, 10_000)
         assertFalse(machine.isArmed)
+    }
+
+    @Test
+    fun aSecondSignalWhileArmedKeepsTheArming() {
+        val machine = playingWithBothOut()
+        machine.budSignal(10_000, "01 bc")
+        machine.playback(false, 11_000)
+        machine.budSignal(30_000, "01 02")
+        assertTrue(machine.presence(DevicePresence.LeftOnly, 31_000))
+    }
+
+    @Test
+    fun everyStepIsNoted() {
+        val lines = mutableListOf<String>()
+        val machine = CaseResume().apply { onNote = { lines += it } }
+        machine.presence(DevicePresence.Both, 0)
+        machine.playback(true, 0)
+        machine.budSignal(10_000, "01 bc")
+        machine.playback(false, 11_000)
+        machine.presence(DevicePresence.RightOnly, 20_000)
+        assertTrue(lines.toString(), lines.any { it.startsWith("armed: bud signal 01 bc while media played") })
+        assertTrue(lines.toString(), lines.any { it.startsWith("pause seen") })
+        assertTrue(lines.toString(), lines.last().endsWith("right still out: resume"))
     }
 }

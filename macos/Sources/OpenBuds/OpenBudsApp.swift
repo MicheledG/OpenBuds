@@ -43,8 +43,9 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var caseResume = CaseResume()
     private var callActive = false
     private var shownPresence: DevicePresence?
-    /// When the panel last closed, so the click that closed it does not reopen it.
-    private var closedAt = Date.distantPast
+    /// What a click on the item does; see StatusItemClicks.
+    private var clicks = StatusItemClicks()
+    private let permissions = PermissionState.shared
     /// True only while media is paused by OpenBuds, so only that is resumed.
     private var pausedMedia = false
 
@@ -69,6 +70,10 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings")!)
         }
         actions.openSettings = { [weak self] in self?.showSettings() }
+        actions.openPermissionSettings = { [weak self] in
+            self?.closePanel()
+            MediaKeys.openPermissionSettings()
+        }
         actions.quit = { NSApp.terminate(nil) }
         actions.close = { [weak self] in self?.closePanel() }
 
@@ -95,9 +100,18 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         callMonitor.wantsMediaSamples = { UserDefaults.standard.bool(forKey: Defaults.resumeFromCase) }
         callMonitor.onMediaSample = { [weak self] playing in
             guard let self else { return }
-            if let playing { self.caseResume.playback(playing, at: Date()) } else { self.caseResume.reset() }
+            if let playing {
+                if playing != self.caseResume.playing {
+                    let apps = CallMonitor.mediaApps().joined(separator: ", ")
+                    Log.resume.notice("audio output \(playing ? "running" : "stopped", privacy: .public): \(apps.isEmpty ? "no app" : apps, privacy: .public)")
+                }
+                self.caseResume.playback(playing, at: Date())
+            } else if self.caseResume.playing != nil {
+                self.caseResume.reset("the earbuds are not the audio output")
+            }
         }
-        controller.onBudSignal = { [weak self] in self?.caseResume.budSignal(at: Date()) }
+        caseResume.onNote = { line in Log.resume.notice("\(line, privacy: .public)") }
+        controller.onBudSignal = { [weak self] detail in self?.caseResume.budSignal(at: Date(), detail: detail) }
         callMonitor.start()
 
         controller.start()
@@ -138,13 +152,10 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             showContextMenu()
             return
         }
-        if panel.isVisible {
-            closePanel()
-        } else if Date().timeIntervalSince(closedAt) > 0.3 {
-            // The same click may already have closed the panel (it took the
-            // focus away, or the outside-click monitor saw it): that click
-            // means "close", not "reopen".
-            showPanel()
+        switch clicks.leftClick(panelVisible: panel.isVisible, at: Date()) {
+        case .open: showPanel()
+        case .close: closePanel()
+        case .ignore: break
         }
     }
 
@@ -158,13 +169,16 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         panel.makeKeyAndOrderFront(nil)
         statusItem.button?.highlight(true)
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.closePanel() }
+            MainActor.assumeIsolated { self?.closePanel(fromOutside: true) }
         }
+        permissions.refresh()
     }
 
-    private func closePanel() {
+    /// `fromOutside`: a click elsewhere or the loss of focus closed it, which
+    /// may be the same click as the one on the item that comes next.
+    private func closePanel(fromOutside: Bool = false) {
         guard panel.isVisible else { return }
-        closedAt = Date()
+        if fromOutside { clicks.closedFromOutside(at: Date()) } else { clicks.reset() }
         panel.orderOut(nil)
         statusItem.button?.highlight(false)
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
@@ -186,7 +200,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        if (notification.object as? NSWindow) === panel { closePanel() }
+        if (notification.object as? NSWindow) === panel { closePanel(fromOutside: true) }
     }
 
     // MARK: Right-click menu
@@ -201,10 +215,20 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         menu.addItem(item("Settings…", #selector(showSettingsFromMenu), key: ","))
         menu.addItem(.separator())
         menu.addItem(item("Quit OpenBuds", #selector(quitFromMenu), key: "q"))
-        // Assigning the menu for one click shows it the standard way, under the item.
-        statusItem.menu = menu
-        button.performClick(nil)
-        statusItem.menu = nil
+        // The click arrives on mouse down, inside the item's own tracking:
+        // show the menu right after it, under the item, so the item is left
+        // in its normal state and the next left click opens the panel.
+        clicks.reset()
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.panel.isVisible { self.closePanel() }
+                button.highlight(true)
+                menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 5), in: button)
+                button.highlight(false)
+                self.clicks.reset()
+            }
+        }
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
@@ -342,10 +366,25 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     /// Resumes playback once when the bud whose removal paused it goes into
     /// the case while the other stays out. See docs/design/resume-from-case.md.
     private func presenceChanged(_ presence: DevicePresence) {
-        guard caseResume.presence(presence, at: Date()),
-              UserDefaults.standard.bool(forKey: Defaults.resumeFromCase),
-              !callActive, MediaKeys.canPost,
-              CallMonitor.mediaIsPlaying() == false else { return }
+        guard caseResume.presence(presence, at: Date()) else { return }
+        guard UserDefaults.standard.bool(forKey: Defaults.resumeFromCase) else {
+            Log.resume.notice("not resumed: Resume Playback is off in Settings")
+            return
+        }
+        guard !callActive else {
+            Log.resume.notice("not resumed: a call or recording is in progress")
+            return
+        }
+        guard MediaKeys.canPost else {
+            Log.resume.error("not resumed: \(MediaKeys.permissionName, privacy: .public) is off for OpenBuds")
+            permissions.refresh()
+            return
+        }
+        guard CallMonitor.mediaIsPlaying() != true else {
+            Log.resume.notice("not resumed: media is playing")
+            return
+        }
+        Log.resume.notice("resumed: play/pause key sent")
         MediaKeys.playPause()
     }
 
@@ -411,9 +450,20 @@ struct PanelHost: View {
     @ObservedObject var controller: BudsController
     let actions: PanelActions
     let onSize: (NSSize) -> Void
+    @ObservedObject private var permissions = PermissionState.shared
+    @AppStorage(Defaults.pauseMediaDuringCalls) private var pauseMediaDuringCalls = true
+    @AppStorage(Defaults.resumeFromCase) private var resumeFromCase = true
+
+    private var model: PanelModel {
+        var model = controller.panelModel
+        if (pauseMediaDuringCalls || resumeFromCase) && !permissions.mediaKeysAllowed {
+            model.permissionNeeded = MediaKeys.permissionName
+        }
+        return model
+    }
 
     var body: some View {
-        PanelView(model: controller.panelModel, actions: actions)
+        PanelView(model: model, actions: actions)
             .fixedSize()
             .onGeometryChange(for: CGSize.self) { $0.size } action: { onSize($0) }
     }
@@ -457,7 +507,7 @@ struct SettingsHost<Pane: View>: View {
     @AppStorage(Defaults.transparencyDuringCalls) private var transparencyDuringCalls = true
     @AppStorage(Defaults.pauseMediaDuringCalls) private var pauseMediaDuringCalls = true
     @AppStorage(Defaults.resumeFromCase) private var resumeFromCase = true
-    @State private var canPressMediaKeys = MediaKeys.canPost
+    @ObservedObject private var permissions = PermissionState.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var error: String?
 
@@ -468,15 +518,16 @@ struct SettingsHost<Pane: View>: View {
             transparencyDuringCalls: $transparencyDuringCalls,
             pauseMediaDuringCalls: $pauseMediaDuringCalls,
             resumeFromCase: $resumeFromCase,
-            canPressMediaKeys: canPressMediaKeys,
-            allowMediaKeys: { MediaKeys.requestPermission() },
+            canPressMediaKeys: permissions.mediaKeysAllowed,
+            permissionName: MediaKeys.permissionName,
+            allowMediaKeys: { MediaKeys.openPermissionSettings() },
             checkForUpdates: checkForUpdates,
             deviceName: controller.deviceName,
             state: controller.state,
             version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
         ))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            canPressMediaKeys = MediaKeys.canPost
+            permissions.refresh()
             launchAtLogin = SMAppService.mainApp.status == .enabled
         }
         .onChange(of: launchAtLogin) { _, enabled in

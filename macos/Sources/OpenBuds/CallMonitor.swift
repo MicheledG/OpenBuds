@@ -3,6 +3,7 @@
 // from an input while the earbuds are the default output or input. Limits are
 // in docs/design/macos-menu.md (Calls).
 
+import AppKit
 import CoreAudio
 import Foundation
 
@@ -126,6 +127,18 @@ final class CallMonitor {
             flag(kAudioProcessPropertyIsRunningOutput, of: process)
                 && !flag(kAudioProcessPropertyIsRunningInput, of: process)
                 && pid(of: process) != me
+        }
+    }
+
+    /// The apps playing audio without recording, for the log ("com.apple.Music").
+    static func mediaApps() -> [String] {
+        guard #available(macOS 14.2, *) else { return [] }
+        let me = ProcessInfo.processInfo.processIdentifier
+        return objects(kAudioHardwarePropertyProcessObjectList, of: AudioObjectID(kAudioObjectSystemObject)).compactMap { process in
+            guard flag(kAudioProcessPropertyIsRunningOutput, of: process), !flag(kAudioProcessPropertyIsRunningInput, of: process) else { return nil }
+            let pid = pid(of: process)
+            guard pid != me else { return nil }
+            return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "pid \(pid)"
         }
     }
 
