@@ -145,10 +145,11 @@ data class BudsState(
     val listeningMode: ListeningMode? = null,
     val noiseCancelingLevel: Int? = null,
     /**
-     * The raw byte of state entry 58 (02 on one unit, 01 on another). It does not follow
-     * "Pause when removed": it stayed 02 while the 01 81 write turned it off and on.
+     * "Pause when removed" as the earbuds report it: state entry 27 (0x1b) byte 1 on the
+     * Liberty Buds 2, 01 on and 00 off, or the answer to 41 08 08 when the state lacks
+     * entry 27. Null when not reported, and always null for other models.
      */
-    val wearingDetectionByte: Int? = null,
+    val wearingDetection: Boolean? = null,
     /** What a set command starts from: the last 06 01 push, or a body rebuilt from the state entries. */
     val soundModes: SoundModes? = null,
     val entryCount: Int = 0,
@@ -170,7 +171,20 @@ data class BudsState(
                 pushed != null && mode != null && level != null ->
                     next.copy(soundModes = pushed.withMode(mode).withNoiseCancelingLevel(level))
                 else -> next
+            }.let {
+                when {
+                    profile.support != SupportStatus.Verified -> it.copy(wearingDetection = null)
+                    // No entry 27: keep what the 41 08 08 answer said.
+                    it.wearingDetection == null -> it.copy(wearingDetection = wearingDetection)
+                    else -> it
+                }
             }
+        }
+        // [08, flag]: the answer to 41 08 08.
+        Command.WearingDetectionQuery -> {
+            val body = packet.body
+            val flag = if (body.size == 2 && body[0].toInt() == 0x08) flag(body[1].toInt() and 0xFF) else null
+            if (profile.support == SupportStatus.Verified && flag != null) copy(wearingDetection = flag) else null
         }
         Command.SoundModesUpdate -> if (profile.hasListeningModes) {
             SoundModes.from(packet.body, profile.soundModes)?.let { modes ->
@@ -209,7 +223,8 @@ data class BudsState(
         private const val SOUND_MODE = 36
         private const val NOISE_CANCELING_LEVEL = 37
         private const val TRANSPARENCY_MODE = 38
-        private const val WEARING_DETECTION = 58
+        /** Byte 1 is wearing detection; the other bytes are not decoded. */
+        private const val WEARING_DETECTION = 27
 
         /** Pushes whose layout is not decoded; the app reads the full state when one arrives. */
         val refreshTriggers: Set<Command> = setOf(Command.TwsUpdate, Command.ChargingUpdate)
@@ -231,7 +246,7 @@ data class BudsState(
                     SOUND_MODE -> state.copy(listeningMode = first?.let(ListeningMode::fromByte))
                     NOISE_CANCELING_LEVEL -> state.copy(noiseCancelingLevel = first?.takeIf { it in 1..5 })
                     TRANSPARENCY_MODE -> state.also { transparencyMode = first ?: 0 }
-                    WEARING_DETECTION -> state.copy(wearingDetectionByte = first)
+                    WEARING_DETECTION -> if (v.size >= 2) state.copy(wearingDetection = flag(v[1].toInt() and 0xFF)) else state
                     else -> state
                 }
             }
@@ -256,7 +271,8 @@ data class BudsState(
                     entries.any { it.type == LEFT_BATTERY && it.value.size == 2 } &&
                     entries.any { it.type == RIGHT_BATTERY && it.value.size == 2 }
                 // The sound modes layout of an unknown model is not known: no template to write from.
-                if (plausible) fromStateBody(body)?.copy(soundModes = null) else null
+                // Nor what its entry 27 means.
+                if (plausible) fromStateBody(body)?.copy(soundModes = null, wearingDetection = null) else null
             }
             is StateLayout.Fixed -> {
                 // [tws status (2), left level, right level, left charging, right charging].
@@ -287,6 +303,13 @@ data class BudsState(
             val digits = serial.copyOfRange(0, 4)
             if (!hexChars || !digits.all { it in 0x30..0x39 }) return null
             return String(digits, Charsets.US_ASCII)
+        }
+
+        /** 01 → true, 00 → false, anything else unknown. */
+        private fun flag(byte: Int): Boolean? = when (byte) {
+            0 -> false
+            1 -> true
+            else -> null
         }
 
         /** [charging flag (hypothesis), level 0-10 (confirmed: 08 = 80 %)]. */

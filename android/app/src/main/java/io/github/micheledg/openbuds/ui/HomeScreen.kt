@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,9 +25,9 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -118,19 +117,15 @@ fun HomeScreen(snapshot: BudsSnapshot, actions: HomeActions) {
                     }
                 }
             }
-            // Write-only: the earbuds do not report this setting, so no current value is shown.
-            if (presence.isConnected && WritePolicy.canSetWearingDetection(state)) {
+            // Bound to the setting the earbuds report; a change is read back from them.
+            val wearing = state?.wearingDetection
+            if (presence.isConnected && wearing != null && WritePolicy.canSetWearingDetection(state)) {
                 item {
                     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                         ListItem(
                             headlineContent = { Text(stringResource(R.string.wearing_title)) },
                             supportingContent = { Text(stringResource(R.string.wearing_summary)) },
-                            trailingContent = {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = { actions.setWearing(true) }) { Text(stringResource(R.string.wearing_set_on)) }
-                                    OutlinedButton(onClick = { actions.setWearing(false) }) { Text(stringResource(R.string.wearing_set_off)) }
-                                }
-                            },
+                            trailingContent = { Switch(checked = wearing, onCheckedChange = actions.setWearing) },
                             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                             modifier = Modifier.padding(vertical = 4.dp),
                         )

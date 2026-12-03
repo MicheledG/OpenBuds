@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The wearing detection ("Pause when removed") write: on for the Liberty Buds 2
-// after the field test (docs/research/probe-plan.md, step 2c), write-only
-// because the earbuds do not report the setting.
+// Wearing detection ("Pause when removed") on the Liberty Buds 2: written
+// with 01 81, read from state entry 27 byte 1 or with 41 08 08
+// (docs/research/probe-plan.md, steps 2c and 2d).
 
 import XCTest
 @testable import OpenBudsKit
@@ -9,7 +9,7 @@ import XCTest
 final class WearingDetectionTests: XCTestCase {
     private let state: BudsState = {
         var s = BudsState()
-        s.wearingDetectionByte = 2
+        s.wearingDetection = true
         return s
     }()
 
@@ -32,7 +32,8 @@ final class WearingDetectionTests: XCTestCase {
     }
 
     func testOnlyWellFormedPacketsWhenConnected() {
-        XCTAssertFalse(WritePolicy.canSetWearingDetection(nil, profile: .libertyBuds2), "no buttons before the earbuds are connected")
+        XCTAssertFalse(WritePolicy.canSetWearingDetection(nil, profile: .libertyBuds2), "no toggle before the earbuds are connected")
+        XCTAssertFalse(WritePolicy.canSetWearingDetection(BudsState(), profile: .libertyBuds2), "no toggle before the earbuds report it")
         XCTAssertTrue(WritePolicy.allows(WritePolicy.wearingDetectionPacket(byte: 2), profile: .libertyBuds2))
         XCTAssertFalse(WritePolicy.allows(WritePolicy.wearingDetectionPacket(byte: 3), profile: .libertyBuds2))
         XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: .setWearingDetection, body: [0, 0]), profile: .libertyBuds2))
@@ -49,9 +50,34 @@ final class WearingDetectionTests: XCTestCase {
         }
     }
 
-    func testEntry58KeepsTheRawByteOnly() {
-        // Entry 58 does not follow the setting, so the state never claims a value for it.
-        XCTAssertEqual(BudsState(stateBody: Hex.decode("3a0102")!)?.wearingDetectionByte, 2)
+    func testEntry27Byte1IsTheSetting() {
+        XCTAssertEqual(BudsState(stateBody: Hex.decode("1b050801000000")!)?.wearingDetection, true)
+        XCTAssertEqual(BudsState(stateBody: Hex.decode("1b050800000000")!)?.wearingDetection, false)
+        XCTAssertNil(BudsState(stateBody: Hex.decode("1b050802000000")!)?.wearingDetection)
+        XCTAssertNil(BudsState(stateBody: Hex.decode("3a0102")!)?.wearingDetection, "entry 58 is not the setting")
+    }
+
+    func testOnlyTheVerifiedModelReadsIt() {
+        let packet = Packet(direction: .inbound, command: .requestState, body: Hex.decode("0302016404020164240100250102")! + Hex.decode("1b050801000000")!)
+        XCTAssertEqual(BudsState().applying(packet, profile: .libertyBuds2)?.wearingDetection, true)
+        XCTAssertNil(BudsState().applying(packet, profile: .unknown())?.wearingDetection)
+        XCTAssertNil(BudsState().applying(packet, profile: DeviceCatalog.profile(modelCode: "A3955")!)?.wearingDetection)
+    }
+
+    func testQueryAnswerFillsInWhenTheStateLacksEntry27() {
+        XCTAssertEqual(Hex.encode(WritePolicy.wearingDetectionQueryPacket.bytes()), "08ee00000041080b000852")
+        XCTAssertTrue(WritePolicy.allows(WritePolicy.wearingDetectionQueryPacket, profile: .libertyBuds2))
+        XCTAssertFalse(WritePolicy.allows(WritePolicy.wearingDetectionQueryPacket, profile: .unknown()))
+        let answer = Packet(direction: .inbound, command: .wearingDetectionQuery, body: [0x08, 0x00])
+        guard let afterAnswer = BudsState().applying(answer, profile: .libertyBuds2) else { return XCTFail() }
+        XCTAssertEqual(afterAnswer.wearingDetection, false)
+        XCTAssertNil(BudsState().applying(answer, profile: .unknown()))
+        XCTAssertNil(BudsState().applying(Packet(direction: .inbound, command: .wearingDetectionQuery, body: [0x00, 0x01]), profile: .libertyBuds2))
+        // A later state without entry 27 keeps the answer; one with it wins.
+        let without = Packet(direction: .inbound, command: .requestState, body: Hex.decode("03020164")!)
+        XCTAssertEqual(afterAnswer.applying(without, profile: .libertyBuds2)?.wearingDetection, false)
+        let with = Packet(direction: .inbound, command: .requestState, body: Hex.decode("030201641b050801000000")!)
+        XCTAssertEqual(afterAnswer.applying(with, profile: .libertyBuds2)?.wearingDetection, true)
     }
 
     func testByteDiffNamesTheTLVEntry() {
@@ -67,8 +93,8 @@ final class WearingDetectionTests: XCTestCase {
 
     func testProbeQueriesAreReadOnlyAndGated() {
         defer { WritePolicy.probeQueriesEnabled = false }
-        let q = WritePolicy.probeQueries[0].packet
-        XCTAssertEqual(Hex.encode(q.bytes()), "08ee00000041080b000852")
+        let q = WritePolicy.probeQueries[1].packet
+        XCTAssertEqual(Hex.encode(q.bytes()), "08ee00000041080b00004a")
         XCTAssertFalse(WritePolicy.allows(q, profile: .libertyBuds2), "off unless the probe enables it")
         WritePolicy.probeQueriesEnabled = true
         for query in WritePolicy.probeQueries {

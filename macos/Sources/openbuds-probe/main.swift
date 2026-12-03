@@ -42,9 +42,8 @@ usage: openbuds-probe list
            Without --mode and --level it sends the current state (no change).
            --wearing instead builds the wearing detection ("Pause when
            removed") packet 01 81 with 01 (on), 00 (off) or the given byte,
-           with the same dry run and --allow-write. The earbuds acknowledge it
-           but do not report the setting, so RESULT reports the
-           acknowledgement and how to check by ear. Liberty Buds 2 only.
+           with the same dry run and --allow-write; RESULT compares the
+           setting the state reports afterwards. Liberty Buds 2 only.
            --dump prints every packet body in full hex and a byte-by-byte
            diff of the state before and after the write.
 """
@@ -147,20 +146,37 @@ func describePush(_ packet: Packet, profile: DeviceProfile) -> String? {
     }
 }
 
-/// --dump: the state body in full hex. Only the Liberty Buds 2 TLV layout is
-/// printed as is (it carries no serial number); other layouts are masked.
-func dumpBody(_ body: [UInt8], profile: DeviceProfile) -> String {
-    Hex.encode(profile.stateLayout == .tlv ? body : maskedFixedState(body), separator: " ")
+/// --dump: a state body with what identifies the earbuds masked: the
+/// values of the identifying TLV entries (serial number and the like)
+/// become "x", and so does any serial-number-like run elsewhere.
+func maskedStateBody(_ body: [UInt8]) -> [UInt8] {
+    var out = body
+    var i = 0
+    while i + 1 < out.count {
+        let type = out[i]
+        let length = Int(out[i + 1])
+        guard i + 2 + length <= out.count else { break }
+        if BudsState.identifyingTypes.contains(type) {
+            for k in (i + 2)..<(i + 2 + length) { out[k] = 0x78 }
+        }
+        i += 2 + length
+    }
+    return maskedFixedState(out)
 }
 
-/// --dump: every byte that differs between two state bodies, with its TLV entry.
+/// --dump: the state body in full hex, masked.
+func dumpBody(_ body: [UInt8], profile: DeviceProfile) -> String {
+    Hex.encode(maskedStateBody(body), separator: " ")
+}
+
+/// --dump: every byte that differs between two state bodies, with its TLV
+/// entry. Compares the masked bodies, so masked bytes never show.
 func printDiff(_ before: [UInt8], _ after: [UInt8], profile: DeviceProfile) {
-    let changes = TLV.byteDiff(before, after)
+    let changes = TLV.byteDiff(maskedStateBody(before), maskedStateBody(after))
     guard !changes.isEmpty else { print("      byte diff: none (\(after.count) bytes, identical)"); return }
-    let masked = profile.stateLayout != .tlv
     print("      byte diff: \(changes.count) byte(s) differ (before \(before.count), after \(after.count) bytes)")
     for c in changes {
-        let hex = { (b: UInt8?) in b.map { masked ? "··" : String(format: "%02x", $0) } ?? "--" }
+        let hex = { (b: UInt8?) in b.map { String(format: "%02x", $0) } ?? "--" }
         var place = "not TLV"
         if let type = c.entryType {
             switch c.part {
@@ -472,7 +488,9 @@ case "set":
         }
         guard let before = readState("before") else { exit(1) }
         let beforeBody = lastStateBody
-        print("      entry 58 before: \(entry(before, 58)) (does not follow this setting; for the record only)")
+        var wearingAfter: Bool?
+        func onOff(_ value: Bool?) -> String { value.map { $0 ? "on" : "off" } ?? "not reported" }
+        print("      wearing detection before: \(onOff(before.wearingDetection)) (state entry 27, byte 1)")
         let packet = WritePolicy.wearingDetectionPacket(byte: byte)
         print("\(timestamp())  packet: \(Hex.encode(packet.bytes(), separator: " "))  (wearing detection byte \(String(format: "%02x", byte)))")
         guard allowWrite else {
@@ -491,17 +509,20 @@ case "set":
         WritePolicy.fieldTestOverride = false
         RunLoop.main.run(until: Date().addingTimeInterval(3))
         if let after = readState("after") {
-            // Entry 58 does not follow this setting on the Liberty Buds 2
-            // (it stayed 02 through off and on in the 2026-12-02 field test).
-            print("      entry 58 after: \(entry(after, 58)) (does not follow this setting; for the record only)")
+            print("      wearing detection after: \(onOff(after.wearingDetection)) (state entry 27, byte 1)")
+            wearingAfter = after.wearingDetection
             if dump, let beforeBody, let afterBody = lastStateBody {
                 print("      01 01 body before vs after:")
                 printDiff(beforeBody, afterBody, profile: profile)
             }
         }
-        if wearingAcknowledged {
-            let check = byte == 0 ? "take a bud out: playback should keep going" : "take a bud out: playback should pause"
-            print("RESULT: acknowledged. The earbuds do not report this setting, so check it by ear: \(check).")
+        let expected: Bool? = byte <= 1 ? byte == 1 : nil
+        if let expected, let wearingAfter {
+            print(wearingAfter == expected
+                ? "RESULT: the earbuds now report \(onOff(wearingAfter)), as sent."
+                : "RESULT: the earbuds still report \(onOff(wearingAfter)); the write did not take.")
+        } else if wearingAcknowledged {
+            print("RESULT: acknowledged, but the state does not report the setting; check it by ear.")
         } else {
             print("RESULT: no acknowledgement within 3 s; the setting is probably unchanged.")
         }

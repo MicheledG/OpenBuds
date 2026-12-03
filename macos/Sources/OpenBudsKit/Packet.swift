@@ -50,9 +50,13 @@ public struct Command: Hashable, Sendable, CustomStringConvertible {
     public static let setSoundModes = Command(0x06, 0x81)
     /// Wearing detection ("Pause when removed") on/off, one byte. From
     /// OpenSCQ30 (SET_WEARING_DETECTION_COMMAND, also its auto play/pause);
-    /// confirmed on the D1206, which acknowledges it with an empty 01 81 but
-    /// does not report the setting. See docs/protocol/soundcore-d1206.md.
+    /// confirmed on the D1206, which acknowledges it with an empty 01 81 and
+    /// reports the setting in state entry 27. See docs/protocol/soundcore-d1206.md.
     public static let setWearingDetection = Command(0x01, 0x81)
+    /// Read request with a one-byte setting id; 41 08 08 asks for wearing
+    /// detection and the earbuds answer 41 08 [08, 00 or 01]. From OpenSCQ30
+    /// pull request 414 (Liberty 5 Pro), confirmed on the D1206.
+    public static let wearingDetectionQuery = Command(0x41, 0x08)
 }
 
 public struct Packet: Equatable, Sendable {

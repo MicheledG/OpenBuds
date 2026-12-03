@@ -63,6 +63,7 @@ extension WritePolicy {
     public static func allows(_ packet: Packet, profile: DeviceProfile) -> Bool {
         if packet.command == .requestState && packet.body.isEmpty { return true }
         if packet.command == .setWearingDetection { return allowsWearing(packet, profile: profile) }
+        if packet == wearingDetectionQueryPacket { return profile.support == .verified }
         if allowsProbeQuery(packet, profile: profile) { return true }
         guard profileAllowsWrites(profile), packet.command == .setSoundModes,
               let modes = SoundModes(body: packet.body, layout: profile.soundModes), modes.isWritable,
@@ -122,12 +123,14 @@ extension WritePolicy {
         return profile.support == .verified && wearingWritesEnabled
     }
 
-    /// The capability the UI binds "Pause when removed" set-on / set-off
-    /// buttons to: a verified model is connected (a state is known) and the
-    /// write is enabled. Write-only: the earbuds do not report the setting,
-    /// so there is no current value to show.
+    /// The read request for the setting, for when the state lacks entry 27.
+    public static let wearingDetectionQueryPacket = Packet(direction: .outbound, command: .wearingDetectionQuery, body: [0x08])
+
+    /// The capability the UI binds a "Pause when removed" toggle to: a
+    /// verified model, the earbuds reported the setting
+    /// (`state.wearingDetection`), and the write is enabled.
     public static func canSetWearingDetection(_ state: BudsState?, profile: DeviceProfile) -> Bool {
-        profile.support == .verified && wearingWritesEnabled && state != nil
+        profile.support == .verified && wearingWritesEnabled && state?.wearingDetection != nil
     }
 }
 
@@ -150,7 +153,7 @@ extension WritePolicy {
     nonisolated(unsafe) public static var probeQueriesEnabled = false
 
     public static let probeQueries: [ProbeQuery] = [
-        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x08), body: [0x08]), label: "41 08 08: wear detection on the D1203"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x08), body: [0x08]), label: "41 08 08: wearing detection (confirmed on the D1206)"),
         ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x08), body: [0x00]), label: "41 08 00: touch controls on the D1203"),
         ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x08), body: [0x03]), label: "41 08 03: multipoint on the D1203"),
         ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x08), body: [0x1D]), label: "41 08 1d: sound field on the D1203"),

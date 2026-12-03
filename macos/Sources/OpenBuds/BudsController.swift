@@ -28,12 +28,6 @@ final class BudsController: NSObject, ObservableObject {
     @Published private(set) var lastUpdate: Date?
     /// True from a Refresh click until the earbuds answer, so the click shows.
     @Published private(set) var isRefreshing = false
-    /// The outcome of the last "Pause When Removed" click, for a few seconds.
-    @Published private(set) var wearingFeedback: WearingFeedback?
-    private var wearingFeedbackWork: DispatchWorkItem?
-    /// How long to wait for the empty 01 81 acknowledgement, and how long to show the outcome.
-    private let wearingAckTimeout: TimeInterval = 2
-    private let wearingFeedbackDuration: TimeInterval = 3
 
     private var connection: RFCOMMConnection?
     private var connectNotification: IOBluetoothUserNotification?
@@ -87,7 +81,7 @@ final class BudsController: NSObject, ObservableObject {
         case .failed(let message): connection = .failed(message)
         }
         return PanelModel(deviceName: deviceName, connection: connection, state: state, lastUpdate: lastUpdate,
-                          isRefreshing: isRefreshing, availability: availability, wearingFeedback: wearingFeedback)
+                          isRefreshing: isRefreshing, availability: availability)
     }
 
     /// The product name of the connected model, or a generic name.
@@ -180,37 +174,18 @@ final class BudsController: NSObject, ObservableObject {
         send(modes.with(noiseCancelingLevel: level), from: modes)
     }
 
-    /// "Pause when removed". Write-only: the earbuds acknowledge it but do not
-    /// report the setting, so nothing is stored or shown. Does nothing until
-    /// `availability.canSetWearingDetection`.
+    /// "Pause when removed". Does nothing until
+    /// `availability.canSetWearingDetection`. The toggle follows the state
+    /// read back afterwards, so another device's change shows too.
     func setWearingDetection(_ enabled: Bool) {
-        guard availability.canSetWearingDetection else { return }
+        guard availability.canSetWearingDetection, state?.wearingDetection != enabled else { return }
         do {
             try connection?.send(WritePolicy.wearingDetectionPacket(enabled: enabled))
         } catch {
             status = .failed("\(error)")
             return
         }
-        showWearingFeedback(.sending(enabled), for: wearingAckTimeout) { .notConfirmed }
-    }
-
-    /// Shows `feedback` for `duration`, then `next()` (for a while) or nothing.
-    private func showWearingFeedback(_ feedback: WearingFeedback, for duration: TimeInterval,
-                                     then next: (() -> WearingFeedback)? = nil) {
-        wearingFeedbackWork?.cancel()
-        wearingFeedback = feedback
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                if let next {
-                    self.showWearingFeedback(next(), for: self.wearingFeedbackDuration)
-                } else {
-                    self.wearingFeedback = nil
-                }
-            }
-        }
-        wearingFeedbackWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
+        scheduleRefresh(after: 1)
     }
 
     private func send(_ modes: SoundModes, from current: SoundModes) {
@@ -331,10 +306,8 @@ final class BudsController: NSObject, ObservableObject {
 
     private func handle(_ packet: Packet) {
         if packet.command == .setWearingDetection {
-            // The empty acknowledgement of a "Pause When Removed" write.
-            if case .sending(let enabled) = wearingFeedback {
-                showWearingFeedback(.confirmed(enabled), for: wearingFeedbackDuration)
-            }
+            // The empty acknowledgement of a "Pause When Removed" write; the
+            // state read back after the write is what the switch shows.
             return
         }
         if BudsState.refreshTriggers.contains(packet.command) {
@@ -360,6 +333,10 @@ final class BudsController: NSObject, ObservableObject {
             isRefreshing = false
         }
         guard let next else { return }
+        if packet.command == .requestState, next.wearingDetection == nil, model.support == .verified {
+            // A state without entry 27: ask for the setting on its own.
+            try? connection?.send(WritePolicy.wearingDetectionQueryPacket)
+        }
         reported = next
         reportedAt = Date()
         schedulePublish()
@@ -418,8 +395,6 @@ final class BudsController: NSObject, ObservableObject {
         publishWork?.cancel()
         publishWork = nil
         pendingWrite = nil
-        wearingFeedbackWork?.cancel()
-        wearingFeedback = nil
         reported = nil
         connection = nil
         status = .disconnected

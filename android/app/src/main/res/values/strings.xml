@@ -96,6 +96,4 @@
     <string name="settings_model">This model</string>
     <string name="wearing_title">Pause when removed</string>
     <string name="wearing_summary">The earbuds pause playback when you take one out.</string>
-    <string name="wearing_set_on">On</string>
-    <string name="wearing_set_off">Off</string>
 </resources>

@@ -20,7 +20,7 @@ final class TestVectorTests: XCTestCase {
             let leftFirmware: String
             let rightFirmware: String
             let noiseCancelingLevel: Int
-            let wearingDetectionByte: UInt8
+            let wearingDetection: Bool
             let listeningMode: String
         }
         struct UpdateExpect: Decodable {
@@ -102,7 +102,7 @@ final class TestVectorTests: XCTestCase {
                 XCTAssertEqual(state.leftFirmware, e.leftFirmware, i.name)
                 XCTAssertEqual(state.rightFirmware, e.rightFirmware, i.name)
                 XCTAssertEqual(state.noiseCancelingLevel, e.noiseCancelingLevel, i.name)
-                XCTAssertEqual(state.wearingDetectionByte, e.wearingDetectionByte, i.name)
+                XCTAssertEqual(state.wearingDetection, e.wearingDetection, i.name)
                 XCTAssertEqual(state.listeningMode, mode(e.listeningMode), i.name)
             }
         }
