@@ -22,8 +22,19 @@ Owning ADRs: [0014](../../adr/0014-switch-audio-and-disconnect-this-device.md)
 - CI green, both releases published, probe-plan steps for what is still
   unverified written down for the owner.
 
-## Status
+## Outcome
 
-- Claimed by: claude (worker), 2026-12-03
-- Blockers:
-- Stopped:
+- Probe `switch` merged first (PR #30); no command sets the active source, so
+  the apps carry the sequences and show the switch once step 6 names one.
+- The tile collects the shared state while listening (PR #31), with a test.
+- Presets on by default; custom curve encoded, probed (step 7) and offered as
+  band sliders behind the field-test switch (PRs #31 and this one).
+- Disconnect for this device: macOS closes its own link, Android sends the
+  earbuds' `0b 81` with its own entry (Bluetooth settings when unmatched),
+  with a confirmation when another device takes over.
+- Released as macOS 0.5.0 and Android 0.6.0. The owner's checks are in
+  `plan/todo/0012-field-check-switch-disconnect-custom-eq.md`.
+
+---
+
+Shipped in pull requests #30, #31 and #32. ADRs 0014 and 0015 stay Proposed until the owner accepts them.

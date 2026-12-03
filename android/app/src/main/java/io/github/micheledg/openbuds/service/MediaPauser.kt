@@ -56,6 +56,14 @@ object MediaPauser {
         Log.i("OpenBuds/resume", "resumed: play key sent")
     }
 
+    /** Sends the pause media key, for moving the audio to another device. */
+    fun pauseForSwitch(context: Context) {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val now = SystemClock.uptimeMillis()
+        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
+        audio.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
+    }
+
     /** Releases the audio focus taken by [pause]; players that paused for it resume. */
     fun resume(context: Context) {
         focus?.let { context.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }

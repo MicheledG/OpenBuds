@@ -9,6 +9,7 @@ Pixel; never mark it done without the owner's report.
 1. Probe plan step 5 (`docs/research/probe-plan.md`): the equalizer preset
    write, read back from entry 11. If it passes, turn the equalizer write on
    by default in both apps (`equalizerWritesEnabledByDefault`) and release.
+   Done 2026-12-03: passed; the presets are on in macOS 0.5.0 and Android 0.6.0.
 2. Touch sensitivity and the in-ear sound from both apps (step 5, items 4–5).
 3. The device list on the Mac and on the Pixel: disconnect the other device
    from each, and check that the Pixel recognises its own entry (otherwise

@@ -182,6 +182,12 @@ class MainActivity : ComponentActivity() {
                             setDevice = BudsController::setDevice,
                             startFinding = BudsController::startFinding,
                             stopFinding = BudsController::stopFinding,
+                            switchAudio = BudsController::switchAudio,
+                            disconnectThisPhone = {
+                                if (!BudsController.disconnectThisPhone()) {
+                                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+                                }
+                            },
                         ),
                         canChangeSettings = snapshot.status == LinkStatus.Connected && BudsController.canChangeSettings,
                         openSettings = { onSettings = true },

@@ -107,6 +107,10 @@
     <string name="device_not_connected">Not connected</string>
     <string name="device_connect">Connect</string>
     <string name="device_disconnect">Disconnect</string>
+    <string name="switch_audio_to">Switch audio to %1$s</string>
+    <string name="disconnect_in_settings">Disconnect in Bluetooth settings</string>
+    <string name="disconnect_confirm_title">Disconnect this phone?</string>
+    <string name="disconnect_confirm_text">%1$s keeps the earbuds and takes over the audio.</string>
     <string name="device_host_unknown">This phone could not be told apart in the list, so devices cannot be disconnected from here.</string>
     <string name="earbud_settings_title">Earbud settings</string>
     <string name="tap_tone_title">Tap sound</string>
@@ -117,6 +121,7 @@
     <string name="wearing_tone_summary">Play a sound when you put a bud in your ear.</string>
     <string name="equalizer_title">Equalizer</string>
     <string name="equalizer_custom">Custom</string>
+    <string name="equalizer_custom_testing">Changing the custom curve from OpenBuds is still being tested.</string>
     <string name="equalizer_testing">%1$s. Changing the preset from OpenBuds is still being tested.</string>
     <string name="sensitivity_title">Touch sensitivity</string>
     <string name="sensitivity_low">Low</string>

@@ -34,6 +34,14 @@ public enum AudioSwitch {
         case reopenHostLink
     }
 
+    /// The method the apps use; nil until probe plan step 6 proves one, and
+    /// until then the apps offer the switch only with the field-test switch.
+    public static let appMethod: Method? = nil
+    /// The method tried under the field-test switch before step 6 settles it.
+    public static let fieldTestMethod: Method = .bounceOther
+
+    public static var effectiveMethod: Method? { appMethod ?? (WritePolicy.fieldTestOverride ? fieldTestMethod : nil) }
+
     /// Seconds between disconnecting a device and connecting it again.
     public static let bounceGap: Double = 3
     /// How long `drop-self` and `close-link` leave this host off in the probe.

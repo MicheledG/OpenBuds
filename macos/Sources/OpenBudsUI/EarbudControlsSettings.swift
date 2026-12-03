@@ -18,15 +18,17 @@ public struct EarbudControls {
     public var finding: FindEarbuds?
     /// Connected to a verified model with settings writes enabled.
     public var canChange: Bool
-    /// The equalizer write is enabled (field-test switch until verified).
+    /// The equalizer preset write is enabled.
     public var canSetEqualizer: Bool
+    /// The custom curve write is enabled (field-test switch until verified).
+    public var canSetCustomEqualizer: Bool
     public var apply: (SettingsWrite) -> Void
     public var setDevice: (MultipointState.Entry, Bool) -> Void
     public var startFinding: (FindEarbuds) -> Void
     public var stopFinding: () -> Void
 
     public init(settings: EarbudSettings?, devices: [MultipointState.Entry] = [], hostKnown: Bool = false,
-                finding: FindEarbuds? = nil, canChange: Bool, canSetEqualizer: Bool = false,
+                finding: FindEarbuds? = nil, canChange: Bool, canSetEqualizer: Bool = false, canSetCustomEqualizer: Bool = false,
                 apply: @escaping (SettingsWrite) -> Void = { _ in },
                 setDevice: @escaping (MultipointState.Entry, Bool) -> Void = { _, _ in },
                 startFinding: @escaping (FindEarbuds) -> Void = { _ in },
@@ -37,6 +39,7 @@ public struct EarbudControls {
         self.finding = finding
         self.canChange = canChange
         self.canSetEqualizer = canSetEqualizer
+        self.canSetCustomEqualizer = canSetCustomEqualizer
         self.apply = apply
         self.setDevice = setDevice
         self.startFinding = startFinding
@@ -100,7 +103,8 @@ public struct EarbudSettingsSection: View {
                     if controls.canSetEqualizer {
                         Picker(selection: equalizer(position)) {
                             ForEach(Equalizer.presets) { Text($0.title).tag($0.id) }
-                            if Equalizer.preset(id: position) == nil { Text("Custom").tag(position) }
+                            Text("Custom").tag(Equalizer.customPosition)
+                            if Equalizer.preset(id: position) == nil && position != Equalizer.customPosition { Text("Other").tag(position) }
                         } label: {
                             SettingsLabel("Equalizer", symbol: "slider.vertical.3", color: .indigo,
                                           detail: "The earbuds' own sound presets.")
@@ -110,8 +114,20 @@ public struct EarbudSettingsSection: View {
                             Text(Equalizer.preset(id: position)?.title ?? "Custom").foregroundStyle(.secondary)
                         } label: {
                             SettingsLabel("Equalizer", symbol: "slider.vertical.3", color: .indigo,
-                                          detail: "Changing the preset from OpenBuds is still being tested.")
+                                          detail: "The earbuds' own sound presets.")
                         }
+                    }
+                    if position == Equalizer.customPosition {
+                        CustomEqualizerBands(gains: s.customEqualizerGains ?? Array(repeating: 0, count: Equalizer.customBands.count),
+                                             enabled: controls.canSetCustomEqualizer) { gains in
+                            controls.apply(.customEqualizer(gains: gains, hearID: s.hearID))
+                        }
+                    }
+                } footer: {
+                    if position == Equalizer.customPosition && !controls.canSetCustomEqualizer {
+                        Text("Changing the custom curve from OpenBuds is still being tested.")
+                            .font(PanelFont.secondary)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .disabled(!controls.canChange)
@@ -121,9 +137,15 @@ public struct EarbudSettingsSection: View {
 
     private func equalizer(_ position: UInt16) -> Binding<UInt16> {
         let hearID = controls.settings?.hearID ?? Equalizer.HearID()
+        let custom = controls.settings?.customEqualizerGains ?? Array(repeating: 0, count: Equalizer.customBands.count)
         return Binding(get: { position }, set: { id in
-            guard Equalizer.preset(id: id) != nil, id != position else { return }
-            controls.apply(.equalizer(presetID: id, hearID: hearID))
+            guard id != position else { return }
+            if id == Equalizer.customPosition {
+                guard controls.canSetCustomEqualizer else { return }
+                controls.apply(.customEqualizer(gains: custom, hearID: hearID))
+            } else if Equalizer.preset(id: id) != nil {
+                controls.apply(.equalizer(presetID: id, hearID: hearID))
+            }
         })
     }
 
@@ -133,6 +155,67 @@ public struct EarbudSettingsSection: View {
             get: { s?.autoPowerOffEnabled == true ? (s?.autoPowerOffMinutes ?? 0) : 0 },
             set: { controls.apply(.autoPowerOff(minutes: $0 == 0 ? nil : $0)) }
         )
+    }
+}
+
+/// The custom curve's eight bands as vertical sliders, in the manner of the
+/// system's equalizers. A band is written when its slider is let go.
+struct CustomEqualizerBands: View {
+    let gains: [Float]
+    let enabled: Bool
+    let write: ([Float]) -> Void
+    @State private var editing: [Float]?
+
+    var body: some View {
+        let shown = editing ?? gains
+        VStack(spacing: 4) {
+            HStack(alignment: .bottom, spacing: 0) {
+                VStack {
+                    Text("+6 dB")
+                    Spacer()
+                    Text("0")
+                    Spacer()
+                    Text("−6 dB")
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .frame(height: 120)
+                ForEach(Equalizer.customBands.indices, id: \.self) { i in
+                    VStack(spacing: 4) {
+                        Slider(value: band(i, shown), in: -Double(Equalizer.customRange)...Double(Equalizer.customRange), step: 0.5) { active in
+                            if !active, let edited = editing {
+                                editing = nil
+                                write(edited)
+                            }
+                        }
+                        .controlSize(.small)
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: 120, height: 24)
+                        .frame(width: 34, height: 120)
+                        .accessibilityLabel(Self.label(Equalizer.customBands[i]))
+                        .accessibilityValue(String(format: "%+.1f decibels", shown[i]))
+                        Text(Self.label(Equalizer.customBands[i]))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .disabled(!enabled)
+    }
+
+    private func band(_ i: Int, _ shown: [Float]) -> Binding<Double> {
+        Binding(get: { Double(shown[i]) }, set: { value in
+            var next = editing ?? gains
+            next[i] = Float((value * 2).rounded() / 2)
+            editing = next
+        })
+    }
+
+    static func label(_ hz: Float) -> String {
+        hz >= 1000 ? String(format: hz.truncatingRemainder(dividingBy: 1000) == 0 ? "%.0fk" : "%.1fk", hz / 1000) : String(format: "%.0f", hz)
     }
 }
 

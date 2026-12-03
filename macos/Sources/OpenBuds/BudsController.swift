@@ -238,6 +238,67 @@ final class BudsController: NSObject, ObservableObject {
         scheduleDevicesRefresh(after: [3, 8])
     }
 
+    // MARK: Switch audio and disconnect this Mac (adr/0014-switch-audio-and-disconnect-this-device.md)
+
+    /// The other connected device the audio can move to: offered when this
+    /// Mac's entry is known, exactly one other device is connected, and that
+    /// one is not already playing. Nil while no switch method is enabled.
+    var switchTarget: MultipointState.Entry? {
+        guard canChangeSettings, AudioSwitch.effectiveMethod != nil, multipoint.hostKnown else { return nil }
+        let others = multipoint.devices.filter { $0.isConnected && !$0.isHost }
+        guard others.count == 1, !others[0].isPlaying else { return nil }
+        return others[0]
+    }
+
+    /// The other connected device that keeps the earbuds when this Mac disconnects.
+    var otherConnectedDevice: MultipointState.Entry? {
+        multipoint.devices.first { $0.isConnected && !$0.isHost }
+    }
+
+    private var switchSteps: [AudioSwitch.Step] = []
+
+    /// Pauses here, then runs the switch sequence towards `target`.
+    func switchAudio(to target: MultipointState.Entry) {
+        guard let method = AudioSwitch.effectiveMethod, let current = switchTarget, current.address == target.address,
+              let host = multipoint.devices.first(where: \.isHost) else { return }
+        if host.isPlaying { MediaKeys.playPause() }
+        switchSteps = AudioSwitch.steps(method, host: host.address, other: target.address)
+        runSwitchStep()
+    }
+
+    private func runSwitchStep() {
+        guard !switchSteps.isEmpty else {
+            scheduleDevicesRefresh(after: [2, 6])
+            return
+        }
+        let step = switchSteps.removeFirst()
+        var delay: TimeInterval = 0.3
+        switch step {
+        case .send(let write):
+            do { try connection?.send(write.packet) } catch { switchSteps = []; return }
+        case .wait(let seconds):
+            delay = seconds
+        case .closeHostLink:
+            disconnectThisMac()
+        case .reopenHostLink:
+            connect()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            MainActor.assumeIsolated { self?.runSwitchStep() }
+        }
+    }
+
+    /// Closes this Mac's link to the earbuds, as the Bluetooth menu's
+    /// Disconnect does. Another connected device keeps them.
+    func disconnectThisMac() {
+        guard status == .connected || status == .connecting,
+              let device = Earbuds.pairedCandidates().first(where: { $0.isConnected() }) else { return }
+        stopFinding()
+        connection?.close()
+        channelClosed()
+        _ = device.closeConnection()
+    }
+
     func requestDevices() {
         guard status == .connected, profile?.support == .verified else { return }
         try? connection?.send(Packet(direction: .outbound, command: Multipoint.activeSourceCommand))

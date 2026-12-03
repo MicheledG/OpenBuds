@@ -74,6 +74,16 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             self?.closePanel()
             MediaKeys.openPermissionSettings()
         }
+        actions.switchAudio = { [weak self] in
+            guard let self, let target = self.controller.switchTarget else { return }
+            self.closePanel()
+            self.controller.switchAudio(to: target)
+        }
+        actions.disconnect = { [weak self] in
+            guard let self else { return }
+            self.closePanel()
+            self.confirmDisconnect()
+        }
         actions.quit = { NSApp.terminate(nil) }
         actions.close = { [weak self] in self?.closePanel() }
 
@@ -446,6 +456,23 @@ extension MenuBarController {
 }
 
 /// Feeds the controller's state to the panel and reports the panel's size.
+extension MenuBarController {
+    /// Disconnects this Mac; asks first when another device would take over the audio.
+    func confirmDisconnect() {
+        if let other = controller.otherConnectedDevice {
+            let alert = NSAlert()
+            alert.messageText = "Disconnect \(controller.deviceName) from this Mac?"
+            let name = other.name.isEmpty ? "The other connected device" : other.name
+            alert.informativeText = "\(name) keeps the earbuds and takes over the audio."
+            alert.addButton(withTitle: "Disconnect")
+            alert.addButton(withTitle: "Cancel")
+            NSApp.activate(ignoringOtherApps: true)
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        controller.disconnectThisMac()
+    }
+}
+
 struct PanelHost: View {
     @ObservedObject var controller: BudsController
     let actions: PanelActions
@@ -456,6 +483,7 @@ struct PanelHost: View {
 
     private var model: PanelModel {
         var model = controller.panelModel
+        model.switchTarget = controller.switchTarget?.name
         if (pauseMediaDuringCalls || resumeFromCase) && !permissions.mediaKeysAllowed {
             model.permissionNeeded = MediaKeys.permissionName
         }
@@ -556,6 +584,7 @@ struct EarbudControlsHost<Pane: View>: View {
             finding: controller.finding,
             canChange: controller.canChangeSettings,
             canSetEqualizer: controller.canChangeSettings && WritePolicy.equalizerWritesEnabled,
+            canSetCustomEqualizer: controller.canChangeSettings && WritePolicy.customEqualizerWritesEnabled,
             apply: { controller.apply($0) },
             setDevice: { controller.setDevice($0, connected: $1) },
             startFinding: { controller.startFinding($0) },

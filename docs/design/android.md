@@ -106,6 +106,20 @@ default policy simply shows nothing.
   noise cancelling and transparency (Settings). Disconnected: connects.
 - Long press: the main activity declares `ACTION_QS_TILE_PREFERENCES`, so a
   long press opens OpenBuds on its settings screen instead of App info.
+- Freshness: while listening the tile collects the shared state and renders
+  every change, so a push or a state read that lands with the shade open
+  shows at once. It keeps no value of its own.
+
+## Devices card
+
+- This phone's row has Disconnect: the earbuds' own disconnect (`0b 81`)
+  with the phone's entry, since Android has no public call that drops one
+  audio device. When another device is connected a dialog says it takes over
+  the audio first. When the phone's entry cannot be matched (by the adapter
+  name), the button opens the Bluetooth settings instead.
+- "Switch audio to <device>" when one other device is connected and not
+  playing: pauses here with the pause media key and runs the switch
+  sequence (shown only once a sequence is proven).
 
 ## Widgets (Glance)
 
