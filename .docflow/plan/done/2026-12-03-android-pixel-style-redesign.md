@@ -32,3 +32,12 @@ Builds on [0003 — Android quick controls](../../adr/0003-android-quick-control
   published by the release workflow.
 - Owner's field checks listed in the PR (presence, sheet, Live Update while
   the case charges, calls, a day's battery use with the earbuds connected).
+
+---
+
+Shipped 2026-12-03 in PR #13, fast-forwarded to `main` at
+`d2d936db55c510d94114a86f36503c6f37ba5eb8` (CI green on the same tree).
+Released as `android-v0.2.0`. ADR 0009 and ADR 0010 stay Proposed until the
+owner accepts them; open field checks (presence, sheet, Live Update while
+charging, calls, a day's battery use with the earbuds connected) are listed
+in the PR.
