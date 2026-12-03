@@ -90,6 +90,9 @@ Source of truth: `docs/protocol/soundcore-d1206.md`. Summary:
 - **Writes**: `06 81` with the last `06 01` body, changing only byte 0 or
   the level nibble; `01 81` + one byte for wearing detection ("Pause when
   removed").
+- **Wearing detection readback**: state entry 27, byte 1 (`01` on, `00`
+  off); when a state lacks entry 27 the apps send `41 08 08` and read the
+  answer `08 01` / `08 00`. Entry 58 is not the setting.
 
 How it was verified, in order:
 
@@ -102,7 +105,9 @@ How it was verified, in order:
 3. **Field tests with explicit `--allow-write`**, one command at a time,
    reading the state back after each: NC level 5→3→5 (2026-12-02 12:09),
    mode NC→transparency→normal→NC (16:23), wearing detection off/on (the
-   effect on playback observed). Every result is a table in the protocol
+   effect on playback observed), then the wearing readback: entry 27
+   byte 1 flipped with each write and nothing else changed (probe-plan
+   step 2d). Every result is a table in the protocol
    doc. Only after a field test passed was a write turned on by default in
    the apps.
 4. Shared vectors and unit tests on both platforms for every decoded packet
@@ -179,8 +184,8 @@ Never print, commit or paste any value.
 
 | Platform | Latest | Highlights |
 |---|---|---|
-| macOS | see `gh release list` | 0.1.x MVP menu; 0.2.0 system-style panel, presence icon, app icon, call handling, self-signed release certificate; 0.2.1 Liquid Glass app icon from CI; later: panel polish and the "Pause when removed" toggle |
-| Android | see `gh release list` | 0.1.x MVP tile, widget, notification; 0.2.0 Pixel-style redesign (presence, connect sheet, Live Update, widgets, calls, no polling) |
+| macOS | see `gh release list` | 0.1.x MVP menu; 0.2.0 system-style panel, presence icon, app icon, call handling, self-signed release certificate; 0.2.1 Liquid Glass app icon from CI; then panel polish (right-click menu, toggle on click) and the "Pause when removed" switch read from the earbuds |
+| Android | see `gh release list` | 0.1.x MVP tile, widget, notification; 0.2.0 Pixel-style redesign (presence, connect sheet, Live Update, widgets, calls, no polling); then the "Pause when removed" switch read from the earbuds |
 
 ## 8. Open work (plan queue)
 
