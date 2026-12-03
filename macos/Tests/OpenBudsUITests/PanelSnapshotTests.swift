@@ -37,6 +37,11 @@ final class PanelSnapshotTests: XCTestCase {
     static let fixtures: [(String, PanelModel)] = [
         ("connected-nc", model(.connected, state(left: 90, right: 80, mode: .noiseCanceling))),
         ("connected-transparency-right-in-case", model(.connected, state(left: 90, right: nil, mode: .transparency, charging: true))),
+        ("permission-needed", {
+            var m = model(.connected, state(left: 90, right: 80, mode: .noiseCanceling))
+            m.permissionNeeded = "Device Control and Data Access"
+            return m
+        }()),
         ("disconnected", model(.disconnected, nil)),
         ("not-paired", model(.noEarbuds, nil)),
     ]
@@ -62,7 +67,7 @@ final class PanelSnapshotTests: XCTestCase {
 
     func testConnectedPanelIsTallerThanDisconnected() throws {
         let connected = try render(PanelView(model: Self.fixtures[0].1, actions: PanelActions()), dark: false, backdrop: false)
-        let disconnected = try render(PanelView(model: Self.fixtures[2].1, actions: PanelActions()), dark: false, backdrop: false)
+        let disconnected = try render(PanelView(model: Self.fixtures[3].1, actions: PanelActions()), dark: false, backdrop: false)
         XCTAssertGreaterThan(connected.size.height, disconnected.size.height + 150)
     }
 

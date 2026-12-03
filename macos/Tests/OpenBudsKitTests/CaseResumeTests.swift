@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// docs/design/resume-from-case.md: the resume rules.
+// adr/0011-resume-playback-when-a-bud-goes-into-the-case.md: the resume rules.
+// The Android CaseResumeTest runs the same cases.
 
 import XCTest
 @testable import OpenBudsKit
@@ -19,8 +20,9 @@ final class CaseResumeTests: XCTestCase {
     func testResumesOnceWhenTheRemovedBudGoesIntoTheCase() {
         var machine = playingWithBothOut()
         machine.budSignal(at: at(10))
-        machine.playback(false, at: at(11))
         XCTAssertTrue(machine.isArmed)
+        machine.playback(false, at: at(11))
+        XCTAssertTrue(machine.pauseSeen)
         XCTAssertTrue(machine.presence(.rightOnly, at: at(40)))
         XCTAssertFalse(machine.isArmed)
         XCTAssertFalse(machine.presence(.rightOnly, at: at(41)))
@@ -30,15 +32,31 @@ final class CaseResumeTests: XCTestCase {
         var machine = playingWithBothOut()
         machine.playback(false, at: at(10))
         machine.budSignal(at: at(12))
+        XCTAssertTrue(machine.isArmed)
         XCTAssertTrue(machine.presence(.leftOnly, at: at(20)))
     }
 
-    func testAPauseFarFromABudSignalIsTheUsers() {
+    /// Apps that keep their audio output running for a while after a pause.
+    func testALateStopStillCountsAsThePause() {
         var machine = playingWithBothOut()
         machine.budSignal(at: at(10))
-        machine.playback(false, at: at(14))
+        machine.playback(false, at: at(25))
+        XCTAssertTrue(machine.presence(.rightOnly, at: at(40)))
+    }
+
+    func testNoResumeWhenTheOutputNeverStopped() {
+        var machine = playingWithBothOut()
+        machine.budSignal(at: at(10))
+        XCTAssertFalse(machine.presence(.rightOnly, at: at(40)))
         XCTAssertFalse(machine.isArmed)
-        XCTAssertFalse(machine.presence(.rightOnly, at: at(20)))
+    }
+
+    func testAPauseLongBeforeABudSignalIsTheUsers() {
+        var machine = playingWithBothOut()
+        machine.playback(false, at: at(10))
+        machine.budSignal(at: at(30))
+        XCTAssertFalse(machine.isArmed)
+        XCTAssertFalse(machine.presence(.rightOnly, at: at(40)))
     }
 
     func testDoesNotResumeAfterTwoMinutes() {
@@ -53,6 +71,7 @@ final class CaseResumeTests: XCTestCase {
         machine.budSignal(at: at(10))
         machine.playback(false, at: at(10))
         machine.playback(true, at: at(20))
+        XCTAssertFalse(machine.isArmed)
         machine.playback(false, at: at(30))
         XCTAssertFalse(machine.presence(.rightOnly, at: at(40)))
     }
@@ -65,7 +84,7 @@ final class CaseResumeTests: XCTestCase {
         XCTAssertFalse(machine.presence(.rightOnly, at: at(25)))
     }
 
-    func testNeedsBothBudsOutWhenPaused() {
+    func testNeedsBothBudsOutWhenTheBudLeavesTheEar() {
         var machine = CaseResume()
         _ = machine.presence(.leftOnly, at: at(0))
         machine.playback(true, at: at(0))
@@ -75,11 +94,35 @@ final class CaseResumeTests: XCTestCase {
         XCTAssertFalse(machine.presence(.inCase, at: at(20)))
     }
 
-    func testStoppingWithoutHavingPlayedDoesNotArm() {
+    func testNothingPlayedNothingArmed() {
         var machine = CaseResume()
         _ = machine.presence(.both, at: at(0))
         machine.budSignal(at: at(10))
         machine.playback(false, at: at(10))
         XCTAssertFalse(machine.isArmed)
+    }
+
+    /// The case push and the state read that shows the bud in the case come
+    /// after the ear push; a second signal while armed changes nothing.
+    func testASecondSignalWhileArmedKeepsTheArming() {
+        var machine = playingWithBothOut()
+        machine.budSignal(at: at(10), detail: "01 bc")
+        machine.playback(false, at: at(11))
+        machine.budSignal(at: at(30), detail: "01 02")
+        XCTAssertTrue(machine.presence(.leftOnly, at: at(31)))
+    }
+
+    func testEveryStepIsNoted() {
+        var lines: [String] = []
+        var machine = CaseResume()
+        machine.onNote = { lines.append($0) }
+        _ = machine.presence(.both, at: at(0))
+        machine.playback(true, at: at(0))
+        machine.budSignal(at: at(10), detail: "01 bc")
+        machine.playback(false, at: at(11))
+        _ = machine.presence(.rightOnly, at: at(20))
+        XCTAssertTrue(lines.contains { $0.hasPrefix("armed: bud signal 01 bc while media played") }, "\(lines)")
+        XCTAssertTrue(lines.contains { $0.hasPrefix("pause seen") }, "\(lines)")
+        XCTAssertTrue(lines.last?.hasSuffix("right still out: resume") == true, "\(lines)")
     }
 }

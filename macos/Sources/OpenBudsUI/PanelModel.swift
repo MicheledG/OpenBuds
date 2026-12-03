@@ -20,6 +20,8 @@ public struct PanelModel: Equatable {
     public var lastUpdate: Date?
     public var isRefreshing: Bool
     public var availability: MenuAvailability
+    /// The media key permission's name when it is needed but off, else nil.
+    public var permissionNeeded: String?
 
     public init(
         deviceName: String = "soundcore Liberty Buds 2",
@@ -65,6 +67,7 @@ public struct PanelActions {
     public var refresh: () -> Void = {}
     public var openBluetoothSettings: () -> Void = {}
     public var openSettings: () -> Void = {}
+    public var openPermissionSettings: () -> Void = {}
     public var quit: () -> Void = {}
     public var close: () -> Void = {}
 

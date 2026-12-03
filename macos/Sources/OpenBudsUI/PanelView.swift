@@ -23,6 +23,9 @@ public struct PanelView: View {
                 .padding(.bottom, 6)
                 .accessibilityAddTraits(.isHeader)
             deviceRow
+            if let name = model.permissionNeeded {
+                PermissionBanner(name: name, open: actions.openPermissionSettings)
+            }
             if let state = model.liveState {
                 PanelDivider()
                 batterySection(state)
@@ -203,6 +206,39 @@ struct WearingRow: View {
         .padding(.horizontal, PanelMetrics.inset)
         .padding(.vertical, 3)
         .frame(width: PanelMetrics.width)
+    }
+}
+
+/// Shown when pausing or resuming media is on but OpenBuds may not press the
+/// play/pause key.
+struct PermissionBanner: View {
+    let name: String
+    let open: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Permission needed").font(PanelFont.row.weight(.semibold))
+                    Text(PermissionCopy.detail(name))
+                        .font(PanelFont.secondary)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Button("Open Settings…", action: open)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .padding(.leading, 24)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, PanelMetrics.inset - 4)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 }
 

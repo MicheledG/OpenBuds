@@ -78,7 +78,8 @@ object BudsController {
     private var sheetShown = false
     private val calls = CallTransparency()
     private var audioListener: AudioManager.OnModeChangedListener? = null
-    private val caseResume = CaseResume()
+    private const val RESUME_TAG = "OpenBuds/resume"
+    private val caseResume = CaseResume().apply { onNote = { Log.i(RESUME_TAG, it) } }
     private var playbackCallback: AudioManager.AudioPlaybackCallback? = null
     private var playbackJob: Job? = null
     private var shownPresence: DevicePresence? = null
@@ -158,7 +159,8 @@ object BudsController {
             onPacket = { packet ->
                 scope.launch {
                     if (packet.command == Command.WearUpdate || packet.command == Command.TwsUpdate) {
-                        caseResume.budSignal(SystemClock.elapsedRealtime())
+                        val body = packet.body.joinToString(" ") { "%02x".format(it.toInt() and 0xff) }
+                        caseResume.budSignal(SystemClock.elapsedRealtime(), "${packet.command} [$body]")
                     }
                     // A bud went in or out of an ear: stop the find sound.
                     if (packet.command == Command.WearUpdate) stopFinding()
@@ -480,7 +482,7 @@ object BudsController {
         playbackCallback?.let(audio::unregisterAudioPlaybackCallback)
         playbackCallback = null
         playbackJob?.cancel()
-        caseResume.reset()
+        caseResume.reset(if (enabled) "watching playback again" else "not watching playback")
         if (!enabled || connection == null) return
         val callback = object : AudioManager.AudioPlaybackCallback() {
             override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) = samplePlayback()
@@ -503,9 +505,14 @@ object BudsController {
     private fun presenceChanged(presence: DevicePresence) {
         if (presence == shownPresence) return
         shownPresence = presence
-        val resume = caseResume.presence(presence, SystemClock.elapsedRealtime())
-        if (!resume || !AppSettings.settings.value.resumeFromCase || calls.phase != CallTransparency.Phase.Idle) return
-        if (!MediaPauser.isPlaying(app)) MediaPauser.playPausedSession(app)
+        if (!caseResume.presence(presence, SystemClock.elapsedRealtime())) return
+        when {
+            !AppSettings.settings.value.resumeFromCase -> Log.i(RESUME_TAG, "not resumed: Resume playback is off in Settings")
+            calls.phase != CallTransparency.Phase.Idle -> Log.i(RESUME_TAG, "not resumed: a call or recording is in progress")
+            MediaPauser.isPlaying(app) -> Log.i(RESUME_TAG, "not resumed: media is playing")
+            !MediaPauser.hasSessionAccess(app) -> Log.w(RESUME_TAG, "not resumed: notification access is off for OpenBuds")
+            else -> MediaPauser.playPausedSession(app)
+        }
     }
 
     // The connect sheet: once per connection, when the first state arrives.

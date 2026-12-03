@@ -76,8 +76,9 @@ final class BudsController: NSObject, ObservableObject {
     /// Called after the user picks a mode in the menu (not for automatic changes).
     var onUserModeChange: (() -> Void)?
 
-    /// Called on a bud signal: the in/out-of-ear push (01 bc) or the case push (01 02).
-    var onBudSignal: (() -> Void)?
+    /// Called on a bud signal: the in/out-of-ear push (01 bc) or the case push
+    /// (01 02), with the command and body bytes for the log (no identifiers).
+    var onBudSignal: ((String) -> Void)?
 
     /// The Bluetooth address of the earbuds in use, for matching audio devices.
     private(set) var deviceAddress: String?
@@ -416,7 +417,7 @@ final class BudsController: NSObject, ObservableObject {
 
     private func handle(_ packet: Packet) {
         if packet.command == .wearUpdate || packet.command == .twsUpdate {
-            onBudSignal?()
+            onBudSignal?("\(packet.command) [\(packet.body.map { String(format: "%02x", $0) }.joined(separator: " "))]")
         }
         // A bud went in or out of an ear: stop the find sound.
         if packet.command == .wearUpdate { stopFinding() }

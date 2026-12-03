@@ -41,21 +41,27 @@ are in docs/design/resume-from-case.md.
 
 ## Acceptance criteria
 
-1. Playback that stops within 3 s of a bud signal (the `01 bc` in/out-of-ear
-   push or the `01 02` case push), with both buds out of the case, arms the
-   resume.
+1. A bud signal (the `01 bc` in/out-of-ear push or the `01 02` case push)
+   while both buds are out of the case and media plays (or played up to 2 s
+   before), or a playback stop within 10 s of a bud signal, arms the resume.
 2. Armed, a change from both buds out to exactly one bud out within 2 minutes
-   resumes playback once, only if nothing is playing at that moment.
-3. Playback starting while armed, both buds going into the case, the link
-   dropping, or 2 minutes passing disarm it.
+   resumes playback once, only if playback was seen to stop after arming and
+   nothing is playing at that moment.
+3. Playback starting again after the pause, both buds going into the case,
+   the link dropping, or 2 minutes passing disarm it.
 4. No resume during a call or recording handled by the microphone behaviour
    (adr/0008-transparency-and-pause-while-the-microphone-is-in-use.md).
-5. macOS resumes with the play/pause media key (Accessibility permission) and
-   only while the earbuds are the default output; Android plays the most
-   recent paused media session (notification access) and does nothing
-   without that access.
-6. A "Resume playback" switch, on by default, in Settings on both apps.
+5. macOS resumes with the play/pause media key and only while the earbuds are
+   the default output; Android plays the most recent paused media session
+   (notification access) and does nothing without that access.
+6. A "Resume playback" switch, on by default, in Settings on both apps. When
+   the permission the resume needs is off (macOS: Accessibility, named
+   "Device Control and Data Access" from macOS 27), the panel and Settings
+   say so and open the right Settings pane.
 7. The same state machine and tests on both platforms (`CaseResume`).
+8. Every rule step and the final decision with its reason are logged
+   (macOS: subsystem `io.github.micheledg.openbuds`, category `resume`;
+   Android: tag `OpenBuds/resume`), without device identifiers.
 
 ## Out of scope
 
@@ -66,8 +72,8 @@ are in docs/design/resume-from-case.md.
 
 ## Open questions
 
-- How long macOS apps keep their audio output running after a pause; if
-  longer than 3 s, the pause is not recognised (field check in the design note).
+- How long macOS apps (Music, browsers) keep their audio output running
+  after a pause; the field check in the design note measures it.
 
 ## References
 
@@ -80,6 +86,7 @@ are in docs/design/resume-from-case.md.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-03 | r1 | claude (worker) | Initial draft from the owner's field finding. |
+| 2026-12-03 | r2 | claude (worker) | 0.2.2 field check: the permission was off. Arm on the bud signal while playing, accept a late pause (criteria 1–2), permission notice (criterion 6), logging (criterion 8). |
 
 ## Approvals
 
