@@ -6,9 +6,13 @@
 // (https://github.com/Omega-Destroyer/PairFree, GPL-3.0, Copyright
 // Omega-Destroyer and contributors): SoundcoreNormalizedEq.kt and
 // data/soundcore/eq_filters.json table "d1206", which it read from the vendor
-// app's own tables. Not yet tried on our earbuds: the write stays behind the
-// field-test switch until probe plan step 5 passes.
-// See adr/0013-equalizer-presets-touch-sensitivity-and-in-ear-sound.md.
+// app's own tables. The presets passed probe plan step 5 (2026-12-03): entry
+// 11 reads the preset back and entry 52 the filters it applied. The custom
+// curve (position fe fe, eight peaking filters at 100 Hz to 12.8 kHz, Q 0.7,
+// from PairFree's SoundcoreNormalizedEq.kt) is not tried yet and stays behind
+// the field-test switch until probe plan step 7 passes.
+// See adr/0013-equalizer-presets-touch-sensitivity-and-in-ear-sound.md and
+// adr/0015-custom-equalizer.md.
 
 public struct EqualizerPreset: Equatable, Sendable, Identifiable {
     public struct Filter: Equatable, Sendable {
@@ -79,6 +83,42 @@ public enum Equalizer {
         return out
     }
 
+    /// The custom curve's bands (Hz), its Q and its gain range (dB each way).
+    public static let customBands: [Float] = [100, 200, 400, 800, 1600, 3200, 6400, 12800]
+    public static let customQ: Float = 0.7
+    public static let customRange: Float = 6
+
+    /// Gains within the range, in half-dB steps, one per band.
+    public static func isValidCustom(gains: [Float]) -> Bool {
+        gains.count == customBands.count && gains.allSatisfy { abs($0) <= customRange && ($0 * 2).rounded() == $0 * 2 }
+    }
+
+    public static func customBody(gains: [Float], hearID: HearID) -> [UInt8] {
+        let filters = zip(customBands, gains).map { EqualizerPreset.Filter(1, $1, $0, customQ) }
+        return body(EqualizerPreset(id: customPosition, title: "Custom", filters: filters), hearID: hearID)
+    }
+
+    /// A filter list: count, then 13 bytes a filter (type, gain, Hz, Q as
+    /// little-endian floats). The write's tail, and state entry 52, which
+    /// holds the filters the earbuds applied.
+    public static func filters(countAndFilters v: [UInt8]) -> [EqualizerPreset.Filter]? {
+        guard let count = v.first, v.count == 1 + Int(count) * 13 else { return nil }
+        func float(_ at: Int) -> Float {
+            Float(bitPattern: UInt32(v[at]) | UInt32(v[at + 1]) << 8 | UInt32(v[at + 2]) << 16 | UInt32(v[at + 3]) << 24)
+        }
+        return (0..<Int(count)).map { i in
+            let at = 1 + i * 13
+            return EqualizerPreset.Filter(v[at], float(at + 1), float(at + 5), float(at + 9))
+        }
+    }
+
+    /// The custom gains in state entry 52, when it holds a curve on the custom bands.
+    public static func customGains(entry52 v: [UInt8]?) -> [Float]? {
+        guard let v, let filters = filters(countAndFilters: v), filters.count == customBands.count,
+              zip(filters, customBands).allSatisfy({ $0.type == 1 && $0.hz == $1 && $0.q == customQ }) else { return nil }
+        return filters.map(\.gainDb)
+    }
+
     /// The preset position entry 11 reports.
     public static func position(entry11 v: [UInt8]?) -> UInt16? {
         guard let v, v.count >= 2 else { return nil }
@@ -87,9 +127,14 @@ public enum Equalizer {
 }
 
 extension WritePolicy {
-    /// Not yet tried on the earbuds: off until the field test (probe plan
-    /// step 5) shows a preset applied and read back.
-    public static let equalizerWritesEnabledByDefault = false
+    /// Probe plan step 5 (2026-12-03): Powerful Bass and Soundcore Signature
+    /// were applied and read back from entries 11 and 52.
+    public static let equalizerWritesEnabledByDefault = true
 
     public static var equalizerWritesEnabled: Bool { equalizerWritesEnabledByDefault || fieldTestOverride }
+
+    /// The custom curve: off until probe plan step 7 reads one back.
+    public static let customEqualizerWritesEnabledByDefault = false
+
+    public static var customEqualizerWritesEnabled: Bool { customEqualizerWritesEnabledByDefault || fieldTestOverride }
 }

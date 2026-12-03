@@ -298,7 +298,12 @@ apps. Buds in the ears, music playing, menu bar app quit for 1–3; from
    bud in (no sound), and on again. Each control should follow.
 5. On the Pixel, OpenBuds 0.5.0: the same two controls on the home screen.
 
-Result: not run yet.
+Result (2026-12-03, items 1–3): `send eq bass` and `send eq signature`
+each printed `RESULT: the state shows the write`. Entry 11 read `02 00` and
+`00 00`, and entry 52 changed with them: it holds the filters the earbuds
+applied (a count, then 13 bytes a filter, as in the write), exactly the
+preset's. Before the first write it held two flat filters at 1 kHz. The apps
+now offer the presets. Items 4–5 not reported yet.
 
 
 ## Step 6 — switch the audio to the other device, and disconnect this Mac
@@ -327,5 +332,30 @@ output; addresses are masked.
 For each, note the RESULT line, where the audio played afterwards, whether
 the Pixel resumed on its own or needed a tap, and, for 5 and 6, whether the
 Pixel took the audio while the Mac was off.
+
+Result: not run yet.
+
+## Step 7 — custom equalizer curve
+
+The custom curve is the same `03 8a` write with position `fe fe` and eight
+peaking filters at 100, 200, 400, 800, 1600, 3200, 6400 and 12800 Hz, Q 0.7
+(PairFree, from the vendor app). The gain range the earbuds accept is not
+known; OpenBuds sends -6 to 6 dB in 0.5 dB steps. The apps keep it behind
+the field-test switch until this step passes. Buds in, music playing, menu
+bar app quit, from `macos/`.
+
+1. `swift run openbuds-probe send eq custom 3,2,0,0,0,0,1.5,2` — dry run:
+   prints entries 11, 51 and 52 and the packet.
+2. `swift run openbuds-probe send eq custom 3,2,0,0,0,0,1.5,2 --allow-write --dump`
+   — expected: acknowledged, entry 11 `fe fe`, entry 52 eight filters with
+   these gains, `RESULT: the state shows the write`, a little more bass and
+   treble.
+3. `swift run openbuds-probe send eq custom -6,-6,0,0,0,0,6,6 --allow-write`
+   — the range ends: clearly thinner, brighter sound. Note whether it
+   distorts.
+4. Open the vendor app (Mac app quit, the vendor app on the phone): does it
+   show the custom curve the probe wrote? Then quit it again.
+5. `swift run openbuds-probe send eq signature --allow-write` — back to the
+   default.
 
 Result: not run yet.

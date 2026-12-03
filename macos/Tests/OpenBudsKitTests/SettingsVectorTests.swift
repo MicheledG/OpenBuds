@@ -46,6 +46,8 @@ final class SettingsVectorTests: XCTestCase {
         case "sensitivity": return .touchSensitivity(UInt8(v["value"] as! Int))
         case "eq": return .equalizer(presetID: UInt16(v["preset"] as! Int),
                                      hearID: .init(state: UInt8(v["hearIdState"] as! Int), time: UInt32(v["hearIdTime"] as! Int)))
+        case "customEq": return .customEqualizer(gains: (v["gains"] as! [NSNumber]).map(\.floatValue),
+                                                 hearID: .init(state: UInt8(v["hearIdState"] as! Int), time: UInt32(v["hearIdTime"] as! Int)))
         case "disconnect": return .disconnect(address: bytes(v["address"]))
         default: return .connect(address: bytes(v["address"]))
         }
@@ -94,6 +96,7 @@ final class SettingsVectorTests: XCTestCase {
                 XCTAssertEqual(s.autoPowerOffMinutes, e["autoPowerOffMinutes"] as? Int, name)
                 XCTAssertEqual(s.equalizerPosition.map(Int.init), e["equalizerPosition"] as? Int, name)
                 XCTAssertEqual(s.touchSensitivity.map(Int.init), e["touchSensitivity"] as? Int, name)
+                XCTAssertEqual(s.customEqualizerGains, (e["customEqualizerGains"] as? [NSNumber])?.map(\.floatValue), name)
                 let touch = e["touch"] as! [[String: Any]]
                 XCTAssertEqual(s.touch.count, touch.count, name)
                 for t in touch {

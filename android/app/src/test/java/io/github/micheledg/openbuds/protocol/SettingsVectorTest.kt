@@ -51,6 +51,9 @@ class SettingsVectorTest {
         "autoOff" -> SettingsWrite.AutoPowerOff(v.intOrNull("minutes"))
         "sensitivity" -> SettingsWrite.TouchSensitivity(v.getInt("value"))
         "eq" -> SettingsWrite.SetEqualizer(v.getInt("preset"), Equalizer.HearId(v.getInt("hearIdState"), v.getLong("hearIdTime")))
+        "customEq" -> v.getJSONArray("gains").let { a ->
+            SettingsWrite.SetCustomEqualizer((0 until a.length()).map { a.getDouble(it).toFloat() }, Equalizer.HearId(v.getInt("hearIdState"), v.getLong("hearIdTime")))
+        }
         "disconnect" -> SettingsWrite.Disconnect(Hex.decode(v.getString("address")))
         else -> SettingsWrite.Connect(Hex.decode(v.getString("address")))
     }
@@ -114,6 +117,8 @@ class SettingsVectorTest {
             assertEquals(name, e.intOrNull("autoPowerOffMinutes"), s.autoPowerOffMinutes)
             assertEquals(name, e.intOrNull("equalizerPosition"), s.equalizerPosition)
             assertEquals(name, e.intOrNull("touchSensitivity"), s.touchSensitivity)
+            val gains = e.optJSONArray("customEqualizerGains")?.let { a -> (0 until a.length()).map { a.getDouble(it).toFloat() } }
+            assertEquals(name, gains, s.customEqualizerGains)
             val touch = e.getJSONArray("touch")
             assertEquals(name, touch.length(), s.touch.size)
             for (i in 0 until touch.length()) {

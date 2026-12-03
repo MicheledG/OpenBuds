@@ -33,6 +33,8 @@ public struct EarbudSettings: Equatable, Sendable {
     public var equalizerPosition: UInt16?
     /// HearID (entry 51), echoed in the equalizer write.
     public var hearID = Equalizer.HearID()
+    /// The custom curve's gains (entry 52), when the earbuds hold one on the custom bands.
+    public var customEqualizerGains: [Float]?
 
     public struct TouchKey: Hashable, Sendable {
         public var side: SettingsWrite.Side
@@ -87,6 +89,8 @@ public struct EarbudSettings: Equatable, Sendable {
                 found = true
             case 51:
                 hearID = Equalizer.HearID(entry51: v)
+            case 52:
+                customEqualizerGains = Equalizer.customGains(entry52: v)
             case 13...20 where v.count >= 2:
                 let index = Int(e.type - 13)
                 let gesture: SettingsWrite.Gesture = [.single, .double, .triple, .long][index / 2]

@@ -1,5 +1,5 @@
 {
-  "comment": "Liberty Buds 2 (D1206) settings, equalizer and multipoint. Field-tested 2026-12-03 except the equalizer (gated: allowed only with the field-test switch). Addresses and names are fake. Shared by the macOS and Android tests.",
+  "comment": "Liberty Buds 2 (D1206) settings, equalizer and multipoint. Field-tested 2026-12-03 (equalizer presets in probe plan step 5) except the custom equalizer curve (gated: allowed only with the field-test switch). Addresses and names are fake. Shared by the macOS and Android tests.",
   "writes": [
     {
       "name": "find earbuds, left",
@@ -104,7 +104,6 @@
       "preset": 2,
       "hearIdState": 0,
       "hearIdTime": 0,
-      "gated": true,
       "hex": "08ee000000038a4700020000000000000004010000c0400000a0420000003f01000000400000484300002040010000c0bf008002446666a63f010000c03f00c073450000003fcc"
     },
     {
@@ -113,7 +112,6 @@
       "preset": 0,
       "hearIdState": 1,
       "hearIdTime": 16909060,
-      "gated": true,
       "hex": "08ee000000038a3a00000000010403020103020000c03f0060ea453333333f01000040400000f0419a99993e010000803f000048420000803ff8"
     },
     {
@@ -122,8 +120,43 @@
       "preset": 4,
       "hearIdState": 0,
       "hearIdTime": 0,
-      "gated": true,
       "hex": "08ee000000038a4700040000000000000004020000803f00c0f3450000c03f0100000040000070420000003f01000060400000ba430000803f010000404000888c450000c03ff2"
+    },
+    {
+      "name": "custom equalizer, bass and treble lift",
+      "kind": "customEq",
+      "gains": [
+        3,
+        2,
+        0,
+        0,
+        0,
+        0,
+        1.5,
+        2
+      ],
+      "hearIdState": 0,
+      "hearIdTime": 0,
+      "gated": true,
+      "hex": "08ee000000038a7b00fefe0000000000000801000040400000c8423333333f0100000040000048433333333f01000000000000c8433333333f0100000000000048443333333f01000000000000c8443333333f0100000000000048453333333f010000c03f0000c8453333333f0100000040000048463333333f29"
+    },
+    {
+      "name": "custom equalizer at the range ends, HearID echoed",
+      "kind": "customEq",
+      "gains": [
+        -6,
+        -0.5,
+        0,
+        6,
+        0,
+        0,
+        0,
+        0
+      ],
+      "hearIdState": 1,
+      "hearIdTime": 16909060,
+      "gated": true,
+      "hex": "08ee000000038a7b00fefe00010403020108010000c0c00000c8423333333f01000000bf000048433333333f01000000000000c8433333333f010000c040000048443333333f01000000000000c8443333333f0100000000000048453333333f01000000000000c8453333333f0100000000000048463333333f74"
     }
   ],
   "refused": [
@@ -195,7 +228,32 @@
     {
       "command": "038a",
       "body": "fefe00000000000000",
-      "why": "custom equalizer curve"
+      "why": "custom equalizer curve without its eight bands"
+    },
+    {
+      "command": "038a",
+      "body": "fefe00000000000008010000d0400000c8423333333f0100000000000048433333333f01000000000000c8433333333f0100000000000048443333333f01000000000000c8443333333f0100000000000048453333333f01000000000000c8453333333f0100000000000048463333333f",
+      "why": "custom equalizer gain beyond 6 dB"
+    },
+    {
+      "command": "038a",
+      "body": "fefe00000000000008010000a03f0000c8423333333f0100000000000048433333333f01000000000000c8433333333f0100000000000048443333333f01000000000000c8443333333f0100000000000048453333333f01000000000000c8453333333f0100000000000048463333333f",
+      "why": "custom equalizer gain off the half-dB steps"
+    },
+    {
+      "command": "038a",
+      "body": "fefe00000000000008010000803f0000f0423333333f0100000000000048433333333f01000000000000c8433333333f0100000000000048443333333f01000000000000c8443333333f0100000000000048453333333f01000000000000c8453333333f0100000000000048463333333f",
+      "why": "custom equalizer band not on the custom frequencies"
+    },
+    {
+      "command": "038a",
+      "body": "fefe00000000000008010000803f0000c842000000400100000000000048430000004001000000000000c843000000400100000000000048440000004001000000000000c844000000400100000000000048450000004001000000000000c8450000004001000000000000484600000040",
+      "why": "custom equalizer Q other than 0.7"
+    },
+    {
+      "command": "038a",
+      "body": "fefe00000000000008020000803f0000c8423333333f0100000000000048433333333f01000000000000c8433333333f0100000000000048443333333f01000000000000c8443333333f0100000000000048453333333f01000000000000c8453333333f0100000000000048463333333f",
+      "why": "custom equalizer with a shelf filter"
     }
   ],
   "settings": [
@@ -307,6 +365,51 @@
         }
       ],
       "expect": null
+    },
+    {
+      "name": "custom curve in entries 11 and 52",
+      "entries": [
+        {
+          "type": 11,
+          "value": "fefe"
+        },
+        {
+          "type": 52,
+          "value": "0801000040400000c8423333333f0100000040000048433333333f01000000000000c8433333333f0100000000000048443333333f01000000000000c8443333333f0100000000000048453333333f010000c03f0000c8453333333f0100000040000048463333333f"
+        }
+      ],
+      "expect": {
+        "equalizerPosition": 65278,
+        "customEqualizerGains": [
+          3,
+          2,
+          0,
+          0,
+          0,
+          0,
+          1.5,
+          2
+        ],
+        "touch": []
+      }
+    },
+    {
+      "name": "factory filters in entry 52 are not a custom curve",
+      "entries": [
+        {
+          "type": 11,
+          "value": "0000"
+        },
+        {
+          "type": 52,
+          "value": "02010000000000007a443333333f010000000000007a443333333f"
+        }
+      ],
+      "expect": {
+        "equalizerPosition": 0,
+        "customEqualizerGains": null,
+        "touch": []
+      }
     }
   ],
   "multipoint": [
