@@ -36,10 +36,13 @@ cp "$bin" "$app/Contents/MacOS/OpenBuds"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 
 # App icon: the layered Icon Composer icon (Liquid Glass on macOS 26+) when
-# this Xcode's actool can compile it, else the committed AppIcon.icns, which
-# is the same artwork rendered for older systems.
+# this Xcode's actool can compile it, else the committed AppIcon.car and
+# AppIcon.icns compiled from it. Recompile both after editing the .icon:
+#   xcrun actool "$PWD/Resources/AppIcon.icon" --compile <dir> --platform macosx \
+#     --minimum-deployment-target 14.0 --app-icon AppIcon --output-partial-info-plist <dir>/p.plist
+# OPENBUDS_PREBUILT_ICON=1 forces the prebuilt files, to test that path.
 icon_out="$(mktemp -d)"
-if xcrun actool "$PWD/Resources/AppIcon.icon" --compile "$icon_out" --platform macosx \
+if [ -z "${OPENBUDS_PREBUILT_ICON:-}" ] && xcrun actool "$PWD/Resources/AppIcon.icon" --compile "$icon_out" --platform macosx \
      --minimum-deployment-target 14.0 --app-icon AppIcon \
      --output-partial-info-plist "$icon_out/partial.plist" >/dev/null 2>&1 \
    && [ -f "$icon_out/Assets.car" ]; then
@@ -47,8 +50,12 @@ if xcrun actool "$PWD/Resources/AppIcon.icon" --compile "$icon_out" --platform m
   /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string AppIcon" "$app/Contents/Info.plist"
   echo "app icon: compiled from Resources/AppIcon.icon"
 else
+  # Prebuilt from the same .icon by a newer actool (macOS 26+ host); the CI
+  # runners' actool cannot compile .icon files.
+  cp Resources/AppIcon.car "$app/Contents/Resources/Assets.car"
   cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
-  echo "app icon: Resources/AppIcon.icns (this actool cannot compile .icon files)"
+  /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string AppIcon" "$app/Contents/Info.plist"
+  echo "app icon: prebuilt Resources/AppIcon.car and .icns (this actool cannot compile .icon files)"
 fi
 rm -rf "$icon_out"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$app/Contents/Info.plist"
