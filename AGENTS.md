@@ -9,10 +9,13 @@ vendor app is closed — first target: soundcore Liberty Buds 2 (model
 D1206). It controls listening modes (noise cancelling, transparency and
 their levels), shows battery, and puts those controls where they are
 fastest: on Android a Quick Settings tile, home-screen widgets and
-notification actions; on macOS a menu bar item, widgets and Shortcuts
-actions, installable with Homebrew. The repository is **public** and
-starts from an empty baseline: the ADR catalogue records the decisions,
-and the plan queue holds the work.
+notification actions and a Live Update; on macOS a menu bar item,
+installable with Homebrew. Both apps are released (GitHub Releases, the
+Homebrew tap) and verified on the Liberty Buds 2; other soundcore models
+are detected and shown read-only until someone verifies them. The
+repository is **public**: the ADR catalogue records the decisions, the
+plan queue holds the work, and `docs/HANDOFF.md` is a self-contained
+briefing for picking the project up in a new session.
 
 ## Picking up this repo
 
@@ -26,7 +29,10 @@ Read these, in order, before any tool calls:
    `git log --first-parent --oneline -n 20` — the shipped-work record.
 5. `.docflow/INDEX.md` — the ADR catalogue: an ADR's filename and its
    dependency chain. Sorted by number, not by work order.
-6. The queue item you are about to work, `.docflow/plan/todo/NNNN-<slug>.md`,
+6. **What is in flight** — no file records it, so derive it:
+   `git worktree list`, `git fetch`, and open pull requests
+   (`gh pr list --state open`).
+7. The queue item you are about to work, `.docflow/plan/todo/NNNN-<slug>.md`,
    and the ADR(s) it names — both in full.
 
 ## Repository structure
@@ -107,12 +113,15 @@ pull request.
 
 - A pending item gets a `.docflow/plan/todo/NNNN-<slug>.md` file BEFORE
   work starts, naming the owning ADR(s), scope, and exit criteria.
-- The completion event is: fast-forwarded to `main` + remote push
-  succeeded. The completion commit moves the file to
+- The completion event is: PR merged to `main` with CI green. The last
+  commit on the PR branch moves the file to
   `.docflow/plan/done/<YYYY-MM-DD>-<slug>.md` with a footer naming the
-  verified implementation HEAD SHA, then pushes.
+  pull request.
 - The owning ADR(s) advance `Accepted → Implemented` on the same
-  commit. Regenerate `.docflow/INDEX.md`.
+  commit; an ADR still `Proposed` waits for the owner's acceptance and
+  the footer says so. Regenerate `.docflow/INDEX.md`.
+- Field checks that only the owner can do on real hardware are their own
+  queue items; never mark them done without the owner's report.
 
 ## Git contract
 
@@ -122,11 +131,16 @@ pull request.
 - ADR-revision tags `adr-NNNN-rN`: no.
 - Co-Authored-By trailer on agent commits: yes.
 - Cross-references between ADRs use relative paths (`adr/NNNN-*.md`).
-- **Integration:** direct-to-main, **fast-forward only**. No merge
-  commits on `main`. No verify gate is recorded yet; the first code item
-  records one in `.docflow/CONVENTIONS.md`, and from then on it runs
-  locally and must pass before push. Completion event: fast-forwarded to
-  `main` + remote push succeeded.
+- **Integration:** a pull request per change, merged onto `main` by
+  **rebase or fast-forward only** — no merge commits. The verify gate is
+  the `CI` workflow on the pull request (commands in
+  `.docflow/CONVENTIONS.md` §Git Contract). Agents may merge their own
+  pull request once CI is green and review comments are addressed; PRs
+  are assigned to the owner. Completion event: PR merged to `main` with
+  CI green.
+- **Before merging, check for number collisions.** Rebase onto the
+  current `main`; if your ADR or `plan/todo` number now clashes with what
+  landed, renumber locally first. Numbers are immutable once merged.
 
 ## Reporting
 
