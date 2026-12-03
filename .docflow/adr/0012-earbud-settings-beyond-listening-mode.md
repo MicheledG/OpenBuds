@@ -1,7 +1,7 @@
 ---
 adr: 0012
 title: Earbud settings beyond listening mode — devices, sounds, touch controls, find
-status: Proposed
+status: Accepted
 date: 2026-12-03
 owner: Michele Di Girolamo
 supersedes:
@@ -101,8 +101,10 @@ and forgetting a device are not part of this decision.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-03 | r1 | claude (worker) | Initial draft from the step 4 field test. |
+| 2026-12-03 | r2 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-03 | Accepted (relayed by the coordinator) |
