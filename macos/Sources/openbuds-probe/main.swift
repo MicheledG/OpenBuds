@@ -634,13 +634,13 @@ case "devices", "send":
         switch w { case "on": return true; case "off": return false; default: usageExit("expected on or off") }
     }
     func touchAction(_ w: String?) -> UInt8 {
-        guard let w, let v = ProbeWrite.touchActions[w] else { usageExit("unknown touch action \(w ?? "")") }
+        guard let w, let v = SettingsWrite.touchActions[w] else { usageExit("unknown touch action \(w ?? "")") }
         return v
     }
     // Everything except `touch` (needs the state) and `device` (needs the list) is built now.
-    var planned: ProbeWrite?
-    var touchSide: ProbeWrite.Side?
-    var touchGesture: ProbeWrite.Gesture?
+    var planned: SettingsWrite?
+    var touchSide: SettingsWrite.Side?
+    var touchGesture: SettingsWrite.Gesture?
     var deviceAction: String?
     var deviceNumber = 0
     if isSend {
@@ -654,16 +654,16 @@ case "devices", "send":
             default: usageExit("find takes left, right, both or stop")
             }
         case "tone":
-            let tones: [String: ProbeWrite.Tone] = ["tap": .tap, "low-battery": .lowBattery, "wearing": .wearing]
+            let tones: [String: SettingsWrite.Tone] = ["tap": .tap, "low-battery": .lowBattery, "wearing": .wearing]
             guard words.count == 3, let t = tones[words[1]] else { usageExit("tone takes tap, low-battery or wearing, then on or off") }
             planned = .tone(t, on: onOff(words[2]))
         case "switch":
-            let switches: [String: ProbeWrite.Switch] = ["wearing": .wearing, "game": .game]
+            let switches: [String: SettingsWrite.Switch] = ["wearing": .wearing, "game": .game]
             guard words.count == 3, let sw = switches[words[1]] else { usageExit("switch takes wearing or game, then on or off") }
             planned = .featureSwitch(sw, on: onOff(words[2]))
         case "touch":
-            let gestures: [String: ProbeWrite.Gesture] = ["single": .single, "double": .double, "triple": .triple, "long": .long]
-            guard words.count == 4, let side = ProbeWrite.Side.allCases.first(where: { "\($0)" == words[1] }), let g = gestures[words[2]] else {
+            let gestures: [String: SettingsWrite.Gesture] = ["single": .single, "double": .double, "triple": .triple, "long": .long]
+            guard words.count == 4, let side = SettingsWrite.Side.allCases.first(where: { "\($0)" == words[1] }), let g = gestures[words[2]] else {
                 usageExit("touch takes left or right, a gesture and an action")
             }
             _ = touchAction(words[3])
@@ -672,7 +672,7 @@ case "devices", "send":
         case "auto-off":
             switch words.dropFirst().first {
             case "never": planned = .autoPowerOff(minutes: nil)
-            case let w?: guard let m = Int(w), ProbeWrite.autoPowerOffMinutes.contains(m) else { usageExit("auto-off takes 10, 20, 30, 60 or never") }
+            case let w?: guard let m = Int(w), SettingsWrite.autoPowerOffMinutes.contains(m) else { usageExit("auto-off takes 10, 20, 30, 60 or never") }
                 planned = .autoPowerOff(minutes: m)
             case nil: usageExit("auto-off takes 10, 20, 30, 60 or never")
             }
@@ -817,7 +817,6 @@ case "devices", "send":
         connection.close()
         exit(0)
     }
-    WritePolicy.probeWritesEnabled = true
     do {
         try connection.send(write.packet)
         print("\(timestamp())  -> \(write.packet.command)  sent")
@@ -825,7 +824,6 @@ case "devices", "send":
         print("\(timestamp())  send failed: \(error)")
         exit(1)
     }
-    WritePolicy.probeWritesEnabled = false
     RunLoop.main.run(until: Date().addingTimeInterval(3))
     let acked = acknowledged.contains(write.packet.command)
 

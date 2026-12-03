@@ -102,7 +102,7 @@ final class WearingDetectionTests: XCTestCase {
             XCTAssertTrue(WritePolicy.allows(query.packet, profile: .libertyBuds2), query.label)
             XCTAssertFalse(WritePolicy.allows(query.packet, profile: .unknown()), query.label)
         }
-        XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: Command(0x41, 0x88), body: [0x08, 0x00]), profile: .libertyBuds2))
+        XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: Command(0x41, 0x88), body: [0x02, 0x00]), profile: .libertyBuds2), "LDAC stays off the catalogue")
         XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: Command(0x02, 0x01)), profile: .libertyBuds2))
     }
 }

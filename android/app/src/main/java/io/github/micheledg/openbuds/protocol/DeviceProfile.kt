@@ -243,6 +243,7 @@ fun WritePolicy.allows(packet: Packet, profile: DeviceProfile): Boolean {
     if (packet.command == Command.WearingDetectionQuery) {
         return profile.support == SupportStatus.Verified && packet.body.contentEquals(byteArrayOf(0x08))
     }
+    if (allowsSettingsWrite(packet, profile) || allowsMultipointRead(packet, profile)) return true
     if (!profileAllowsWrites(profile) || packet.command != Command.SetSoundModes) return false
     val modes = SoundModes.from(packet.body, profile.soundModes) ?: return false
     if (!modes.isWritable || modes.mode !in profile.listeningModes) return false

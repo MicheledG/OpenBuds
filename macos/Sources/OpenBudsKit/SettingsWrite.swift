@@ -4,11 +4,11 @@
 // settings. Commands from the vendor app's code as read by PairFree and from
 // OpenSCQ30 pull request 414 (Liberty 5 Pro); see
 // docs/protocol/soundcore-d1206.md and docs/research/soundcore-app-parity.md.
-// Only the probe's `send --allow-write` enables them; the apps never send
-// them. Multipoint on/off, forget, LDAC and the equalizer are deliberately
+// The apps and the probe's `send` build them here; the transport refuses any
+// other write. Multipoint on/off, forget, LDAC and the equalizer are deliberately
 // not here: they restart the link, need re-pairing or are not mapped yet.
 
-public enum ProbeWrite: Equatable, Sendable {
+public enum SettingsWrite: Equatable, Sendable {
     /// Entry 26 bits, written with 41 87 <bit> <on>.
     public enum Tone: UInt8, CaseIterable, Sendable {
         case tap = 0, lowBattery = 1, wearing = 3
@@ -178,12 +178,24 @@ public enum ProbeWrite: Equatable, Sendable {
 }
 
 extension WritePolicy {
-    /// Set only by the probe's `send --allow-write`, for one packet. The apps never set it.
-    nonisolated(unsafe) public static var probeWritesEnabled = false
+    /// Field test of 2026-12-03 on the Liberty Buds 2 (probe plan step 4):
+    /// the tones, the wearing and game switches, a touch control, auto power
+    /// off, touch sensitivity and a multipoint disconnect and reconnect were
+    /// each applied and read back; find earbuds beeped on the chosen bud
+    /// (one cycle per write). The apps ask for a confirmation before it.
+    public static let settingsWritesEnabledByDefault = true
 
-    /// The transport check for `send`: a catalogue write, to a verified
-    /// model, only while the probe enables it.
-    public static func allowsProbeWrite(_ packet: Packet, profile: DeviceProfile) -> Bool {
-        probeWritesEnabled && profile.support == .verified && ProbeWrite(packet: packet) != nil
+    public static var settingsWritesEnabled: Bool { settingsWritesEnabledByDefault || fieldTestOverride }
+
+    /// The transport check for a settings write: one the catalogue can
+    /// build, to a verified model.
+    public static func allowsSettingsWrite(_ packet: Packet, profile: DeviceProfile) -> Bool {
+        settingsWritesEnabled && profile.support == .verified && SettingsWrite(packet: packet) != nil
+    }
+
+    /// The multipoint reads (0b 01 device list, 0b 02 active device), for a verified model.
+    public static func allowsMultipointRead(_ packet: Packet, profile: DeviceProfile) -> Bool {
+        profile.support == .verified && packet.body.isEmpty
+            && (packet.command == Multipoint.listCommand || packet.command == Multipoint.activeSourceCommand)
     }
 }

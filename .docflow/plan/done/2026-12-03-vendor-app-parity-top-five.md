@@ -1,8 +1,7 @@
 # Vendor-app parity — the top five settings on both apps
 
-Owning ADRs: none yet. The first step writes one `Proposed` ADR, "Earbud
-settings beyond listening mode", with testable acceptance criteria for the
-five features below; it depends on
+Owning ADR: [0012](../../adr/0012-earbud-settings-beyond-listening-mode.md),
+written by this item; it depends on
 [0002](../../adr/0002-native-protocol-per-platform.md),
 [0003](../../adr/0003-android-quick-controls.md),
 [0004](../../adr/0004-macos-menu-bar-app.md) and
@@ -48,7 +47,12 @@ plan step 4 passes on the owner's earbuds.
 
 ## Status
 
-- Claimed by:
-- Blockers: probe support for step 4 (masked `0b` printer, `send`
-  subcommand); the owner's field-test session.
-- Stopped:
+- Done on 2026-12-03 for items 1–4 and for game mode and auto power off,
+  after probe plan step 4 passed on the owner's Liberty Buds 2.
+- Changed from the scope above: the device list, the controls and find
+  earbuds are in the Settings window on macOS (tabs Earbuds, Controls and
+  Devices) and on the home screen on Android, not in the menu panel or the
+  connect sheet. Find earbuds repeats the command every 2.5 s, because one
+  command plays a single beep cycle. Multipoint on/off stays out (link
+  restart). The equalizer (item 5), touch sensitivity and the wearing tone
+  moved to `plan/todo/0008-earbud-settings-follow-ups.md`.

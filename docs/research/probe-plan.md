@@ -246,4 +246,32 @@ Not in this step and refused by the probe: multipoint off (`0b 84`) and LDAC
 (`0b 83`) needs re-pairing; the equalizer write (`03 8a`) waits for the
 filter tables.
 
-Result: not run yet.
+Result (2026-12-03, firmware 03.61): passed; every setting restored.
+
+- 4a: three remembered devices, two connected (this Mac and the Pixel), and
+  the active source reported. The query answers were the expected ones:
+  `41 08 01` → `01 00`, `41 08 02` → `02 00`, `41 07 01` → `01 01`,
+  `41 07 02` → `02 00`, `41 07 06` → `06 00`.
+- 4b: `find left` and `find right` each made that bud beep and were
+  acknowledged, but a bud plays **one beep cycle and stops by itself**. The
+  apps therefore repeat `10 89` every 2.5 s while "Playing sound" is shown,
+  until the user stops it, a bud goes in an ear (`01 bc` push) or 60 s pass,
+  and then send the stop, as AirPods' "Play Sound" does; a confirmation
+  comes first because the sound is loud.
+- 4c: disconnecting the Pixel worked with **no acknowledgement**; the list
+  then showed it not connected, and the reconnect worked. **The `0b 01` list
+  order changes after a disconnect**: this Mac moved from first to second
+  and the Pixel from second to first. Devices must be identified by their
+  address (kept in memory, never shown or logged), never by position. The
+  probe's "device N" labels now follow the address within a run (numbered in
+  the order an address first appears), so a number stays the same device
+  even when the list reorders.
+- 4d: tap tone off/on, wearing switch off/on, left triple tap next/previous,
+  auto power off 60/30, touch sensitivity medium/high and game mode on/off
+  each printed `RESULT: the state shows the write`, and each was restored
+  (game mode reads `01 00` again; both devices connected afterwards).
+- Not run: step 3 (Pixel Bluetooth off and on), which the 4c disconnect and
+  reconnect cover.
+
+The apps now offer these controls on the Liberty Buds 2: the device list with connect and disconnect, the sounds, game
+mode, auto power off, touch controls and find earbuds.

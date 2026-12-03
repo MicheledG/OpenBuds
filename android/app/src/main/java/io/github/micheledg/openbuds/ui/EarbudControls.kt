@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The earbuds' own settings on the home screen: remembered devices with connect and disconnect,
+// sounds, game mode, auto power off, touch controls and find earbuds. Every control shows what the
+// earbuds last reported and changes only by a write they then report back.
+// See adr/0012-earbud-settings-beyond-listening-mode.md.
+package io.github.micheledg.openbuds.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import io.github.micheledg.openbuds.R
+import io.github.micheledg.openbuds.protocol.BudSide
+import io.github.micheledg.openbuds.protocol.EarbudSettings
+import io.github.micheledg.openbuds.protocol.FeatureSwitch
+import io.github.micheledg.openbuds.protocol.FindTarget
+import io.github.micheledg.openbuds.protocol.Gesture
+import io.github.micheledg.openbuds.protocol.MultipointState
+import io.github.micheledg.openbuds.protocol.SettingsWrite
+import io.github.micheledg.openbuds.protocol.Tone
+import io.github.micheledg.openbuds.service.BudsSnapshot
+
+class EarbudControlActions(
+    val apply: (SettingsWrite) -> Unit = {},
+    val setDevice: (MultipointState.Entry, Boolean) -> Unit = { _, _ -> },
+    val startFinding: (FindTarget) -> Unit = {},
+    val stopFinding: () -> Unit = {},
+)
+
+/** The earbud control sections, for a connected verified model ([canChange]). */
+fun LazyListScope.earbudControlItems(snapshot: BudsSnapshot, canChange: Boolean, actions: EarbudControlActions) {
+    if (!canChange) return
+    item { DevicesCard(snapshot.devices, actions) }
+    snapshot.state?.settings?.let { settings ->
+        item { SettingsCard(settings, actions) }
+        if (settings.touch.isNotEmpty()) item { TouchCard(settings, actions) }
+    }
+    item { FindCard(snapshot.finding, actions) }
+}
+
+@Composable
+private fun Card(title: Int, summary: Int? = null, content: @Composable () -> Unit) {
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 16.dp)) {
+            Text(
+                stringResource(title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 20.dp).semantics { heading() },
+            )
+            summary?.let {
+                Text(
+                    stringResource(it),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+            }
+            content()
+        }
+    }
+}
+
+private val rowColors: ListItemColors @Composable get() = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+
+@Composable
+private fun DevicesCard(devices: MultipointState, actions: EarbudControlActions) {
+    Card(R.string.devices_title, R.string.devices_summary) {
+        if (devices.devices.isEmpty()) {
+            ListItem(headlineContent = { Text(stringResource(R.string.devices_loading)) }, colors = rowColors)
+        }
+        devices.devices.forEach { device ->
+            ListItem(
+                headlineContent = { Text(device.name.ifEmpty { stringResource(R.string.device_unnamed) }) },
+                supportingContent = {
+                    Text(
+                        stringResource(
+                            when {
+                                device.isPlaying -> R.string.device_playing
+                                device.isConnected -> R.string.device_connected
+                                else -> R.string.device_not_connected
+                            },
+                        ),
+                    )
+                },
+                trailingContent = {
+                    when {
+                        device.isHost -> Text(stringResource(R.string.device_this_phone), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        device.isConnected -> OutlinedButton(onClick = { actions.setDevice(device, false) }, enabled = devices.hostKnown) {
+                            Text(stringResource(R.string.device_disconnect))
+                        }
+                        else -> FilledTonalButton(onClick = { actions.setDevice(device, true) }) { Text(stringResource(R.string.device_connect)) }
+                    }
+                },
+                colors = rowColors,
+            )
+        }
+        if (devices.devices.isNotEmpty() && !devices.hostKnown) {
+            Text(
+                stringResource(R.string.device_host_unknown),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SwitchItem(title: Int, summary: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+    ListItem(
+        headlineContent = { Text(stringResource(title)) },
+        supportingContent = { Text(stringResource(summary)) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
+        colors = rowColors,
+    )
+}
+
+@Composable
+private fun SettingsCard(s: EarbudSettings, actions: EarbudControlActions) {
+    Card(R.string.earbud_settings_title) {
+        s.tapTone?.let { on ->
+            SwitchItem(R.string.tap_tone_title, R.string.tap_tone_summary, on) { actions.apply(SettingsWrite.SetTone(Tone.Tap, it)) }
+        }
+        s.lowBatteryTone?.let { on ->
+            SwitchItem(R.string.low_battery_tone_title, R.string.low_battery_tone_summary, on) { actions.apply(SettingsWrite.SetTone(Tone.LowBattery, it)) }
+        }
+        s.gameMode?.let { on ->
+            SwitchItem(R.string.game_mode_title, R.string.game_mode_summary, on) { actions.apply(SettingsWrite.SetSwitch(FeatureSwitch.Game, it)) }
+        }
+        if (s.autoPowerOffEnabled != null) {
+            val current = if (s.autoPowerOffEnabled) s.autoPowerOffMinutes else null
+            val options = SettingsWrite.AUTO_POWER_OFF_MINUTES.map<Int, Int?> { it } + listOf(null)
+            MenuItem(stringResource(R.string.auto_off_title), current, options, label = { minutesLabel(it) }) {
+                actions.apply(SettingsWrite.AutoPowerOff(it))
+            }
+        }
+    }
+}
+
+@Composable
+private fun minutesLabel(minutes: Int?): String =
+    if (minutes == null) stringResource(R.string.auto_off_never) else stringResource(R.string.auto_off_minutes, minutes)
+
+@Composable
+private fun TouchCard(s: EarbudSettings, actions: EarbudControlActions) {
+    Card(R.string.touch_title, R.string.touch_summary) {
+        BudSide.entries.forEach { side ->
+            Gesture.entries.forEach { gesture ->
+                s.touch[side to gesture]?.let { action ->
+                    val known = SettingsWrite.TOUCH_ACTIONS.map { it.first }
+                    val options = if (action.bothBuds in known) known else known + action.bothBuds
+                    MenuItem(
+                        stringResource(R.string.touch_side_gesture, side.title, gesture.title),
+                        action.bothBuds, options, label = { SettingsWrite.touchActionTitle(it) },
+                    ) { actions.apply(SettingsWrite.Touch(side, gesture, it, action.oneBud)) }
+                }
+            }
+        }
+    }
+}
+
+/** A row showing the current choice; tapping opens the options. */
+@Composable
+private fun <T> MenuItem(title: String, current: T, options: List<T>, label: @Composable (T) -> String, onPick: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        ListItem(
+            headlineContent = { Text(title) },
+            supportingContent = { Text(label(current), color = MaterialTheme.colorScheme.primary) },
+            colors = rowColors,
+            modifier = Modifier.clickable(role = Role.Button) { open = true },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(text = { Text(label(option)) }, onClick = {
+                    open = false
+                    if (option != current) onPick(option)
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun FindCard(finding: FindTarget?, actions: EarbudControlActions) {
+    var confirm by remember { mutableStateOf<FindTarget?>(null) }
+    Card(R.string.find_title, if (finding == null) R.string.find_summary else R.string.find_playing) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+            if (finding != null) {
+                FilledTonalButton(onClick = actions.stopFinding) { Text(stringResource(R.string.find_stop)) }
+            } else {
+                OutlinedButton(onClick = { confirm = FindTarget(left = true, right = false) }) { Text(stringResource(R.string.find_left)) }
+                OutlinedButton(onClick = { confirm = FindTarget(left = false, right = true) }) { Text(stringResource(R.string.find_right)) }
+                OutlinedButton(onClick = { confirm = FindTarget(left = true, right = true) }) { Text(stringResource(R.string.find_both)) }
+            }
+        }
+    }
+    confirm?.let { target ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(stringResource(R.string.find_confirm_title)) },
+            text = { Text(stringResource(R.string.find_confirm_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = null
+                    actions.startFinding(target)
+                }) { Text(stringResource(R.string.find_confirm_play)) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}

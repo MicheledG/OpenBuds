@@ -153,6 +153,8 @@ data class BudsState(
     /** What a set command starts from: the last 06 01 push, or a body rebuilt from the state entries. */
     val soundModes: SoundModes? = null,
     val entryCount: Int = 0,
+    /** Tones, switches, touch controls and auto power off (entries 13–20, 25–27); verified models only. */
+    val settings: EarbudSettings? = null,
 ) {
     /** Applies a packet the earbuds sent. Returns the new state, or null when nothing shown changes. */
     fun applying(packet: Packet): BudsState? = applying(packet, DeviceProfile.LibertyBuds2)
@@ -173,7 +175,7 @@ data class BudsState(
                 else -> next
             }.let {
                 when {
-                    profile.support != SupportStatus.Verified -> it.copy(wearingDetection = null)
+                    profile.support != SupportStatus.Verified -> it.copy(wearingDetection = null, settings = null)
                     // No entry 27: keep what the 41 08 08 answer said.
                     it.wearingDetection == null -> it.copy(wearingDetection = wearingDetection)
                     else -> it
@@ -232,7 +234,7 @@ data class BudsState(
         /** Decodes a state packet body (command 01 01). Null if it is not a TLV list. */
         fun fromStateBody(body: ByteArray): BudsState? {
             val entries = Tlv.parse(body) ?: return null
-            var state = BudsState(entryCount = entries.size)
+            var state = BudsState(entryCount = entries.size, settings = EarbudSettings.from(entries))
             var transparencyMode = 0
             for (e in entries) {
                 val v = e.value
