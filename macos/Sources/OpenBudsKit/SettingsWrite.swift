@@ -6,8 +6,8 @@
 // docs/protocol/soundcore-d1206.md and docs/research/soundcore-app-parity.md.
 // The apps and the probe's `send` build them here; the transport refuses any
 // other write. Multipoint on/off, forget and LDAC are deliberately not here:
-// they restart the link or need re-pairing. The equalizer presets are, behind
-// the field-test switch (Equalizer.swift).
+// they restart the link or need re-pairing. The equalizer presets are
+// (Equalizer.swift); the custom curve is behind the field-test switch.
 
 public enum SettingsWrite: Equatable, Sendable {
     /// Entry 26 bits, written with 41 87 <bit> <on>.
@@ -65,6 +65,9 @@ public enum SettingsWrite: Equatable, Sendable {
     case connect(address: [UInt8])
     /// A preset from `Equalizer.presets`, with the HearID part from entry 51.
     case equalizer(presetID: UInt16, hearID: Equalizer.HearID)
+    /// A custom curve: one gain in dB per `Equalizer.customBands` band, in
+    /// half-dB steps within `Equalizer.customRange`.
+    case customEqualizer(gains: [Float], hearID: Equalizer.HearID)
 
     public static let findCommand = Command(0x10, 0x89)
     public static let toneCommand = Command(0x41, 0x87)
@@ -90,6 +93,8 @@ public enum SettingsWrite: Equatable, Sendable {
                 // Only ids from the table reach here (the init below and the UI).
                 let preset = Equalizer.preset(id: id) ?? Equalizer.presets[0]
                 return (Equalizer.command, Equalizer.body(preset, hearID: hearID))
+            case .customEqualizer(let gains, let hearID):
+                return (Equalizer.command, Equalizer.customBody(gains: gains, hearID: hearID))
             }
         }()
         return Packet(direction: .outbound, command: command, body: body)
@@ -130,10 +135,19 @@ public enum SettingsWrite: Equatable, Sendable {
             guard b.count == 6 else { return nil }
             self = .connect(address: b)
         case Equalizer.command:
-            // Exactly a table preset, HearID switch off: nothing else is sent.
-            guard b.count >= 9, b[2] == 0, let preset = Equalizer.preset(id: UInt16(b[0]) | UInt16(b[1]) << 8) else { return nil }
+            // Exactly a table preset or a custom curve on the custom bands,
+            // HearID switch off: nothing else is sent.
+            guard b.count >= 9, b[2] == 0 else { return nil }
+            let position = UInt16(b[0]) | UInt16(b[1]) << 8
             let hearID = Equalizer.HearID(state: b[3], time: UInt32(b[4]) | UInt32(b[5]) << 8 | UInt32(b[6]) << 16 | UInt32(b[7]) << 24)
-            guard Equalizer.body(preset, hearID: hearID) == b else { return nil }
+            if position == Equalizer.customPosition {
+                guard let filters = Equalizer.filters(countAndFilters: Array(b[8...])), filters.count == Equalizer.customBands.count else { return nil }
+                let gains = filters.map(\.gainDb)
+                guard Equalizer.isValidCustom(gains: gains), Equalizer.customBody(gains: gains, hearID: hearID) == b else { return nil }
+                self = .customEqualizer(gains: gains, hearID: hearID)
+                return
+            }
+            guard let preset = Equalizer.preset(id: position), Equalizer.body(preset, hearID: hearID) == b else { return nil }
             self = .equalizer(presetID: preset.id, hearID: hearID)
         default:
             return nil
@@ -148,7 +162,7 @@ public enum SettingsWrite: Equatable, Sendable {
         case .touch(let side, let g, _, _): return g.entryType(side)
         case .autoPowerOff: return 25
         case .touchSensitivity: return 58
-        case .equalizer: return 11
+        case .equalizer, .customEqualizer: return 11
         case .findEarbuds, .disconnect, .connect: return nil
         }
     }
@@ -176,6 +190,8 @@ public enum SettingsWrite: Equatable, Sendable {
             return byte == x
         case .equalizer(let id, _):
             return Equalizer.position(entry11: v).map { $0 == id }
+        case .customEqualizer:
+            return Equalizer.position(entry11: v).map { $0 == Equalizer.customPosition }
         case .findEarbuds, .disconnect, .connect:
             return nil
         }
@@ -208,6 +224,7 @@ extension WritePolicy {
     public static func allowsSettingsWrite(_ packet: Packet, profile: DeviceProfile) -> Bool {
         guard settingsWritesEnabled, profile.support == .verified, let write = SettingsWrite(packet: packet) else { return false }
         if case .equalizer = write { return equalizerWritesEnabled }
+        if case .customEqualizer = write { return customEqualizerWritesEnabled }
         return true
     }
 

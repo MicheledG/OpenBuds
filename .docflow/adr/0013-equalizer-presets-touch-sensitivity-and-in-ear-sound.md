@@ -1,7 +1,7 @@
 ---
 adr: 0013
 title: Equalizer presets, touch sensitivity and in-ear sound
-status: Proposed
+status: Accepted
 date: 2026-12-03
 owner: Michele Di Girolamo
 supersedes:
@@ -74,8 +74,10 @@ not written.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-03 | r1 | claude (worker) | Initial draft for plan 0008. |
+| 2026-12-03 | r2 | claude (worker) | Accepted by the owner; probe plan step 5 passed, so criterion 4's gate is lifted and the presets are on by default. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-03 | Accepted (relayed by the coordinator) |

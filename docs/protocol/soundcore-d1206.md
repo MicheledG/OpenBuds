@@ -89,7 +89,7 @@ with a fake value.
 | 47 | 1 | `01` | Went `00` when the right bud left the ear or went into the case and back to `01` after, but read `00` for a whole later session with both buds in, so it is not an in-ear flag. It may follow audio playback, which pauses on ear removal | unknown |
 | 48 | 1 | `02` | Unknown | unknown |
 | 51 | 6 | all `00` | HearID: switch, state, time (u32 LE); echoed in the `03 8a` equalizer write | vendor code |
-| 52 | 27 | float32 LE values | Adaptive ANC or fit-test parameters (53 bytes in the issue capture) | hypothesis |
+| 52 | 1 + 13 × n | count, then per filter type and gain, Hz, Q as float32 LE | The equalizer filters the earbuds applied, exactly as written with `03 8a` (two flat 1 kHz filters before the first write) | high (probe plan step 5) |
 | 58 | 1 | `02` | Touch sensitivity, `0` low to `2` high; write `04 85` + value. Not the wearing detection setting (stayed `02` through off and on) | high (D1203 verified, PairFree) |
 
 Parsers must skip unknown types by their length so that a newer firmware
@@ -281,7 +281,7 @@ Touch actions: `00` volume up, `01` volume down, `02` previous, `03` next,
 `04` ambient sound (listening mode), `05` voice assistant, `06` play/pause,
 `0f` none.
 
-Equalizer presets (not yet tried on ours): `03 8a` with the preset position
+Equalizer presets (confirmed 2026-12-03, probe plan step 5; entry 11 reads the position back and entry 52 the filters): `03 8a` with the preset position
 (u16 LE, as entry 11 reports it), the HearID switch (`00`), HearID state and
 time (u32 LE) echoed from entry 51, the filter count, then per filter its
 type byte (`0`, `1` peaking, `2`) and gain in dB, frequency in Hz and Q as
@@ -289,7 +289,13 @@ little-endian 32-bit floats. The D1206 presets, in the vendor app's order:
 0 Soundcore Signature, 1 Clear Vocals, 2 Powerful Bass, 3 Soothing Calm,
 4 Balanced; their filters are in `protocol/test-vectors/settings/d1206.json`
 and in the apps (from PairFree's `eq_filters.json`, read from the vendor
-app). `fe fe` in entry 11 is a custom curve, which OpenBuds does not write.
+app). There are no other presets for the D1206.
+
+Custom curve (not yet tried on ours, probe plan step 7): the same write with
+position `fe fe` and eight peaking filters (type 1, Q 0.7) at 100, 200, 400,
+800, 1600, 3200, 6400 and 12800 Hz carrying the gains (PairFree, from the
+vendor app). OpenBuds limits the gains to ±6 dB in 0.5 dB steps. The curve
+is stored on the earbuds (entry 52), not per host.
 
 Find earbuds plays **one beep cycle** on the chosen bud and stops by itself;
 to keep it sounding, send `10 89` again every few seconds, and send the stop

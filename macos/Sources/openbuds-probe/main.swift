@@ -68,9 +68,12 @@ usage: openbuds-probe list
              auto-off 10|20|30|60|never
              sensitivity low|medium|high
              device disconnect|connect <N>   (N from `devices`; never this Mac)
-             eq signature|vocals|bass|calm|balanced   (equalizer preset;
-                   untested, so --allow-write also lifts the field-test gate
-                   for this one write)
+             eq signature|vocals|bass|calm|balanced   (equalizer preset)
+             eq custom <g1,…,g8>   (custom curve: gains in dB at 100, 200,
+                   400, 800, 1600, 3200, 6400 and 12800 Hz, -6 to 6 in 0.5
+                   steps; untested, so --allow-write also lifts the
+                   field-test gate for this one write; RESULT also compares
+                   the filters the earbuds report in entry 52)
   switch   field test of moving the audio to the other connected device and
            of disconnecting this Mac (probe-plan step 6). Reads the device
            list and the active source, prints the plan, runs it only with
@@ -242,6 +245,13 @@ func printDiff(_ before: [UInt8], _ after: [UInt8], profile: DeviceProfile) {
         }
         print("      offset \(c.offset): \(hex(c.before)) -> \(hex(c.after))  \(place)")
     }
+}
+
+/// State entry 52: the equalizer filters the earbuds applied.
+func describeFilters(_ v: [UInt8]?) -> String {
+    guard let v else { return "not reported" }
+    guard let filters = Equalizer.filters(countAndFilters: v) else { return "not parsed: " + Hex.encode(v, separator: " ") }
+    return "\(filters.count) filter(s): " + filters.map { String(format: "type %d %+.1f dB %.0f Hz Q %.2f", $0.type, $0.gainDb, $0.hz, $0.q) }.joined(separator: "; ")
 }
 
 /// Waits for the Bluetooth permission, prompting once if macOS has not asked yet.
@@ -658,6 +668,7 @@ case "devices", "send":
     var deviceNumber = 0
     let eqNames: [String: UInt16] = ["signature": 0, "vocals": 1, "bass": 2, "calm": 3, "balanced": 4]
     var eqPreset: UInt16?
+    var eqCustom: [Float]?
     if isSend {
         switch words.first {
         case "find":
@@ -696,8 +707,16 @@ case "devices", "send":
             guard words.count == 2, let v = levels[words[1]] else { usageExit("sensitivity takes low, medium or high") }
             planned = .touchSensitivity(v)
         case "eq":
-            guard words.count == 2, let id = eqNames[words[1]] else { usageExit("eq takes signature, vocals, bass, calm or balanced") }
-            eqPreset = id
+            if words.count == 3, words[1] == "custom" {
+                let gains = words[2].split(separator: ",").compactMap { Float($0) }
+                guard Equalizer.isValidCustom(gains: gains) else {
+                    usageExit("eq custom takes eight gains in dB, -6 to 6 in 0.5 steps, comma-separated: 3,2,0,0,0,0,1.5,2")
+                }
+                eqCustom = gains
+            } else {
+                guard words.count == 2, let id = eqNames[words[1]] else { usageExit("eq takes signature, vocals, bass, calm, balanced or custom <gains>") }
+                eqPreset = id
+            }
         case "device":
             guard words.count == 3, ["disconnect", "connect"].contains(words[1]), let n = Int(words[2]), n >= 1 else {
                 usageExit("device takes disconnect or connect and a device number from `devices`")
@@ -830,6 +849,15 @@ case "devices", "send":
         print("      entry 51 (HearID): \(entry(51).map { Hex.encode($0, separator: " ") } ?? "not reported")")
         planned = .equalizer(presetID: id, hearID: Equalizer.HearID(entry51: entry(51)))
     }
+    if let gains = eqCustom {
+        guard readState("before") != nil else {
+            print("Could not read the state; nothing sent.")
+            exit(1)
+        }
+        print("      entry 51 (HearID): \(entry(51).map { Hex.encode($0, separator: " ") } ?? "not reported")")
+        print("      entry 52 (filters) before: \(describeFilters(entry(52)))")
+        planned = .customEqualizer(gains: gains, hearID: Equalizer.HearID(entry51: entry(51)))
+    }
     guard let write = planned else { exit(2) }
 
     // Before.
@@ -845,8 +873,8 @@ case "devices", "send":
         exit(0)
     }
     do {
-        // The equalizer is not verified yet: --allow-write is the opt-in.
-        if case .equalizer = write { WritePolicy.fieldTestOverride = true }
+        // The custom curve is not verified yet: --allow-write is the opt-in.
+        if case .customEqualizer = write { WritePolicy.fieldTestOverride = true }
         defer { WritePolicy.fieldTestOverride = false }
         try connection.send(write.packet)
         print("\(timestamp())  -> \(write.packet.command)  sent")
@@ -885,7 +913,12 @@ case "devices", "send":
                 print("      01 01 body before vs after:")
                 printDiff(beforeBody, afterBody, profile: profile)
             }
-            switch value.flatMap({ write.isApplied(entryValue: $0) }) {
+            var applied = value.flatMap({ write.isApplied(entryValue: $0) })
+            if case .customEqualizer(let gains, _) = write {
+                print("      entry 52 (filters) after: \(describeFilters(entry(52)))")
+                if applied == true { applied = Equalizer.customGains(entry52: entry(52)) == gains }
+            }
+            switch applied {
             case true?: print("RESULT: the state shows the write\(acked ? "" : " (no acknowledgement seen)").")
             case false?: print("RESULT: the state does not show the write\(acked ? " although it was acknowledged" : "; no acknowledgement either").")
             case nil: print("RESULT: \(acked ? "acknowledged" : "no acknowledgement"); entry \(type) does not tell.")

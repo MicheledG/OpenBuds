@@ -12,6 +12,15 @@ import io.github.micheledg.openbuds.service.BudsController
 import io.github.micheledg.openbuds.service.BudsRepository
 import io.github.micheledg.openbuds.service.BudsSnapshot
 import io.github.micheledg.openbuds.service.Format
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * Quick Settings tile. The label is the listening mode, the subtitle the
@@ -19,13 +28,30 @@ import io.github.micheledg.openbuds.service.Format
  * cancelling and transparency, per Settings); when the earbuds are not
  * connected it connects. A long press opens the app's settings (the activity
  * declares ACTION_QS_TILE_PREFERENCES).
+ *
+ * While the tile is listening it follows the shared state, so a push or a
+ * state read that lands while the shade is open shows at once; it keeps no
+ * value of its own.
  */
 class ListeningModeTileService : TileService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val sync = TileSync(scope) { render(it) }
+
     override fun onStartListening() {
         super.onStartListening()
         BudsController.init(this)
+        sync.start(BudsRepository.snapshot) { TileLook.of(this, it) }
         BudsController.refreshIfStale()
-        update()
+    }
+
+    override fun onStopListening() {
+        sync.stop()
+        super.onStopListening()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
@@ -36,12 +62,11 @@ class ListeningModeTileService : TileService() {
         } else {
             BudsController.connectOrRefresh(this)
         }
-        update()
+        render(TileLook.of(this, BudsRepository.snapshot.value))
     }
 
-    private fun update() {
+    private fun render(look: TileLook) {
         val tile = qsTile ?: return
-        val look = TileLook.of(this, BudsRepository.snapshot.value)
         tile.label = look.label
         tile.subtitle = look.subtitle
         tile.state = look.state
@@ -49,6 +74,24 @@ class ListeningModeTileService : TileService() {
         tile.contentDescription = "${look.label}, ${look.subtitle}"
         tile.stateDescription = look.subtitle
         tile.updateTile()
+    }
+}
+
+/**
+ * Renders the tile from the shared state while it listens: the current value
+ * at once, then every change. Kept apart from the service so it can be tested.
+ */
+class TileSync(private val scope: CoroutineScope, private val render: (TileLook) -> Unit) {
+    private var job: Job? = null
+
+    fun start(snapshots: StateFlow<BudsSnapshot>, look: (BudsSnapshot) -> TileLook) {
+        job?.cancel()
+        job = scope.launch { snapshots.map(look).distinctUntilChanged().collect { render(it) } }
+    }
+
+    fun stop() {
+        job?.cancel()
+        job = null
     }
 }
 
