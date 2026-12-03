@@ -15,4 +15,4 @@ Generated from each ADR's metadata block — do not edit by hand.
 | [0009](adr/0009-android-pixel-style-experience.md) | Pixel-style Android experience — presence, connect sheet, Live Updates, expressive surfaces | Proposed | 2026-12-02 | 0003 |
 | [0010](adr/0010-negligible-battery-impact-on-android.md) | Negligible battery impact on Android | Proposed | 2026-12-02 | 0009 |
 | [0011](adr/0011-resume-playback-when-a-bud-goes-into-the-case.md) | Resume playback when the removed bud goes into the case | Proposed | 2026-12-03 | 0004, 0009 |
-| [0012](adr/0012-earbud-settings-beyond-listening-mode.md) | Earbud settings beyond listening mode — devices, sounds, touch controls, find | Proposed | 2026-12-03 | 0002, 0003, 0004, 0007 |
+| [0012](adr/0012-earbud-settings-beyond-listening-mode.md) | Earbud settings beyond listening mode — devices, sounds, touch controls, find | Accepted | 2026-12-03 | 0002, 0003, 0004, 0007 |
