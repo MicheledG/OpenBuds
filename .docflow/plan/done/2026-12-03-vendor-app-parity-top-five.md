@@ -56,3 +56,7 @@ plan step 4 passes on the owner's earbuds.
   command plays a single beep cycle. Multipoint on/off stays out (link
   restart). The equalizer (item 5), touch sensitivity and the wearing tone
   moved to `plan/todo/0008-earbud-settings-follow-ups.md`.
+
+---
+
+Shipped in pull request #24 (https://github.com/MicheledG/OpenBuds/pull/24). The owning ADR 0012 stays Proposed until the owner accepts it.
