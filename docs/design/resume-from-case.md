@@ -72,7 +72,7 @@ rule fires when one bud goes into the case while the other is still out.
 
 ## Field check
 
-Before starting, on the Mac: OpenBuds 0.2.3 or later, Settings › Earbuds ›
+Before starting, on the Mac: OpenBuds 0.3.1 or later (Android 0.4.1), Settings › Earbuds ›
 Resume Playback on, no "Permission needed" banner in the panel (otherwise
 turn OpenBuds on in Privacy & Security › Device Control and Data Access),
 Pause When Removed on in the panel, and the earbuds as the Mac's sound

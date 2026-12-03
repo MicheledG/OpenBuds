@@ -23,13 +23,13 @@ Michele's field check of macOS 0.2.2 found two problems.
 
 ## Exit criteria
 
-- CI green; `macos-v0.2.3` and the matching Android release published; the
-  tap at 0.2.3; installed and relaunched on the owner's Mac.
+- CI green; `macos-v0.3.1` and the matching Android release published; the
+  tap at 0.3.1; installed and relaunched on the owner's Mac.
 - The hardware field check is a separate queue item
   (`0010-resume-from-case-field-check.md`).
 
 ---
 
-Shipped in PR #25 (macos-v0.2.3 and the matching Android release). ADR 0011
+Shipped in PR #25 (macos-v0.3.1 and android-v0.4.1). ADR 0011
 and ADR 0004 stay Proposed until the owner accepts them; the hardware check
 is plan item 0010.
