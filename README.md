@@ -50,10 +50,16 @@ Step-by-step instructions, updates and building from source:
 - **Panel** in the style of the system's Bluetooth and Control Center
   menus (Liquid Glass on macOS 26): battery for left, right and case,
   listening mode, noise-cancelling level.
-- **Pause when removed**: turn the earbuds' wearing detection on or off;
-  the switch shows what the earbuds report.
+- **Earbud settings** (Liberty Buds 2): equalizer presets, touch controls
+  and touch sensitivity, Pause when removed, in-ear sound, tap sound, low
+  battery alert, game mode, auto power off, find earbuds.
+- **Devices**: see which phones and computers the earbuds remember, which
+  are connected and which one plays; connect or disconnect another device,
+  or disconnect this Mac.
 - **Calls and recordings**: switches to transparency while the microphone
   is in use and pauses media; restores the previous mode afterwards.
+- **Resume from the case**: if taking a bud out paused playback, putting
+  it in the case while you keep wearing the other one resumes it.
 - Open at login, light and dark, installs and updates with Homebrew.
 
 | Panel | Menu bar icon | Settings |
@@ -70,22 +76,26 @@ Step-by-step instructions, updates and building from source:
   batteries and the modes).
 - **Live Update** while the case charges or a bud runs low, on Android 16.
 - **App** in Material 3 Expressive with the wallpaper's colours: batteries,
-  listening mode, noise-cancelling level, Pause when removed.
+  listening mode and noise-cancelling level, plus the same earbud settings
+  and device list as on the Mac (equalizer, touch controls, find earbuds,
+  connect and disconnect devices).
 - **Background presence** through the Companion Device Manager: connects
   when the earbuds do, with no permanent notification and no polling.
 - **Calls and recordings**: transparency and media pause while the
-  microphone is in use.
+  microphone is in use; resume from the case.
+- **Few permissions**: Bluetooth and notifications only. No access to
+  other apps' notifications, accessibility, location, the microphone or the internet.
 
-| App | Connect sheet | Widgets | Quick Settings tile | Live Update |
-|---|---|---|---|---|
-| <img src="docs/readme/android-app.png" alt="App screen" width="160"> | <img src="docs/readme/android-sheet.png" alt="Connect sheet" width="160"> | <img src="docs/readme/android-widgets.png" alt="Small and medium widgets" width="160"> | <img src="docs/readme/android-tile.png" alt="Quick Settings tile" width="160"> | <img src="docs/readme/android-live-update.png" alt="Live Update while the case charges" width="160"> |
+| App | Settings | Connect sheet | Widgets | Quick Settings tile | Live Update |
+|---|---|---|---|---|---|
+| <img src="docs/readme/android-app.png" alt="App screen" width="160"> | <img src="docs/readme/android-settings.png" alt="Settings screen" width="160"> | <img src="docs/readme/android-sheet.png" alt="Connect sheet" width="160"> | <img src="docs/readme/android-widgets.png" alt="Small and medium widgets" width="160"> | <img src="docs/readme/android-tile.png" alt="Quick Settings tile" width="160"> | <img src="docs/readme/android-live-update.png" alt="Live Update while the case charges" width="160"> |
 
 ## Supported earbuds
 
 | Status | Meaning |
 |---|---|
 | **Verified** | Tested on real hardware. All controls work. |
-| **Unverified** | Recognised from public reverse engineering. Battery and listening mode are shown; controls stay off unless you turn on **Enable untested controls for this model** in Settings, **at your own risk**. Only the listening mode and noise-cancelling level are ever sent. |
+| **Unverified** | Recognised from public reverse engineering. Battery and listening mode are shown; controls stay off unless you turn on **Enable untested controls for this model** in Settings, **at your own risk**. Only the listening mode and noise-cancelling level are ever sent; the other earbud settings are Liberty Buds 2 only. |
 | Other soundcore earbuds | Read-only attempt; nothing is ever sent. |
 
 OpenBuds **never updates or flashes firmware**, on any model.
@@ -95,7 +105,7 @@ OpenBuds **never updates or flashes firmware**, on any model.
 
 | Device | Model | Status | Listening modes |
 |---|---|---|---|
-| soundcore Liberty Buds 2 | D1206 | **Verified** | Noise cancelling (levels 1–5), transparency, normal; Pause when removed |
+| soundcore Liberty Buds 2 | D1206 | **Verified** | Noise cancelling (levels 1–5), transparency, normal; plus the earbud settings and devices above |
 | soundcore Liberty 4 NC | A3947 | Unverified | Noise cancelling (1–5), transparency, normal |
 | soundcore Liberty 4 | A3953 | Unverified | Noise cancelling, transparency, normal |
 | soundcore Liberty 4 Pro | A3954 | Unverified | Shown, not changeable |
@@ -139,7 +149,8 @@ this:
    while you use them. That decoded the state, battery and listening-mode
    packets of the Liberty Buds 2 without sending a single setting.
 3. **Field tests, one command at a time.** Each write (noise-cancelling
-   level, listening mode, Pause when removed) was sent once from the probe
+   level, listening mode, Pause when removed, equalizer presets, touch
+   settings, devices) was sent once from the probe
    with an explicit flag, and the state read back to confirm it. Only then
    was it turned on in the apps. The results are in
    [docs/protocol/soundcore-d1206.md](docs/protocol/soundcore-d1206.md).
