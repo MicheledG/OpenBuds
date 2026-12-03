@@ -74,23 +74,23 @@ with a fake value.
 | 7 | 16 | `"1206000000000000"` (fake) | Serial number (ASCII); masked by the probe | confirmed length |
 | 8 | 2 | `00 07` | Case: charging flag, battery level (`07` = 70 %) | level confirmed |
 | 10 | 1 | `31` | Unknown (`6f` in the issue capture) | unknown |
-| 11 | 2 | `00 00` | Equalizer preset id (u16 LE) | hypothesis |
+| 11 | 2 | `00 00` | Equalizer position: preset id, `fe fe` = custom (vendor code via PairFree; D1203 the same) | high |
 | 12 | 32 | all `00` | Custom equalizer / HearID bands | hypothesis |
-| 13–20 | 2 | `06 0f`, `01 06`, … | Touch controls: one type per gesture, value = (left, right) action; `0f` = none | hypothesis |
-| 25 | 2 | `01 02` | Ambient sound cycle for the long press | hypothesis |
-| 26 | 1 | `0b` | Unknown | unknown |
-| 27 | 5 | `08 01 00 00 00` | Byte 1: wearing detection ("Pause when removed"), `01` on, `00` off. Other bytes unknown | confirmed (byte 1) |
+| 13–20 | 2 | `06 0f`, `01 06`, … | Touch controls, one entry per gesture and side in the order left/right single, double, triple, long. Value = (action with both buds in, action with one bud). Actions: `00` volume up, `01` volume down, `02` previous, `03` next, `04` ambient sound, `05` voice assistant, `06` play/pause, `0f` none. Ours reads single = play/pause, double = volume −/+, triple = previous/next, long = ambient sound | high (vendor code via PairFree, D1203 verified; action `04` may be transparency on the D1206 per PairFree) |
+| 25 | 2 | `01 02` | Auto power off: enabled, index (`0` 10, `1` 20, `2` 30, `3` 60 min) — on, 30 min | high (D1203 verified, PairFree) |
+| 26 | 1 | `0b` | Tone switches, one bit each: 0 tap tone, 1 low battery, 2 power on/off, 3 wearing (in-ear) tone, 4 connect, 6 ambient sound. Read one with `41 07 <bit>`, write `41 87 <bit> <0/1>` | bits 0 and 3 confirmed by `41 07` answers; rest vendor code |
+| 27 | 5 | `08 01 00 00 00` | Feature switches, bit n = byte n/8, bit n%8: 1 game mode, 2 LDAC, 3 multipoint, 8 wearing detection, 14 easy chat, 29 sound field. Read one with `41 08 <bit>`, write `41 88 <bit> <0/1>` | bit 8 **confirmed** (moved with the `01 81` write), bit 3 matches `41 08 03`; rest vendor code |
 | 36 | 3 | `00 00 ff` | **Listening mode** in byte 0: `00` noise cancelling, `01` transparency, `02` normal | confirmed |
 | 37 | 2 | `05 ff` | **Noise-cancelling level** 1–5 in byte 0 | confirmed by the vendor app reading 5 and the `06 01` push |
 | 38 | 2 | `00 ff` | Transparency mode (`00` = fully transparent on newer models) | hypothesis |
-| 39 | 3 | `00 5a 00` | Volume limit: enabled flag, limit in dB (`5a` = 90; the issue capture has `01 50 00`, on at 80 dB) | hypothesis |
+| 39 | 3 | `00 5a 00` | Volume limit: enabled flag, limit in dB (`5a` = 90; the issue capture has `01 50 00`, on at 80 dB); write `20 82` enabled, dB | high (vendor code) |
 | 44 | 3 | `00 01 00` | Unknown | unknown |
-| 46 | 1 | `77` | Changed to `67` when the right bud went into the case and stayed there | unknown |
+| 46 | 1 | `77` | Modes the long press cycles: low nibble with both buds, high nibble with one; bits noise cancelling 1, transparency 2, normal 4, adaptive 8. Written with `06 82`. Changed to `67` when the right bud went into the case | vendor code |
 | 47 | 1 | `01` | Went `00` when the right bud left the ear or went into the case and back to `01` after, but read `00` for a whole later session with both buds in, so it is not an in-ear flag. It may follow audio playback, which pauses on ear removal | unknown |
 | 48 | 1 | `02` | Unknown | unknown |
-| 51 | 6 | all `00` | Unknown | unknown |
+| 51 | 6 | all `00` | HearID: switch, state, time (u32 LE); echoed in the `03 8a` equalizer write | vendor code |
 | 52 | 27 | float32 LE values | Adaptive ANC or fit-test parameters (53 bytes in the issue capture) | hypothesis |
-| 58 | 1 | `02` | Not wearing detection: it stayed `02` while `01 81` turned it off and on; `01` in the issue capture. On the Liberty 5 Pro (D1203) tag 58 is touch sensitivity (OpenSCQ30 pull request 414), which may be what it is here | unknown |
+| 58 | 1 | `02` | Touch sensitivity, `0` low to `2` high; write `04 85` + value. Not the wearing detection setting (stayed `02` through off and on) | high (D1203 verified, PairFree) |
 
 Parsers must skip unknown types by their length so that a newer firmware
 (04.68 is already in the field) with extra entries keeps working.
@@ -106,7 +106,7 @@ fields that have no push.
 | `01 03` | 3 bytes, e.g. `08 08 07` | Now and then, and when a bud goes into or out of the case | Battery levels 0–10: left, right, case; `ff` = unknown (a bud in the case) |
 | `01 bc` | 2 bytes, `01 00` / `01 01` | An earbud taken out of / put back in the ear | Not decoded. Byte 1 moved with entry 47, which is not an in-ear flag (see above); possibly playback state |
 | `01 02` | 2 bytes, `00 00` in the case, `00 01` out | An earbud goes into / comes out of the case | Not decoded; the apps read the full state when it arrives |
-| `0b 02` | 7 bytes | Connection changes | Multipoint; carries other devices' addresses, so never logged |
+| `0b 02` | 7 bytes | When playback stops or starts on a connected device (seen with every ear out / in) | Active audio source: flag `00`/`01`, then that device's 6-byte address. Never logged. See Multipoint below |
 
 Taking an earbud out of the ear switches the buds to **normal** (`06 01`
 byte 0 → `02`) and putting it back restores the previous mode; the apps just
@@ -202,6 +202,68 @@ device connected to the same earbuds. The read request `41 08` comes from
 OpenSCQ30 pull request 414 (Liberty 5 Pro, D1203), where `41 08 08` reads
 the same setting.
 
+## Setting reads — `41 07` and `41 08` (confirmed)
+
+The vendor app reads one switch at a time. The request body is the bit
+number; the answer repeats it and adds the value. Seen on our unit
+(2026-12-03, firmware 03.61, three runs of `openbuds-probe query`, probe plan step 2d):
+
+| Request | Packet | Answer | Meaning |
+|---|---|---|---|
+| `41 08 08` | `08 ee 00 00 00 41 08 0b 00 08 52` | `08 01` on, `08 00` off | Wearing detection — followed the `01 81` write through on → off → on |
+| `41 08 00` | `08 ee 00 00 00 41 08 0b 00 00 4a` | `00 00` | Touch controls not locked |
+| `41 08 03` | `08 ee 00 00 00 41 08 0b 00 03 4d` | `03 01` | Multipoint on |
+| `41 08 1d` | `08 ee 00 00 00 41 08 0b 00 1d 67` | `1d 00` | Sound field off |
+| `41 07 03` | `08 ee 00 00 00 41 07 0b 00 03 4c` | `03 01` | Wearing tone on |
+| `41 07 00` | `08 ee 00 00 00 41 07 0b 00 00 49` | `00 01` | Tap tone on |
+| `01 7f` | `08 ee 00 00 00 01 7f 0a 00 80` | `00` | LDAC off (matches entry 27 bit 2) |
+| `05 01` | `08 ee 00 00 00 05 01 0a 00 06` | 15 bytes ending in ASCII `D1206` | Extended info; rest not decoded |
+| `01 10` | `08 ee 00 00 00 01 10 0a 00 11` | no answer | — |
+
+The same bits sit in state entries 26 (`41 07`) and 27 (`41 08`), so one
+`01 01` gives all of them; the `01 01` diff after each wearing write moved
+only entry 27 byte 1. The vendor app writes these switches with `41 87`
+(entry 26) and `41 88` (entry 27), body `<bit> <0/1>`; on the Liberty 5 Pro
+(D1203) those writes are verified (OpenSCQ30 pull request 414). On ours only
+the older `01 81` write has been tried.
+
+## Multipoint — `0b xx` (from other models and the vendor code; not yet tried)
+
+| Command | Body | Meaning | Source |
+|---|---|---|---|
+| `0b 01` request | empty | Ask for the remembered devices | OpenSCQ30, Gadgetbridge |
+| `0b 01` answer | packet count, packet index (from 1), then per device: `28` (entry length 40), connected flag, 6-byte address, name (UTF-8, zero-padded to 32 bytes) | Remembered devices; may arrive in several packets; also pushed unasked when multipoint is on | OpenSCQ30 (round-trip tests from a real capture), Gadgetbridge |
+| `0b 02` request / push | empty / 7 bytes: flag, 6-byte address | The device whose audio is active | Gadgetbridge; push seen on ours |
+| `0b 81` | 6-byte address | Disconnect that device | OpenSCQ30, Gadgetbridge, PairFree |
+| `0b 82` | 6-byte address | Connect that device | same |
+| `0b 83` | 6-byte address | Forget that device | same |
+| `0b 84` | `01`/`00` | Multipoint on/off; the buds restart their link | same; PairFree: the D1206 vendor code uses `0b 84` |
+| `0b 85` | `00 90` | Pairing mode, to add a device | Gadgetbridge |
+
+Address byte order: Gadgetbridge reads the six bytes as little-endian
+(reversed against the usual `AA:BB:…` text); OpenSCQ30 keeps them as sent.
+Both echo the bytes exactly as `0b 01` delivered them, which is what OpenBuds
+must do. Our probe masks every `0b` body; to decode `0b 01` on ours the probe
+needs a masking printer (connected flag, address replaced by an index, name
+length only). That and the field test are step 4 of
+`../research/probe-plan.md`.
+
+## Other writes known from the vendor code (not yet tried on ours)
+
+| Feature | Packet body | Source |
+|---|---|---|
+| Find earbuds | `10 89` left, right, case (`01` beep, `00` stop) | PairFree (vendor), Gadgetbridge |
+| Touch control | `04 8c` side (`00` left, `01` right), gesture (single `02`, double `00`, triple `05`, long `01`), action with both buds, action with one | PairFree (vendor), D1203 verified |
+| Touch sensitivity | `04 85` `00`–`02` | D1203 verified |
+| Auto power off | `01 86` enabled, index | D1203 verified |
+| Long-press cycle | `06 82` + entry 46 byte | PairFree (vendor) |
+| Equalizer | `03 8a` position (u16 LE), HearID bytes, filter count, 13 bytes per filter | PairFree (vendor), D1203 verified |
+| LDAC | `01 ff` `01`/`00` (restarts the link, turns multipoint off on other models) | PairFree |
+| Volume limit | `20 82` enabled, dB | PairFree, OpenSCQ30 |
+
+The comparison against the vendor app, with risk and UI per feature, is
+`../research/soundcore-app-parity.md`.
+
 ## Sources
 
 - OpenSCQ30 `lib/src/devices/soundcore/common/packet.rs`, `checksum.rs`,
@@ -214,6 +276,14 @@ the same setting.
   body and its `06 81` write on newer models.
 - OpenSCQ30 issue #411 "Add support for Soundcore Liberty Buds 2" — the
   state packet decoded above (opened 2026-10-19).
+- PairFree (GPL-3.0) `data/soundcore/devices.json` (D1206 entry) and
+  `docs/soundcore/PROTOCOL.md`, read at `50eeb5e` (2026-12-03): the vendor
+  app's D1206 parsing and commands.
+- OpenSCQ30 pull request 414 (Liberty 5 Pro, D1203) — `41 87`, `41 88`,
+  `04 8c`, `04 85`, `01 86`, `03 8a`, verified on that model.
+- OpenSCQ30 `common/modules/dual_connections`, `common/packet/outbound/dual_connections.rs`.
+- Gadgetbridge `SoundcoreProtocolImplV1.java` (AGPL-3.0, read only) — the
+  `0b 02` layout and `0b 85`.
 - Gadgetbridge issue #7435 "New device: (Anker) Soundcore Liberty Buds 2" —
   firmware 04.68 in the field; Gadgetbridge sees no firmware data with its
   existing soundcore drivers (opened 2026-11-24).

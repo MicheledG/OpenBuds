@@ -164,3 +164,75 @@ setting the state reports after the write.
 Logs from probe builds before this result print the serial number in the
 `--dump` state lines; mask entry 7 before sharing such a log. Later builds
 mask it.
+
+## Step 4 — vendor-app parity: read first, then reversible writes
+
+Ordered by value to the owner (`soundcore-app-parity.md`). **Prerequisite
+(code, not done yet):** the probe's `query` gains the read-only requests
+below, and a printer for `0b` bodies that shows the connected flag, an index
+instead of each address (`device 1`, `device 2`, …) and the name's length,
+never the address or the name. A generic `send` subcommand for the writes,
+behind `--allow-write`, one packet per run, printing the acknowledgement and
+then a `01 01` diff. Quit the menu bar app first; buds in both ears unless
+said otherwise; run from `macos/`; append everything to
+`~/Desktop/openbuds-parity.txt`. Stop at the first step that does not answer
+as expected.
+
+### 4a — read-only (no risk)
+
+| # | Request | Packet | Expected |
+|---|---|---|---|
+| 1 | Remembered devices | `08 ee 00 00 00 0b 01 0a 00 0c` | One or more `0b 01` answers: `count, index`, then 40-byte entries; with the Mac and the Pixel both connected, two entries flagged connected |
+| 2 | Active device | `08 ee 00 00 00 0b 02 0a 00 0d` | `0b 02`, 7 bytes, flag `01` and the address of the device playing (or `00` when nothing plays) |
+| 3 | Game mode | `08 ee 00 00 00 41 08 0b 00 01 4b` | `01 00` (entry 27 byte 0 bit 1 is 0) |
+| 4 | LDAC | `08 ee 00 00 00 41 08 0b 00 02 4c` | `02 00` |
+| 5 | Low battery tone | `08 ee 00 00 00 41 07 0b 00 01 4a` | `01 01` (entry 26 bit 1) |
+| 6 | Power on/off tone | `08 ee 00 00 00 41 07 0b 00 02 4b` | `02 00` (entry 26 bit 2) |
+| 7 | Ambient sound tone | `08 ee 00 00 00 41 07 0b 00 06 4f` | `06 00` (entry 26 bit 6) |
+
+Repeat 1 and 2 with the Pixel's Bluetooth off, then on again: the list keeps
+the Pixel but flags it not connected, and a `0b 02` push arrives.
+
+### 4b — find earbuds (low risk, loud: take both buds out of the ears)
+
+1. Left beeps: `08 ee 00 00 00 10 89 0d 00 01 00 00 9d` — expect an
+   acknowledgement and a beep from the left bud.
+2. Stop: `08 ee 00 00 00 10 89 0d 00 00 00 00 9c` — beeping stops.
+3. Right beeps: `08 ee 00 00 00 10 89 0d 00 00 01 00 9d`, then stop as in 2.
+
+### 4c — multipoint connect and disconnect (medium: audio moves)
+
+Both the Mac (running the probe) and the Pixel connected, nothing playing on
+the Pixel. The probe builds the address from the `0b 01` entry of the Pixel
+(chosen by its index, never typed).
+
+1. Disconnect the Pixel: `0b 81` + its address. Expect an acknowledgement,
+   a `0b 01` push or answer with the Pixel flagged not connected, and the Pixel
+   showing the buds as disconnected. The Mac's link and the control channel
+   stay up.
+2. Connect it again: `0b 82` + the same address. Expect the Pixel flagged
+   connected within ~5 s. If it does not reconnect, tap the buds in the Pixel's
+   Bluetooth settings.
+
+### 4d — reversible settings, one at a time (low risk)
+
+Each pair is "change" then "restore"; after each packet check the
+acknowledgement and the `01 01` diff.
+
+| # | Setting | Change | Expected | Restore |
+|---|---|---|---|---|
+| 1 | Tap tone off / on | `08 ee 00 00 00 41 87 0c 00 00 00 ca` | entry 26 `0b → 0a`; `41 07 00` → `00 00`; no tone on tap | `08 ee 00 00 00 41 87 0c 00 00 01 cb` |
+| 2 | Wearing detection via the vendor command | `08 ee 00 00 00 41 88 0c 00 08 00 d3` | entry 27 byte 1 `01 → 00`; bud out keeps playing | `08 ee 00 00 00 41 88 0c 00 08 01 d4` |
+| 3 | Touch control, left triple, no-op | `08 ee 00 00 00 04 8c 0e 00 00 05 02 0f aa` (rewrites the current previous/none) | acknowledgement, entry 17 unchanged `02 0f` | — |
+| 4 | Left triple → next | `08 ee 00 00 00 04 8c 0e 00 00 05 03 0f ab` | entry 17 `03 0f`; triple tap left skips forward | the no-op packet of row 3 |
+| 5 | Auto power off 60 min | `08 ee 00 00 00 01 86 0c 00 01 03 8d` | entry 25 `01 03` | `08 ee 00 00 00 01 86 0c 00 01 02 8c` (30 min) |
+| 6 | Touch sensitivity medium | `08 ee 00 00 00 04 85 0b 00 01 8b` | entry 58 `01` | `08 ee 00 00 00 04 85 0b 00 02 8c` |
+| 7 | Game mode on | `08 ee 00 00 00 41 88 0c 00 01 01 cd` | entry 27 byte 0 `08 → 0a`; the link may restart | `08 ee 00 00 00 41 88 0c 00 01 00 cc` |
+
+Not in this step: multipoint off (`0b 84 00`) and LDAC (`01 ff`) restart the
+link and drop the second device; forget (`0b 83`) needs re-pairing; the
+equalizer write (`03 8a`) waits until the filter tables are ported and has its
+own step. If anything misbehaves, set the setting back in the vendor app and
+stop.
+
+Result: not run yet.
