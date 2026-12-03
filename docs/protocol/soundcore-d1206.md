@@ -258,6 +258,11 @@ Bluetooth address in both byte orders; Android cannot read the phone's
 address, so it matches the adapter name and offers no disconnect when nothing
 matches.
 
+No command sets the active source: the vendor app's command service (as
+read by PairFree), OpenSCQ30 and Gadgetbridge know only `0b 81` to `0b 85`.
+Moving the audio to the other device is a sequence of disconnects and
+connects; `openbuds-probe switch` tries the candidates (probe plan step 6).
+
 ## Settings writes (confirmed 2026-12-03)
 
 Each was acknowledged with an empty body on the same command and read back

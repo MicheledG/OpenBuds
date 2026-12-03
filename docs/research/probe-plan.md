@@ -300,3 +300,32 @@ apps. Buds in the ears, music playing, menu bar app quit for 1–3; from
 
 Result: not run yet.
 
+
+## Step 6 — switch the audio to the other device, and disconnect this Mac
+
+The earbuds have no command that picks the active source, so the apps need
+a sequence of disconnect and connect writes that moves the audio. This step
+finds which one works. Setup: multipoint on, the Mac and the Pixel both
+connected, the menu bar app quit, from `macos/`. Before each method, play
+audio on the Mac and leave a paused player open on the Pixel. Keep the
+output; addresses are masked.
+
+1. `swift run openbuds-probe switch bounce-other` — dry run: prints the
+   device list, the active source and the plan.
+2. `swift run openbuds-probe switch reconnect --allow-write` — a connect
+   request to the Pixel while it is still connected.
+3. `swift run openbuds-probe switch bounce-other --allow-write` — the Pixel
+   is disconnected and connected again 3 s later.
+4. `swift run openbuds-probe switch bounce-self --allow-write` — the earbuds
+   disconnect the Mac, which reconnects 3 s later.
+5. `swift run openbuds-probe switch drop-self --allow-write` — the
+   Disconnect for this Mac through the earbuds: the Mac stays off for 10 s
+   and then reconnects.
+6. `swift run openbuds-probe switch close-link --allow-write` — the same
+   from the Mac's side, without writing to the earbuds.
+
+For each, note the RESULT line, where the audio played afterwards, whether
+the Pixel resumed on its own or needed a tap, and, for 5 and 6, whether the
+Pixel took the audio while the Mac was off.
+
+Result: not run yet.

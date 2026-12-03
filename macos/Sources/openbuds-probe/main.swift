@@ -27,6 +27,7 @@ usage: openbuds-probe list
        openbuds-probe set [--device N] --wearing on|off|<hex byte> [--allow-write] [--dump]
        openbuds-probe devices [--device N]
        openbuds-probe send [--device N] <write> [--allow-write] [--dump]
+       openbuds-probe switch <method> [--device N] [--allow-write]
 
   list     paired earbuds that look supported, with their index, and whether
            this program may use Bluetooth
@@ -70,6 +71,15 @@ usage: openbuds-probe list
              eq signature|vocals|bass|calm|balanced   (equalizer preset;
                    untested, so --allow-write also lifts the field-test gate
                    for this one write)
+  switch   field test of moving the audio to the other connected device and
+           of disconnecting this Mac (probe-plan step 6). Reads the device
+           list and the active source, prints the plan, runs it only with
+           --allow-write, then reads both again. <method> is one of:
+             reconnect      connect request to the other device, still connected
+             bounce-other   disconnect the other device, connect it 3 s later
+             bounce-self    the earbuds disconnect this Mac, which reconnects 3 s later
+             drop-self      the earbuds disconnect this Mac, which reconnects 10 s later
+             close-link     this Mac closes its own link, and reopens it 10 s later
 """
 
 func option(_ name: String, _ fallback: Int) -> Int {
@@ -884,6 +894,152 @@ case "devices", "send":
             print(acked ? "RESULT: acknowledged, but no state came back." : "RESULT: no acknowledgement and no state.")
         }
     }
+    connection.close()
+    exit(0)
+
+case "switch":
+    // Field test of moving the audio to the other connected device, and of
+    // disconnecting this Mac (probe-plan step 6). Prints the plan; sends
+    // only with --allow-write.
+    let allowWrite = flag("--allow-write")
+    guard args.count >= 3, let method = AudioSwitch.Method(rawValue: args[2]) else {
+        print("switch takes one of: " + AudioSwitch.Method.allCases.map(\.rawValue).joined(separator: ", "))
+        print(usage)
+        exit(2)
+    }
+    let device = connectedEarbuds()
+    let connection = RFCOMMConnection(device: device)
+    let profile = Earbuds.profile(for: device)
+    connection.profile = profile
+    print("model: \(describe(profile))")
+    guard profile.support == .verified else {
+        print("switch is only built for the Liberty Buds 2; nothing sent.")
+        exit(1)
+    }
+    var devices: [Multipoint.Device] = []
+    var active: [UInt8]?
+    var expectingClose = false
+    connection.onPacket = { packet in
+        if packet.command == Multipoint.listCommand, let page = Multipoint.ListPage(body: packet.body) {
+            if page.index <= 1 { devices = [] }
+            devices += page.devices
+        }
+        if packet.command == Multipoint.activeSourceCommand, let source = Multipoint.ActiveSource(body: packet.body) {
+            active = source.isActive ? source.address : nil
+        }
+        guard packet.command.group == 0x0B else { return }
+        print("\(timestamp())  <- \(packet.command)  \(packet.body.count) bytes  \(describeMultipoint(packet))")
+    }
+    connection.onClose = {
+        print("\(timestamp())  control channel closed\(expectingClose ? " (expected: this Mac's link went down)" : " by the earbuds")")
+        if !expectingClose { exit(1) }
+    }
+    connection.onLog = { print("\(timestamp())  \($0)") }
+
+    func label(_ address: [UInt8]?) -> String {
+        guard let address else { return "none" }
+        return deviceLabels.label(address) + (isHost(address) ? " (this Mac)" : "")
+    }
+    func readDevices(_ when: String) {
+        devices = []
+        active = nil
+        WritePolicy.probeQueriesEnabled = true
+        for q in WritePolicy.multipointQueries {
+            do { try connection.send(q.packet) } catch { print("\(timestamp())  -> \(q.label): send failed: \(error)") }
+            RunLoop.main.run(until: Date().addingTimeInterval(3))
+        }
+        WritePolicy.probeQueriesEnabled = false
+        let connected = devices.filter(\.isConnected).map { label($0.address) }
+        print("      \(when): connected \(connected.isEmpty ? "none" : connected.joined(separator: ", ")); active source \(label(active))")
+    }
+    func waitForLink(up: Bool, within seconds: Double) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while device.isConnected() != up && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
+        return device.isConnected() == up
+    }
+
+    openOrExit(connection, resetLink: false)
+    readDevices("before")
+    guard let host = devices.first(where: { isHost($0.address) })?.address else {
+        print("This Mac is not in the earbuds' device list; nothing sent.")
+        exit(1)
+    }
+    let other = AudioSwitch.other(in: devices, isHost: isHost)
+    if other == nil && !method.dropsHost {
+        print("\(method.rawValue) needs exactly one other connected device (connect the phone too); nothing sent.")
+        exit(1)
+    }
+    let activeBefore = active
+    let steps = AudioSwitch.steps(method, host: host, other: other?.address ?? host)
+    print("plan (\(method.rawValue)):")
+    for step in steps {
+        switch step {
+        case .send(let w):
+            let who: [UInt8]
+            switch w { case .disconnect(let a), .connect(let a): who = a; default: who = [] }
+            print("      send \(w.maskedHex(label: label(who)))")
+        case .wait(let s): print("      wait \(Int(s)) s")
+        case .closeHostLink: print("      this Mac closes its link to the earbuds")
+        case .reopenHostLink: print("      this Mac reopens its link and the control channel")
+        }
+    }
+    guard allowWrite else {
+        print("Dry run: add --allow-write to run it. Play audio on the device that should lose it first.")
+        connection.close()
+        exit(0)
+    }
+    if method.dropsHost { expectingClose = true }
+    for step in steps {
+        switch step {
+        case .send(let w):
+            do {
+                try connection.send(w.packet)
+                print("\(timestamp())  -> \(w.packet.command)  sent")
+            } catch {
+                print("\(timestamp())  send failed: \(error)")
+                exit(1)
+            }
+            if case .disconnect(let a) = w, isHost(a) {
+                print(waitForLink(up: false, within: 8)
+                    ? "\(timestamp())  this Mac's link is down"
+                    : "\(timestamp())  this Mac's link is still up after 8 s")
+            } else {
+                RunLoop.main.run(until: Date().addingTimeInterval(1))
+            }
+        case .wait(let s):
+            print("\(timestamp())  waiting \(Int(s)) s")
+            RunLoop.main.run(until: Date().addingTimeInterval(s))
+        case .closeHostLink:
+            connection.close()
+            let status = device.closeConnection()
+            print("\(timestamp())  closing this Mac's link: \(IOReturnName.describe(status))")
+            print(waitForLink(up: false, within: 8)
+                ? "\(timestamp())  this Mac's link is down"
+                : "\(timestamp())  this Mac's link is still up after 8 s")
+        case .reopenHostLink:
+            connection.close()
+            if !device.isConnected() {
+                let status = device.openConnection()
+                print("\(timestamp())  reopening this Mac's link: \(IOReturnName.describe(status))")
+                _ = waitForLink(up: true, within: 10)
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(1))
+            expectingClose = false
+            openOrExit(connection, resetLink: false)
+        }
+    }
+    print("\(timestamp())  waiting 4 s for the earbuds to settle")
+    RunLoop.main.run(until: Date().addingTimeInterval(4))
+    readDevices("after")
+    let target = other?.address
+    if let target, active == target {
+        print("RESULT: the active source moved from \(label(activeBefore)) to \(label(target)).")
+    } else if active == activeBefore {
+        print("RESULT: the active source stayed \(label(active)). Say whether the audio moved anyway.")
+    } else {
+        print("RESULT: the active source changed from \(label(activeBefore)) to \(label(active)).")
+    }
+    print("Report also what you heard: where the audio played afterwards, and whether the other device resumed on its own.")
     connection.close()
     exit(0)
 
