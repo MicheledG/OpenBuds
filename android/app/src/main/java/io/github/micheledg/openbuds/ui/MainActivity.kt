@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.micheledg.openbuds.service.BudsController
+import io.github.micheledg.openbuds.service.LinkStatus
 import io.github.micheledg.openbuds.service.BudsRepository
 import io.github.micheledg.openbuds.service.MediaPauser
 import io.github.micheledg.openbuds.service.Presence
@@ -181,6 +182,13 @@ class MainActivity : ComponentActivity() {
                         setMode = BudsController::setMode,
                         setLevel = BudsController::setLevel,
                         setWearing = BudsController::setWearingDetection,
+                        earbud = EarbudControlActions(
+                            apply = BudsController::apply,
+                            setDevice = BudsController::setDevice,
+                            startFinding = BudsController::startFinding,
+                            stopFinding = BudsController::stopFinding,
+                        ),
+                        canChangeSettings = snapshot.status == LinkStatus.Connected && BudsController.canChangeSettings,
                         openSettings = { onSettings = true },
                     ),
                 )

@@ -295,7 +295,16 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
                 GeneralSettingsPane(values: $0)
             })
             tabs.add("Earbuds", symbol: "earbuds", SettingsHost(controller: controller, checkForUpdates: check) {
-                EarbudsSettingsPane(values: $0) { UntestedControlsSetting(controller: controller) }
+                EarbudsSettingsPane(values: $0) {
+                    EarbudControlsHost(controller: controller) { EarbudSettingsSection(controls: $0) }
+                    UntestedControlsSetting(controller: controller)
+                }
+            })
+            tabs.add("Controls", symbol: "hand.tap", EarbudControlsHost(controller: controller) {
+                TouchControlsSettingsPane(controls: $0)
+            })
+            tabs.add("Devices", symbol: "laptopcomputer.and.iphone", EarbudControlsHost(controller: controller) {
+                DevicesSettingsPane(controls: $0)
             })
             tabs.add("About", symbol: "info.circle", SettingsHost(controller: controller, checkForUpdates: check) {
                 AboutSettingsPane(values: $0)
@@ -479,5 +488,27 @@ struct SettingsHost<Pane: View>: View {
                 error = failure.localizedDescription
             }
         }
+    }
+}
+
+/// Feeds the earbud panes the controller's settings, devices and actions.
+struct EarbudControlsHost<Pane: View>: View {
+    @ObservedObject var controller: BudsController
+    @ViewBuilder let pane: (EarbudControls) -> Pane
+
+    var body: some View {
+        let connected = controller.status == .connected
+        pane(EarbudControls(
+            settings: connected ? controller.state?.settings : nil,
+            devices: connected ? controller.multipoint.devices : [],
+            hostKnown: controller.multipoint.hostKnown,
+            finding: controller.finding,
+            canChange: controller.canChangeSettings,
+            apply: { controller.apply($0) },
+            setDevice: { controller.setDevice($0, connected: $1) },
+            startFinding: { controller.startFinding($0) },
+            stopFinding: { controller.stopFinding() }
+        ))
+        .onAppear { controller.requestDevices() }
     }
 }

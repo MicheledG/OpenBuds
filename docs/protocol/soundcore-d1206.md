@@ -227,7 +227,7 @@ only entry 27 byte 1. The vendor app writes these switches with `41 87`
 (D1203) those writes are verified (OpenSCQ30 pull request 414). On ours only
 the older `01 81` write has been tried.
 
-## Multipoint — `0b xx` (from other models and the vendor code; not yet tried)
+## Multipoint — `0b xx` (list, active source, disconnect and connect confirmed)
 
 | Command | Body | Meaning | Source |
 |---|---|---|---|
@@ -247,14 +247,43 @@ must do. The probe prints `0b` bodies only as "device 1", "device 2", … with t
 connected flag and the name's length (`openbuds-probe devices`); the field
 test is step 4 of `../research/probe-plan.md`.
 
+Confirmed on ours (2026-12-03, firmware 03.61): `0b 01` lists three remembered
+devices with the connected flags, `0b 02` names the active source, and
+`0b 81` / `0b 82` disconnect and reconnect a device. A disconnect gets **no
+acknowledgement**: read `0b 01` again after a few seconds. **The list order
+changes after a disconnect** (the first and second device swapped places), so
+a device is identified by its address, never by its position. The apps keep
+addresses in memory only. This host's own entry is matched against the Mac's
+Bluetooth address in both byte orders; Android cannot read the phone's
+address, so it matches the adapter name and offers no disconnect when nothing
+matches.
+
+## Settings writes (confirmed 2026-12-03)
+
+Each was acknowledged with an empty body on the same command and read back
+from the state (step 4 of `../research/probe-plan.md`).
+
+| Feature | Packet body | State entry |
+|---|---|---|
+| Tones | `41 87` bit, `01`/`00` (bit 0 tap, 1 low battery, 3 wearing) | 26, same bits |
+| Switches | `41 88` bit, `01`/`00` (bit 1 game mode, bit 8 wearing detection); game mode may restart the link | 27, bit n in byte n/8 |
+| Touch control | `04 8c` side (`00` left, `01` right), gesture (single `02`, double `00`, triple `05`, long `01`), action with both buds, action with one | 13–20: L/R single, L/R double, L/R triple, L/R long |
+| Touch sensitivity | `04 85` `00`–`02` | 58 |
+| Auto power off | `01 86` enabled, index (0 = 10, 1 = 20, 2 = 30, 3 = 60 minutes; `00 00` never) | 25 |
+| Find earbuds | `10 89` left, right, `00` (`01` beep, `00` stop) | — |
+
+Touch actions: `00` volume up, `01` volume down, `02` previous, `03` next,
+`04` ambient sound (listening mode), `05` voice assistant, `06` play/pause,
+`0f` none.
+
+Find earbuds plays **one beep cycle** on the chosen bud and stops by itself;
+to keep it sounding, send `10 89` again every few seconds, and send the stop
+when done.
+
 ## Other writes known from the vendor code (not yet tried on ours)
 
 | Feature | Packet body | Source |
 |---|---|---|
-| Find earbuds | `10 89` left, right, case (`01` beep, `00` stop) | PairFree (vendor), Gadgetbridge |
-| Touch control | `04 8c` side (`00` left, `01` right), gesture (single `02`, double `00`, triple `05`, long `01`), action with both buds, action with one | PairFree (vendor), D1203 verified |
-| Touch sensitivity | `04 85` `00`–`02` | D1203 verified |
-| Auto power off | `01 86` enabled, index | D1203 verified |
 | Long-press cycle | `06 82` + entry 46 byte | PairFree (vendor) |
 | Equalizer | `03 8a` position (u16 LE), HearID bytes, filter count, 13 bytes per filter | PairFree (vendor), D1203 verified |
 | LDAC | `01 ff` `01`/`00` (restarts the link, turns multipoint off on other models) | PairFree |

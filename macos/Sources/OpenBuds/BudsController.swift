@@ -28,6 +28,11 @@ final class BudsController: NSObject, ObservableObject {
     @Published private(set) var lastUpdate: Date?
     /// True from a Refresh click until the earbuds answer, so the click shows.
     @Published private(set) var isRefreshing = false
+    /// The earbuds' remembered devices, identified by address (kept in
+    /// memory only; never shown or logged).
+    @Published private(set) var multipoint = MultipointState()
+    /// The buds playing the find sound, while it plays.
+    @Published private(set) var finding: FindEarbuds?
 
     private var connection: RFCOMMConnection?
     private var connectNotification: IOBluetoothUserNotification?
@@ -44,6 +49,9 @@ final class BudsController: NSObject, ObservableObject {
     private let pollInterval: TimeInterval = 60
 
     private var refreshWork: DispatchWorkItem?
+    private var devicesWork: [DispatchWorkItem] = []
+    private var findTimer: Timer?
+    private var findStarted: Date?
     private var refreshTimeout: DispatchWorkItem?
 
     /// What the earbuds last reported; `state` is what the menu shows.
@@ -191,6 +199,101 @@ final class BudsController: NSObject, ObservableObject {
         scheduleRefresh(after: 1)
     }
 
+    // MARK: Earbud settings, devices and find (adr/0012-earbud-settings-beyond-listening-mode.md)
+
+    /// Whether the settings and device controls may be offered: a verified
+    /// model, connected, with settings writes enabled.
+    var canChangeSettings: Bool {
+        status == .connected && profile?.support == .verified && WritePolicy.settingsWritesEnabled
+    }
+
+    /// Sends one setting; the controls follow the state read back afterwards.
+    func apply(_ write: SettingsWrite) {
+        guard canChangeSettings else { return }
+        do {
+            try connection?.send(write.packet)
+        } catch {
+            status = .failed("\(error)")
+            return
+        }
+        // Game mode may restart the link; the reconnect reads the state again.
+        scheduleRefresh(after: 1)
+    }
+
+    /// Connects or disconnects one remembered device. Never this Mac, and no
+    /// disconnect at all while this Mac's own entry cannot be told apart.
+    func setDevice(_ entry: MultipointState.Entry, connected: Bool) {
+        guard canChangeSettings, !entry.isHost, entry.isConnected != connected,
+              connected || multipoint.hostKnown,
+              let current = multipoint.devices.first(where: { $0.address == entry.address }) else { return }
+        let write: SettingsWrite = connected ? .connect(address: current.address) : .disconnect(address: current.address)
+        do {
+            try connection?.send(write.packet)
+        } catch {
+            status = .failed("\(error)")
+            return
+        }
+        // No acknowledgement comes for a disconnect: read the list again.
+        scheduleDevicesRefresh(after: [3, 8])
+    }
+
+    func requestDevices() {
+        guard status == .connected, profile?.support == .verified else { return }
+        try? connection?.send(Packet(direction: .outbound, command: Multipoint.activeSourceCommand))
+        try? connection?.send(Packet(direction: .outbound, command: Multipoint.listCommand))
+    }
+
+    private func scheduleDevicesRefresh(after delays: [TimeInterval]) {
+        devicesWork.forEach { $0.cancel() }
+        devicesWork = delays.map { delay in
+            let work = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated { self?.requestDevices() }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+            return work
+        }
+    }
+
+    /// Whether `address` is this Mac, in either byte order.
+    private func isHost(_ address: [UInt8], name: String) -> Bool {
+        guard let host = IOBluetoothHostController.default()?.addressAsString() else { return false }
+        return multipointAddressMatches(address, host: host)
+    }
+
+    /// Plays the find sound on the chosen buds until `stopFinding`, a bud
+    /// goes in an ear, or a minute passes.
+    func startFinding(_ target: FindEarbuds) {
+        guard canChangeSettings, target.left || target.right else { return }
+        finding = target
+        findStarted = Date()
+        sendFind()
+        findTimer?.invalidate()
+        findTimer = Timer.scheduledTimer(withTimeInterval: FindEarbuds.repeatInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sendFind() }
+        }
+    }
+
+    func stopFinding() {
+        guard finding != nil else { return }
+        findTimer?.invalidate()
+        findTimer = nil
+        finding = nil
+        findStarted = nil
+        try? connection?.send(FindEarbuds.stop.packet)
+    }
+
+    private func sendFind() {
+        guard let finding, let findStarted, Date().timeIntervalSince(findStarted) < FindEarbuds.maxDuration else {
+            stopFinding()
+            return
+        }
+        do {
+            try connection?.send(finding.write.packet)
+        } catch {
+            stopFinding()
+        }
+    }
+
     private func send(_ modes: SoundModes, from current: SoundModes) {
         guard let profile, WritePolicy.allowsChange(from: current, to: modes, profile: profile) else { return }
         do {
@@ -272,9 +375,13 @@ final class BudsController: NSObject, ObservableObject {
             status = .connected
             disconnectNotification = device.register(forDisconnectNotification: self, selector: #selector(deviceDisconnected(_:device:)))
             requestState()
+            scheduleDevicesRefresh(after: [1])
             pollTimer?.invalidate()
             pollTimer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.requestState() }
+                MainActor.assumeIsolated {
+                    self?.requestState()
+                    self?.requestDevices()
+                }
             }
         case .failure(let error):
             self.connection = nil
@@ -310,6 +417,23 @@ final class BudsController: NSObject, ObservableObject {
     private func handle(_ packet: Packet) {
         if packet.command == .wearUpdate || packet.command == .twsUpdate {
             onBudSignal?()
+        }
+        // A bud went in or out of an ear: stop the find sound.
+        if packet.command == .wearUpdate { stopFinding() }
+        if packet.command.group == 0x0B {
+            if packet.body.isEmpty || packet.command.isWrite {
+                // An acknowledgement, or a device connected or left: read the list.
+                scheduleDevicesRefresh(after: [1])
+            } else {
+                var next = multipoint
+                _ = next.apply(packet, isHost: { [weak self] in self?.isHost($0, name: $1) ?? false })
+                // Kept even when unchanged on screen: a first page waits for the rest.
+                if next != multipoint { multipoint = next }
+            }
+            return
+        }
+        if SettingsWrite.acknowledgedCommands.contains(packet.command), packet.body.isEmpty {
+            return
         }
         if packet.command == .setWearingDetection {
             // The empty acknowledgement of a "Pause When Removed" write; the
@@ -401,6 +525,13 @@ final class BudsController: NSObject, ObservableObject {
         publishWork?.cancel()
         publishWork = nil
         pendingWrite = nil
+        devicesWork.forEach { $0.cancel() }
+        devicesWork = []
+        findTimer?.invalidate()
+        findTimer = nil
+        finding = nil
+        findStarted = nil
+        multipoint = MultipointState()
         reported = nil
         connection = nil
         status = .disconnected

@@ -63,6 +63,9 @@ class HomeActions(
     val setMode: (ListeningMode) -> Unit = {},
     val setLevel: (Int) -> Unit = {},
     val setWearing: (Boolean) -> Unit = {},
+    val earbud: EarbudControlActions = EarbudControlActions(),
+    /** A verified model, connected, with settings writes enabled. */
+    val canChangeSettings: Boolean = false,
     val openSettings: () -> Unit = {},
 )
 
@@ -132,6 +135,7 @@ fun HomeScreen(snapshot: BudsSnapshot, actions: HomeActions) {
                     }
                 }
             }
+            if (presence.isConnected) earbudControlItems(snapshot, actions.canChangeSettings, actions.earbud)
             if (snapshot.profile != null && snapshot.profile.support != SupportStatus.Verified) {
                 item {
                     Section(R.string.settings_model) { UntestedControlsSetting(snapshot.profile) }

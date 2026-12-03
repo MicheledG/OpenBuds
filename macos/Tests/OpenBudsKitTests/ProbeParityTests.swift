@@ -8,7 +8,6 @@ import XCTest
 
 final class ProbeParityTests: XCTestCase {
     override func tearDown() {
-        WritePolicy.probeWritesEnabled = false
         WritePolicy.probeQueriesEnabled = false
     }
 
@@ -52,7 +51,7 @@ final class ProbeParityTests: XCTestCase {
     }
 
     func testPacketsMatchTheProbePlan() {
-        let cases: [(ProbeWrite, String)] = [
+        let cases: [(SettingsWrite, String)] = [
             (.findEarbuds(left: true, right: false), "08ee0000001089 0d00010000 9d"),
             (.findEarbuds(left: false, right: false), "08ee0000001089 0d00000000 9c"),
             (.tone(.tap, on: false), "08ee0000004187 0c000000 ca"),
@@ -67,16 +66,18 @@ final class ProbeParityTests: XCTestCase {
         ]
         for (write, hex) in cases {
             XCTAssertEqual(Hex.encode(write.packet.bytes()), hex.replacingOccurrences(of: " ", with: ""), "\(write)")
-            XCTAssertEqual(ProbeWrite(packet: write.packet), write)
+            XCTAssertEqual(SettingsWrite(packet: write.packet), write)
         }
     }
 
-    func testOnlyTheCatalogueWhileTheProbeEnablesIt() {
-        let find = ProbeWrite.findEarbuds(left: true, right: false).packet
-        XCTAssertFalse(WritePolicy.allows(find, profile: .libertyBuds2), "off unless the probe enables it")
-        WritePolicy.probeWritesEnabled = true
+    func testOnlyTheCatalogueAndOnlyForVerifiedModels() {
+        let find = SettingsWrite.findEarbuds(left: true, right: false).packet
         XCTAssertTrue(WritePolicy.allows(find, profile: .libertyBuds2))
-        XCTAssertTrue(WritePolicy.allows(ProbeWrite.disconnect(address: phone).packet, profile: .libertyBuds2))
+        XCTAssertTrue(WritePolicy.allows(SettingsWrite.disconnect(address: phone).packet, profile: .libertyBuds2))
+        XCTAssertTrue(WritePolicy.allows(Packet(direction: .outbound, command: Multipoint.listCommand), profile: .libertyBuds2))
+        let unverified = DeviceCatalog.all.first { $0.support == .unverified }!
+        XCTAssertFalse(WritePolicy.allows(find, profile: unverified), "\(unverified.support)")
+        XCTAssertFalse(WritePolicy.allows(Packet(direction: .outbound, command: Multipoint.listCommand), profile: unverified))
         let refused: [Packet] = [
             Packet(direction: .outbound, command: Command(0x0B, 0x84), body: [0]),       // multipoint off
             Packet(direction: .outbound, command: Command(0x0B, 0x83), body: phone),     // forget
@@ -94,22 +95,22 @@ final class ProbeParityTests: XCTestCase {
     }
 
     func testStateChecks() {
-        XCTAssertEqual(ProbeWrite.tone(.wearing, on: true).isApplied(entryValue: [0x0B]), true)
-        XCTAssertEqual(ProbeWrite.tone(.tap, on: false).isApplied(entryValue: [0x0B]), false)
-        XCTAssertEqual(ProbeWrite.tone(.tap, on: false).isApplied(entryValue: [0x0A]), true)
+        XCTAssertEqual(SettingsWrite.tone(.wearing, on: true).isApplied(entryValue: [0x0B]), true)
+        XCTAssertEqual(SettingsWrite.tone(.tap, on: false).isApplied(entryValue: [0x0B]), false)
+        XCTAssertEqual(SettingsWrite.tone(.tap, on: false).isApplied(entryValue: [0x0A]), true)
         // Entry 27 as read on firmware 03.61: multipoint bit 3 set, wearing bit 8 set.
-        XCTAssertEqual(ProbeWrite.featureSwitch(.wearing, on: true).isApplied(entryValue: [0x08, 0x01, 0, 0, 0]), true)
-        XCTAssertEqual(ProbeWrite.featureSwitch(.game, on: false).isApplied(entryValue: [0x08, 0x01, 0, 0, 0]), true)
-        XCTAssertEqual(ProbeWrite.touch(side: .left, gesture: .triple, bothBuds: 2, oneBud: 0x0F).entryType, 17)
-        XCTAssertEqual(ProbeWrite.touch(side: .right, gesture: .long, bothBuds: 4, oneBud: 5).entryType, 20)
-        XCTAssertEqual(ProbeWrite.touch(side: .right, gesture: .single, bothBuds: 6, oneBud: 0x0F).isApplied(entryValue: [6, 0x0F]), true)
-        XCTAssertEqual(ProbeWrite.autoPowerOff(minutes: 30).isApplied(entryValue: [1, 2]), true)
-        XCTAssertEqual(ProbeWrite.autoPowerOff(minutes: nil).isApplied(entryValue: [0, 2]), true)
-        XCTAssertEqual(ProbeWrite.touchSensitivity(2).isApplied(entryValue: [2]), true)
+        XCTAssertEqual(SettingsWrite.featureSwitch(.wearing, on: true).isApplied(entryValue: [0x08, 0x01, 0, 0, 0]), true)
+        XCTAssertEqual(SettingsWrite.featureSwitch(.game, on: false).isApplied(entryValue: [0x08, 0x01, 0, 0, 0]), true)
+        XCTAssertEqual(SettingsWrite.touch(side: .left, gesture: .triple, bothBuds: 2, oneBud: 0x0F).entryType, 17)
+        XCTAssertEqual(SettingsWrite.touch(side: .right, gesture: .long, bothBuds: 4, oneBud: 5).entryType, 20)
+        XCTAssertEqual(SettingsWrite.touch(side: .right, gesture: .single, bothBuds: 6, oneBud: 0x0F).isApplied(entryValue: [6, 0x0F]), true)
+        XCTAssertEqual(SettingsWrite.autoPowerOff(minutes: 30).isApplied(entryValue: [1, 2]), true)
+        XCTAssertEqual(SettingsWrite.autoPowerOff(minutes: nil).isApplied(entryValue: [0, 2]), true)
+        XCTAssertEqual(SettingsWrite.touchSensitivity(2).isApplied(entryValue: [2]), true)
     }
 
     func testMaskedPacketTextHidesTheAddress() {
-        let text = ProbeWrite.connect(address: phone).maskedHex(label: "device 2")
+        let text = SettingsWrite.connect(address: phone).maskedHex(label: "device 2")
         XCTAssertEqual(text, "08 ee 00 00 00 0b 82 10 00 <device 2 address, masked> <checksum>")
     }
 

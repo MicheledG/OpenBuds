@@ -65,7 +65,7 @@ extension WritePolicy {
         if packet.command == .setWearingDetection { return allowsWearing(packet, profile: profile) }
         if packet == wearingDetectionQueryPacket { return profile.support == .verified }
         if allowsProbeQuery(packet, profile: profile) { return true }
-        if allowsProbeWrite(packet, profile: profile) { return true }
+        if allowsSettingsWrite(packet, profile: profile) || allowsMultipointRead(packet, profile: profile) { return true }
         guard profileAllowsWrites(profile), packet.command == .setSoundModes,
               let modes = SoundModes(body: packet.body, layout: profile.soundModes), modes.isWritable,
               profile.listeningModes.contains(modes.mode)

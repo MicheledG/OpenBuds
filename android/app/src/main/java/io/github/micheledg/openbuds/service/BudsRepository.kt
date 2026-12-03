@@ -5,6 +5,9 @@ import io.github.micheledg.openbuds.protocol.BudsState
 import io.github.micheledg.openbuds.protocol.Command
 import io.github.micheledg.openbuds.protocol.DeviceCatalog
 import io.github.micheledg.openbuds.protocol.DeviceProfile
+import io.github.micheledg.openbuds.protocol.FindTarget
+import io.github.micheledg.openbuds.protocol.MultipointState
+import io.github.micheledg.openbuds.protocol.SettingsWrite
 import io.github.micheledg.openbuds.protocol.SupportStatus
 import io.github.micheledg.openbuds.protocol.WritePolicy
 import io.github.micheledg.openbuds.protocol.Packet
@@ -22,6 +25,10 @@ data class BudsSnapshot(
     val error: String? = null,
     /** The connected model, detected on connect. */
     val profile: DeviceProfile? = null,
+    /** The earbuds' remembered devices, identified by address (in memory only, never shown or logged). */
+    val devices: MultipointState = MultipointState(),
+    /** The buds playing the find sound, while it plays. */
+    val finding: FindTarget? = null,
 )
 
 /** The latest earbud state, shared by the service, the tile, the widget and the app screen. */
@@ -38,6 +45,14 @@ object BudsRepository {
         _snapshot.update { it.copy(profile = profile) }
     }
 
+    /** Tells this phone's own entry in the device list apart; set on connect. */
+    @Volatile var isHost: (ByteArray, String) -> Boolean = { _, _ -> false }
+
+    fun setFinding(target: FindTarget?) = _snapshot.update { it.copy(finding = target) }
+
+    /** Forgets the device list and the find sound when the link closes. */
+    fun clearDevices() = _snapshot.update { it.copy(devices = MultipointState(), finding = null) }
+
     fun setState(state: BudsState) =
         _snapshot.update { it.copy(state = state, updatedAt = System.currentTimeMillis(), status = LinkStatus.Connected, error = null) }
 
@@ -49,6 +64,14 @@ object BudsRepository {
     /** Applies a packet from the earbuds. Returns false when the full state should be read. */
     fun apply(packet: Packet): Boolean {
         if (packet.command in BudsState.refreshTriggers) return false
+        if (packet.command.group == 0x0B) {
+            packet.takeIf { it.body.isNotEmpty() && !it.command.isWrite }?.let { p ->
+                _snapshot.update { s -> s.devices.applying(p, isHost)?.let { s.copy(devices = it) } ?: s }
+            }
+            return true
+        }
+        // The empty acknowledgement of a settings write; the state read back afterwards is what shows.
+        if (packet.command in SettingsWrite.ACKNOWLEDGED && packet.body.isEmpty()) return true
         if (packet.command == Command.RequestState && _snapshot.value.profile?.support == SupportStatus.Unknown) {
             // Last detection step: the model digits a serial number starts with. Only the digits are read.
             BudsState.modelDigits(packet.body)?.let(DeviceCatalog::profileForSerial)?.let(::setProfile)

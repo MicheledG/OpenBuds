@@ -1,0 +1,301 @@
+{
+  "comment": "Liberty Buds 2 (D1206) settings and multipoint, field-tested 2026-12-03 except find earbuds. Addresses and names are fake. Shared by the macOS and Android tests.",
+  "writes": [
+    {
+      "name": "find earbuds, left",
+      "kind": "find",
+      "left": true,
+      "right": false,
+      "hex": "08ee00000010890d000100009d"
+    },
+    {
+      "name": "find earbuds, stop",
+      "kind": "find",
+      "left": false,
+      "right": false,
+      "hex": "08ee00000010890d000000009c"
+    },
+    {
+      "name": "tap tone off",
+      "kind": "tone",
+      "id": 0,
+      "on": false,
+      "hex": "08ee00000041870c000000ca"
+    },
+    {
+      "name": "low battery tone on",
+      "kind": "tone",
+      "id": 1,
+      "on": true,
+      "hex": "08ee00000041870c000101cc"
+    },
+    {
+      "name": "game mode on",
+      "kind": "switch",
+      "id": 1,
+      "on": true,
+      "hex": "08ee00000041880c000101cd"
+    },
+    {
+      "name": "game mode off",
+      "kind": "switch",
+      "id": 1,
+      "on": false,
+      "hex": "08ee00000041880c000100cc"
+    },
+    {
+      "name": "left triple tap: next, one bud none",
+      "kind": "touch",
+      "side": "left",
+      "gesture": "triple",
+      "both": 3,
+      "one": 15,
+      "hex": "08ee000000048c0e000005030fab"
+    },
+    {
+      "name": "right hold: listening mode, one bud voice assistant",
+      "kind": "touch",
+      "side": "right",
+      "gesture": "long",
+      "both": 4,
+      "one": 5,
+      "hex": "08ee000000048c0e00010104059f"
+    },
+    {
+      "name": "auto power off 60 minutes",
+      "kind": "autoOff",
+      "minutes": 60,
+      "hex": "08ee00000001860c0001038d"
+    },
+    {
+      "name": "auto power off never",
+      "kind": "autoOff",
+      "minutes": null,
+      "hex": "08ee00000001860c00000089"
+    },
+    {
+      "name": "disconnect a device",
+      "kind": "disconnect",
+      "address": "001122334455",
+      "hex": "08ee0000000b81100000112233445591"
+    },
+    {
+      "name": "connect a device",
+      "kind": "connect",
+      "address": "001122334455",
+      "hex": "08ee0000000b82100000112233445592"
+    }
+  ],
+  "refused": [
+    {
+      "command": "0b84",
+      "body": "00",
+      "why": "multipoint off"
+    },
+    {
+      "command": "0b83",
+      "body": "001122334455",
+      "why": "forget a device"
+    },
+    {
+      "command": "01ff",
+      "body": "01",
+      "why": "LDAC"
+    },
+    {
+      "command": "4188",
+      "body": "0300",
+      "why": "multipoint bit"
+    },
+    {
+      "command": "4188",
+      "body": "0201",
+      "why": "LDAC bit"
+    },
+    {
+      "command": "4188",
+      "body": "0001",
+      "why": "touch lock"
+    },
+    {
+      "command": "048c",
+      "body": "0005070f",
+      "why": "unknown touch action"
+    },
+    {
+      "command": "0186",
+      "body": "0104",
+      "why": "unknown auto-off index"
+    },
+    {
+      "command": "1089",
+      "body": "010001",
+      "why": "find with a bad third byte"
+    },
+    {
+      "command": "0b81",
+      "body": "000102",
+      "why": "short address"
+    }
+  ],
+  "settings": [
+    {
+      "name": "as read on firmware 03.61 (field test)",
+      "entries": [
+        {
+          "type": 26,
+          "value": "0b"
+        },
+        {
+          "type": 27,
+          "value": "0801000000"
+        },
+        {
+          "type": 25,
+          "value": "0103"
+        },
+        {
+          "type": 17,
+          "value": "020f"
+        },
+        {
+          "type": 20,
+          "value": "0405"
+        }
+      ],
+      "expect": {
+        "tapTone": true,
+        "lowBatteryTone": true,
+        "wearingTone": true,
+        "gameMode": false,
+        "multipoint": true,
+        "autoPowerOffEnabled": true,
+        "autoPowerOffMinutes": 60,
+        "touch": [
+          {
+            "side": "left",
+            "gesture": "triple",
+            "both": 2,
+            "one": 15
+          },
+          {
+            "side": "right",
+            "gesture": "long",
+            "both": 4,
+            "one": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "tones off, game mode on, auto power off never",
+      "entries": [
+        {
+          "type": 26,
+          "value": "00"
+        },
+        {
+          "type": 27,
+          "value": "0a01000000"
+        },
+        {
+          "type": 25,
+          "value": "0000"
+        }
+      ],
+      "expect": {
+        "tapTone": false,
+        "lowBatteryTone": false,
+        "wearingTone": false,
+        "gameMode": true,
+        "multipoint": true,
+        "autoPowerOffEnabled": false,
+        "autoPowerOffMinutes": null,
+        "touch": []
+      }
+    },
+    {
+      "name": "none of the entries",
+      "entries": [
+        {
+          "type": 11,
+          "value": "00"
+        }
+      ],
+      "expect": null
+    }
+  ],
+  "multipoint": [
+    {
+      "name": "one page, host connected, phone playing; order changes after a disconnect",
+      "host": "00:11:22:33:44:66",
+      "packets": [
+        {
+          "command": "0b02",
+          "body": "01001122334455"
+        },
+        {
+          "command": "0b01",
+          "body": "010128010011223344664c6170746f700000000000000000000000000000000000000000000000000000280100112233445550686f6e6500000000000000000000000000000000000000000000000000000028000011223344775461626c6574000000000000000000000000000000000000000000"
+        }
+      ],
+      "expect": [
+        {
+          "address": "001122334466",
+          "name": "Laptop",
+          "connected": true,
+          "playing": false,
+          "host": true
+        },
+        {
+          "address": "001122334455",
+          "name": "Phone",
+          "connected": true,
+          "playing": true,
+          "host": false
+        },
+        {
+          "address": "001122334477",
+          "name": "Tablet",
+          "connected": false,
+          "playing": false,
+          "host": false
+        }
+      ]
+    },
+    {
+      "name": "two pages, host in reversed byte order",
+      "host": "66:44:33:22:11:00",
+      "packets": [
+        {
+          "command": "0b01",
+          "body": "0201280100112233445550686f6e65000000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "command": "0b01",
+          "body": "020228010011223344664c6170746f700000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "command": "0b02",
+          "body": "00000000000000"
+        }
+      ],
+      "expect": [
+        {
+          "address": "001122334455",
+          "name": "Phone",
+          "connected": true,
+          "playing": false,
+          "host": false
+        },
+        {
+          "address": "001122334466",
+          "name": "Laptop",
+          "connected": true,
+          "playing": false,
+          "host": true
+        }
+      ]
+    }
+  ]
+}

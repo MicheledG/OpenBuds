@@ -40,6 +40,11 @@ import io.github.micheledg.openbuds.protocol.Packet
 import io.github.micheledg.openbuds.protocol.SoundModes
 import io.github.micheledg.openbuds.protocol.WritePolicy
 import io.github.micheledg.openbuds.protocol.DeviceProfile
+import io.github.micheledg.openbuds.protocol.FindTarget
+import io.github.micheledg.openbuds.protocol.Multipoint
+import io.github.micheledg.openbuds.protocol.MultipointState
+import io.github.micheledg.openbuds.protocol.SettingsWrite
+import io.github.micheledg.openbuds.protocol.settingsWritesEnabled
 import io.github.micheledg.openbuds.protocol.allowsChange
 import io.github.micheledg.openbuds.protocol.SupportStatus
 import io.github.micheledg.openbuds.protocol.wearingDetectionPacket
@@ -77,6 +82,8 @@ object BudsController {
     private var playbackCallback: AudioManager.AudioPlaybackCallback? = null
     private var playbackJob: Job? = null
     private var shownPresence: DevicePresence? = null
+    private var devicesJob: Job? = null
+    private var findJob: Job? = null
 
     /** True while the companion presence service is bound, so no foreground service is needed. */
     @Volatile var presenceBound = false
@@ -153,6 +160,10 @@ object BudsController {
                     if (packet.command == Command.WearUpdate || packet.command == Command.TwsUpdate) {
                         caseResume.budSignal(SystemClock.elapsedRealtime())
                     }
+                    // A bud went in or out of an ear: stop the find sound.
+                    if (packet.command == Command.WearUpdate) stopFinding()
+                    // A device connected or left, or a connect/disconnect was acknowledged: read the list.
+                    if (packet.command.group == 0x0B && (packet.body.isEmpty() || packet.command.isWrite)) scheduleDevicesRefresh(1_000)
                     if (!BudsRepository.apply(packet)) scheduleRefresh()
                     if (packet.command == Command.RequestState) askWearingDetectionIfMissing()
                 }
@@ -166,7 +177,9 @@ object BudsController {
             try {
                 withContext(Dispatchers.IO) { conn.open() }
                 connection = conn
+                BudsRepository.isHost = hostMatcher(adapter)
                 BudsRepository.setStatus(LinkStatus.Connected)
+                scheduleDevicesRefresh(1_000)
                 freshness.reset()
                 requestState()
                 watchScreen(true)
@@ -182,6 +195,9 @@ object BudsController {
 
     fun disconnect() {
         refreshJob?.cancel()
+        devicesJob?.cancel()
+        findJob?.cancel()
+        BudsRepository.clearDevices()
         watchScreen(false)
         watchCalls(false)
         watchPlayback(false)
@@ -241,6 +257,95 @@ object BudsController {
                 Log.w(TAG, "wearing detection query failed", e)
             }
         }
+    }
+
+    // Earbud settings, devices and find earbuds (adr/0012-earbud-settings-beyond-listening-mode.md).
+
+    /** A verified model, connected, with settings writes enabled. */
+    val canChangeSettings: Boolean
+        get() = connection != null && connectedProfile().support == SupportStatus.Verified && WritePolicy.settingsWritesEnabled
+
+    private fun send(packet: Packet, what: String) {
+        val conn = connection ?: return
+        scope.launch(Dispatchers.IO) {
+            try {
+                conn.send(packet)
+            } catch (e: Exception) {
+                Log.w(TAG, "$what failed", e)
+            }
+        }
+    }
+
+    /** Sends one setting; the controls follow the state read back afterwards. Game mode may restart the link. */
+    fun apply(write: SettingsWrite) {
+        if (!canChangeSettings) return
+        send(write.packet(), "settings write")
+        scheduleRefresh()
+    }
+
+    /**
+     * Connects or disconnects one remembered device. Never this phone, and no disconnect at all
+     * while this phone's own entry cannot be told apart.
+     */
+    fun setDevice(entry: MultipointState.Entry, connected: Boolean) {
+        val devices = BudsRepository.snapshot.value.devices
+        if (!canChangeSettings || entry.isHost || entry.isConnected == connected) return
+        if (!connected && !devices.hostKnown) return
+        val current = devices.devices.firstOrNull { it.address.contentEquals(entry.address) } ?: return
+        send((if (connected) SettingsWrite.Connect(current.address) else SettingsWrite.Disconnect(current.address)).packet(), "device switch")
+        // No acknowledgement comes for a disconnect: read the list again.
+        scheduleDevicesRefresh(3_000, 8_000)
+    }
+
+    fun requestDevices() {
+        if (connection == null || connectedProfile().support != SupportStatus.Verified) return
+        send(Packet(Direction.Outbound, Multipoint.ACTIVE_SOURCE), "active device read")
+        send(Packet(Direction.Outbound, Multipoint.LIST), "device list read")
+    }
+
+    private fun scheduleDevicesRefresh(vararg delaysMs: Long) {
+        devicesJob?.cancel()
+        devicesJob = scope.launch {
+            var elapsed = 0L
+            for (d in delaysMs) {
+                delay(d - elapsed)
+                elapsed = d
+                requestDevices()
+            }
+        }
+    }
+
+    /**
+     * Apps cannot read this phone's Bluetooth address, so its entry is matched by the adapter's
+     * name; with no match no disconnect is offered.
+     */
+    @SuppressLint("MissingPermission")
+    private fun hostMatcher(adapter: android.bluetooth.BluetoothAdapter): (ByteArray, String) -> Boolean {
+        val name = try { adapter.name } catch (e: SecurityException) { null }
+        return { _, deviceName -> name != null && name.isNotEmpty() && deviceName == name }
+    }
+
+    /** Plays the find sound until [stopFinding], a bud goes in an ear, or a minute passes. */
+    fun startFinding(target: FindTarget) {
+        if (!canChangeSettings || !(target.left || target.right)) return
+        findJob?.cancel()
+        BudsRepository.setFinding(target)
+        findJob = scope.launch {
+            val start = SystemClock.elapsedRealtime()
+            while (SystemClock.elapsedRealtime() - start < FindTarget.MAX_DURATION_MS) {
+                send(target.write.packet(), "find earbuds")
+                delay(FindTarget.REPEAT_INTERVAL_MS)
+            }
+            stopFinding()
+        }
+    }
+
+    fun stopFinding() {
+        if (BudsRepository.snapshot.value.finding == null) return
+        findJob?.cancel()
+        findJob = null
+        BudsRepository.setFinding(null)
+        send(FindTarget.STOP.packet(), "find earbuds stop")
     }
 
     fun connectedProfile(): DeviceProfile = BudsRepository.snapshot.value.profile ?: DeviceProfile.unknown()
