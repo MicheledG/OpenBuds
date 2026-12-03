@@ -140,9 +140,10 @@ Zoom, Slack, WhatsApp...), and `registerAudioRecordingCallback` reports any
 app recording from a user-facing source (hotword detection excluded). After
 3 s the buds switch to transparency and playing media pauses; 5 s after the
 microphone is released the previous mode comes back, unless the user
-changed it meanwhile, and media resumes only if OpenBuds paused it. With
-notification access OpenBuds pauses and resumes each player through
-`MediaSessionManager`; without it, it takes transient audio focus. The
+changed it meanwhile, and media resumes only if OpenBuds paused it. OpenBuds
+pauses by taking transient audio focus and resumes by releasing it; it does
+not ask for notification access, which would get the app blocked by Play
+Protect when installed from a file. The
 same behaviour exists on macOS. Not yet checked on hardware: whether the
 firmware already changes mode on calls by itself.
 

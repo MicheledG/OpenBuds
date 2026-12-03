@@ -52,8 +52,8 @@ are in docs/design/resume-from-case.md.
 4. No resume during a call or recording handled by the microphone behaviour
    (adr/0008-transparency-and-pause-while-the-microphone-is-in-use.md).
 5. macOS resumes with the play/pause media key and only while the earbuds are
-   the default output; Android plays the most recent paused media session
-   (notification access) and does nothing without that access.
+   the default output; Android sends the play media key, which Android
+   delivers to the media session that played last (no permission).
 6. A "Resume playback" switch, on by default, in Settings on both apps. When
    the permission the resume needs is off (macOS: Accessibility, named
    "Device Control and Data Access" from macOS 27), the panel and Settings
@@ -87,6 +87,7 @@ are in docs/design/resume-from-case.md.
 |------|----------|--------|--------|
 | 2026-12-03 | r1 | claude (worker) | Initial draft from the owner's field finding. |
 | 2026-12-03 | r2 | claude (worker) | 0.2.2 field check: the permission was off. Arm on the bud signal while playing, accept a late pause (criteria 1–2), permission notice (criterion 6), logging (criterion 8). |
+| 2026-12-03 | r3 | claude (worker) | Android resumes with the play media key instead of a media session (criterion 5): notification access dropped for Play Protect. |
 
 ## Approvals
 

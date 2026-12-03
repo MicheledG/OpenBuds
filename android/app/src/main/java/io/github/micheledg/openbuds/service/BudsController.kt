@@ -510,7 +510,6 @@ object BudsController {
             !AppSettings.settings.value.resumeFromCase -> Log.i(RESUME_TAG, "not resumed: Resume playback is off in Settings")
             calls.phase != CallTransparency.Phase.Idle -> Log.i(RESUME_TAG, "not resumed: a call or recording is in progress")
             MediaPauser.isPlaying(app) -> Log.i(RESUME_TAG, "not resumed: media is playing")
-            !MediaPauser.hasSessionAccess(app) -> Log.w(RESUME_TAG, "not resumed: notification access is off for OpenBuds")
             else -> MediaPauser.playPausedSession(app)
         }
     }

@@ -9,16 +9,16 @@ profile to expire.
 1. Download `OpenBuds-X.Y.Z.apk` from the latest "OpenBuds for Android"
    release on GitHub, on the phone.
 2. Open it. The first time, allow your browser to install unknown apps.
+   Version 0.4.0 and 0.4.1 may be refused by Play Protect ("App blocked to
+   protect your device"): they asked for notification access. 0.4.2 and
+   later do not.
 3. Open OpenBuds, tap **Connect**, and allow **Nearby devices** and
    **Notifications**.
 4. Open **Settings** (gear icon) and turn on **Background presence**;
    confirm the earbuds in the system dialog. From then on OpenBuds connects
    by itself whenever the earbuds connect, with no permanent notification,
    and the connect sheet slides up.
-5. Optional: under **Calls and microphone**, tap **Open notification
-   access** and allow OpenBuds, so it can pause and resume any player when
-   the microphone opens.
-6. Add the controls:
+5. Add the controls:
    - Quick Settings: swipe down twice, tap the pencil, drag **Liberty Buds
      2** into the active tiles. Tap switches mode; long-press opens the
      settings.
@@ -29,6 +29,34 @@ profile to expire.
 Updates install over the previous version.
 
 With a computer: `adb install -r OpenBuds-X.Y.Z.apk`.
+
+### What the Android app asks for, and why
+
+| Permission | Why |
+|---|---|
+| Nearby devices (`BLUETOOTH_CONNECT`) | Talk to the paired earbuds. The only runtime permission besides notifications. |
+| Notifications (`POST_NOTIFICATIONS`) | The status notification, its mode buttons and the Live Update. |
+| `POST_PROMOTED_NOTIFICATIONS` | Show that notification as a Live Update on Android 16 and later. |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Keep the connection while the earbuds are connected, when background presence is not set up. |
+| `REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE`, `REQUEST_COMPANION_RUN_IN_BACKGROUND`, `REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND` | Background presence: Android starts OpenBuds when the earbuds connect, without a permanent notification. |
+| `RECEIVE_BOOT_COMPLETED` | Connect to earbuds that are already connected after the phone restarts. |
+
+No access to notifications, accessibility, SMS, contacts, location,
+microphone or the internet. Pausing media during calls uses audio focus and
+resuming uses the play media key; neither needs a permission.
+
+### Android developer verification
+
+From September 30, 2026, certified Android devices in a few countries only
+install apps whose developer is verified and whose package name is
+registered, wherever the app comes from; Google plans to extend this to
+every country in 2027. Installing with `adb` stays possible. OpenBuds is not
+registered yet. To keep the APK installable everywhere, the owner registers
+once in the Android Developer Console (a free limited-distribution account
+for hobbyists, up to 20 devices, or a full account with a one-off fee and an
+identity check) and registers the package name `io.github.micheledg.openbuds`
+with the release signing certificate, which proves ownership by uploading an
+APK signed with the release key.
 
 ## macOS (macOS 14 or later)
 
