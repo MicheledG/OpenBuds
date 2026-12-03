@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -24,6 +25,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,17 +34,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.micheledg.openbuds.R
+import io.github.micheledg.openbuds.protocol.AudioSwitch
 import io.github.micheledg.openbuds.protocol.BudSide
 import io.github.micheledg.openbuds.protocol.EarbudSettings
 import io.github.micheledg.openbuds.protocol.Equalizer
 import io.github.micheledg.openbuds.protocol.WritePolicy
+import io.github.micheledg.openbuds.protocol.customEqualizerWritesEnabled
 import io.github.micheledg.openbuds.protocol.equalizerWritesEnabled
 import io.github.micheledg.openbuds.protocol.FeatureSwitch
 import io.github.micheledg.openbuds.protocol.FindTarget
@@ -57,6 +63,10 @@ class EarbudControlActions(
     val setDevice: (MultipointState.Entry, Boolean) -> Unit = { _, _ -> },
     val startFinding: (FindTarget) -> Unit = {},
     val stopFinding: () -> Unit = {},
+    /** Moves the audio to the other connected device. */
+    val switchAudio: (MultipointState.Entry) -> Unit = {},
+    /** Disconnects this phone; opens the Bluetooth settings when the earbuds cannot do it. */
+    val disconnectThisPhone: () -> Unit = {},
 )
 
 /** The earbud control sections, for a connected verified model ([canChange]). */
@@ -96,6 +106,8 @@ private val rowColors: ListItemColors @Composable get() = ListItemDefaults.color
 
 @Composable
 private fun DevicesCard(devices: MultipointState, actions: EarbudControlActions) {
+    var confirmDisconnect by remember { mutableStateOf<MultipointState.Entry?>(null) }
+    val other = devices.devices.firstOrNull { it.isConnected && !it.isHost }
     Card(R.string.devices_title, R.string.devices_summary) {
         if (devices.devices.isEmpty()) {
             ListItem(headlineContent = { Text(stringResource(R.string.devices_loading)) }, colors = rowColors)
@@ -104,19 +116,20 @@ private fun DevicesCard(devices: MultipointState, actions: EarbudControlActions)
             ListItem(
                 headlineContent = { Text(device.name.ifEmpty { stringResource(R.string.device_unnamed) }) },
                 supportingContent = {
-                    Text(
-                        stringResource(
-                            when {
-                                device.isPlaying -> R.string.device_playing
-                                device.isConnected -> R.string.device_connected
-                                else -> R.string.device_not_connected
-                            },
-                        ),
+                    val status = stringResource(
+                        when {
+                            device.isPlaying -> R.string.device_playing
+                            device.isConnected -> R.string.device_connected
+                            else -> R.string.device_not_connected
+                        },
                     )
+                    Text(if (device.isHost) stringResource(R.string.device_this_phone) + " · " + status else status)
                 },
                 trailingContent = {
                     when {
-                        device.isHost -> Text(stringResource(R.string.device_this_phone), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        device.isHost -> OutlinedButton(onClick = {
+                            if (other != null) confirmDisconnect = other else actions.disconnectThisPhone()
+                        }) { Text(stringResource(R.string.device_disconnect)) }
                         device.isConnected -> OutlinedButton(onClick = { actions.setDevice(device, false) }, enabled = devices.hostKnown) {
                             Text(stringResource(R.string.device_disconnect))
                         }
@@ -126,6 +139,14 @@ private fun DevicesCard(devices: MultipointState, actions: EarbudControlActions)
                 colors = rowColors,
             )
         }
+        AudioSwitch.target(devices)?.takeIf { AudioSwitch.effectiveMethod != null }?.let { target ->
+            FilledTonalButton(
+                onClick = { actions.switchAudio(target) },
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            ) {
+                Text(stringResource(R.string.switch_audio_to, target.name.ifEmpty { stringResource(R.string.device_unnamed) }))
+            }
+        }
         if (devices.devices.isNotEmpty() && !devices.hostKnown) {
             Text(
                 stringResource(R.string.device_host_unknown),
@@ -133,7 +154,24 @@ private fun DevicesCard(devices: MultipointState, actions: EarbudControlActions)
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
+            TextButton(onClick = actions.disconnectThisPhone, modifier = Modifier.padding(horizontal = 12.dp)) {
+                Text(stringResource(R.string.disconnect_in_settings))
+            }
         }
+    }
+    confirmDisconnect?.let { taker ->
+        AlertDialog(
+            onDismissRequest = { confirmDisconnect = null },
+            title = { Text(stringResource(R.string.disconnect_confirm_title)) },
+            text = { Text(stringResource(R.string.disconnect_confirm_text, taker.name.ifEmpty { stringResource(R.string.device_unnamed) })) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDisconnect = null
+                    actions.disconnectThisPhone()
+                }) { Text(stringResource(R.string.device_disconnect)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDisconnect = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }
 
@@ -171,10 +209,20 @@ private fun SettingsCard(s: EarbudSettings, actions: EarbudControlActions) {
         }
         s.equalizerPosition?.let { position ->
             val title = stringResource(R.string.equalizer_title)
+            val customGains = s.customEqualizerGains ?: List(Equalizer.CUSTOM_BANDS.size) { 0f }
             if (WritePolicy.equalizerWritesEnabled) {
-                val options = Equalizer.PRESETS.map { it.id }.let { if (position in it) it else it + position }
-                MenuItem(title, position, options, label = { eqLabel(it) }) { id ->
-                    if (Equalizer.preset(id) != null) actions.apply(SettingsWrite.SetEqualizer(id, s.hearId))
+                val options = Equalizer.PRESETS.map { it.id } + Equalizer.CUSTOM
+                MenuItem(title, position, if (position in options) options else options + position, label = { eqLabel(it) }) { id ->
+                    when {
+                        Equalizer.preset(id) != null -> actions.apply(SettingsWrite.SetEqualizer(id, s.hearId))
+                        id == Equalizer.CUSTOM && WritePolicy.customEqualizerWritesEnabled ->
+                            actions.apply(SettingsWrite.SetCustomEqualizer(customGains, s.hearId))
+                    }
+                }
+                if (position == Equalizer.CUSTOM) {
+                    CustomEqualizerBands(customGains, WritePolicy.customEqualizerWritesEnabled) {
+                        actions.apply(SettingsWrite.SetCustomEqualizer(it, s.hearId))
+                    }
                 }
             } else {
                 ListItem(
@@ -183,6 +231,38 @@ private fun SettingsCard(s: EarbudSettings, actions: EarbudControlActions) {
                     colors = rowColors,
                 )
             }
+        }
+    }
+}
+
+/** The custom curve's eight bands; a band is written when its slider is let go. */
+@Composable
+private fun CustomEqualizerBands(gains: List<Float>, enabled: Boolean, write: (List<Float>) -> Unit) {
+    var editing by remember(gains) { mutableStateOf<List<Float>?>(null) }
+    val shown = editing ?: gains
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+        Equalizer.CUSTOM_BANDS.forEachIndexed { i, hz ->
+            val label = if (hz >= 1000f) "${(hz / 1000f).let { if (it % 1f == 0f) it.toInt().toString() else it.toString() }} kHz" else "${hz.toInt()} Hz"
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(64.dp))
+                Slider(
+                    value = shown[i],
+                    onValueChange = { v -> editing = shown.toMutableList().also { it[i] = Math.round(v * 2) / 2f } },
+                    onValueChangeFinished = { editing?.let(write); editing = null },
+                    valueRange = -Equalizer.CUSTOM_RANGE..Equalizer.CUSTOM_RANGE,
+                    steps = (Equalizer.CUSTOM_RANGE * 4).toInt() - 1,
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f).semantics { contentDescription = label },
+                )
+                Text("%+.1f".format(shown[i]), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(48.dp))
+            }
+        }
+        if (!enabled) {
+            Text(
+                stringResource(R.string.equalizer_custom_testing),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

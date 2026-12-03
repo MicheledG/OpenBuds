@@ -33,7 +33,7 @@ import io.github.micheledg.openbuds.model.CallTransparency
 import io.github.micheledg.openbuds.model.CaseResume
 import io.github.micheledg.openbuds.model.DevicePresence
 import io.github.micheledg.openbuds.model.RefreshGate
-import io.github.micheledg.openbuds.protocol.Command
+import io.github.micheledg.openbuds.protocol.AudioSwitch import io.github.micheledg.openbuds.protocol.Command
 import io.github.micheledg.openbuds.protocol.Direction
 import io.github.micheledg.openbuds.protocol.ListeningMode
 import io.github.micheledg.openbuds.protocol.Packet
@@ -297,6 +297,42 @@ object BudsController {
         send((if (connected) SettingsWrite.Connect(current.address) else SettingsWrite.Disconnect(current.address)).packet(), "device switch")
         // No acknowledgement comes for a disconnect: read the list again.
         scheduleDevicesRefresh(3_000, 8_000)
+    }
+
+    // Switch audio and disconnect this phone: adr/0014-switch-audio-and-disconnect-this-device.md
+
+    /** Pauses here, then runs the switch sequence towards [target]. */
+    fun switchAudio(target: MultipointState.Entry) {
+        val devices = BudsRepository.snapshot.value.devices
+        val method = AudioSwitch.effectiveMethod ?: return
+        if (!canChangeSettings || AudioSwitch.target(devices)?.address?.contentEquals(target.address) != true) return
+        val host = devices.devices.firstOrNull { it.isHost } ?: return
+        if (host.isPlaying || MediaPauser.isPlaying(app)) MediaPauser.pauseForSwitch(app)
+        scope.launch {
+            for (step in AudioSwitch.steps(method, host.address, target.address)) {
+                when (step) {
+                    is AudioSwitch.Step.Send -> send(step.write.packet(), "audio switch")
+                    is AudioSwitch.Step.Wait -> delay(step.millis)
+                    // Android has no public call that closes the phone's own link.
+                    AudioSwitch.Step.CloseHostLink -> return@launch
+                    AudioSwitch.Step.ReopenHostLink -> connectOrRefresh(app)
+                }
+                delay(300)
+            }
+            scheduleDevicesRefresh(2_000, 6_000)
+        }
+    }
+
+    /**
+     * Disconnects this phone through the earbuds (0b 81 with its own entry). Returns false when the
+     * entry cannot be told apart; the caller then opens the Bluetooth settings.
+     */
+    fun disconnectThisPhone(): Boolean {
+        val host = BudsRepository.snapshot.value.devices.devices.firstOrNull { it.isHost }
+        if (!canChangeSettings || host == null) return false
+        stopFinding()
+        send(SettingsWrite.Disconnect(host.address).packet(), "disconnect this phone")
+        return true
     }
 
     fun requestDevices() {

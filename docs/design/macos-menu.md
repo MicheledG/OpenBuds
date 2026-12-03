@@ -94,6 +94,12 @@ flat stand-in over a gradient.
   the switch also follows a change made from another device. Shown once
   the earbuds have reported it.
   ![](screenshots/wearing-on-light.png) ![](screenshots/wearing-off-dark.png)
+- **Devices.** While connected, as in the AirPods menu: "Switch Audio to
+  <device>" when one other device is connected and not playing (it pauses
+  here and runs the switch sequence; shown only once a sequence is proven),
+  and "Disconnect", which closes this Mac's link. When another device is
+  connected an alert says it takes over the audio first. Afterwards the
+  panel shows Not connected with Connect.
 - **Footer.** "OpenBuds Settings…" and "Quit OpenBuds ⌘Q" as menu rows.
 - **Accessibility.** Every control has a label; the battery rows read as
   "Left, 90 percent, charging"; the selected mode carries the selected trait;

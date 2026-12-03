@@ -22,6 +22,8 @@ public struct PanelModel: Equatable {
     public var availability: MenuAvailability
     /// The media key permission's name when it is needed but off, else nil.
     public var permissionNeeded: String?
+    /// The other connected device's name when the audio can be switched to it.
+    public var switchTarget: String?
 
     public init(
         deviceName: String = "soundcore Liberty Buds 2",
@@ -68,6 +70,8 @@ public struct PanelActions {
     public var openBluetoothSettings: () -> Void = {}
     public var openSettings: () -> Void = {}
     public var openPermissionSettings: () -> Void = {}
+    public var switchAudio: () -> Void = {}
+    public var disconnect: () -> Void = {}
     public var quit: () -> Void = {}
     public var close: () -> Void = {}
 

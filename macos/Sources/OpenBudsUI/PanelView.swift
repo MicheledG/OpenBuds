@@ -43,6 +43,17 @@ public struct PanelView: View {
                     WearingRow(isOn: wearing, set: actions.setWearingDetection)
                 }
             }
+            if model.connection == .connected {
+                PanelDivider()
+                if let target = model.switchTarget {
+                    MenuRow(action: actions.switchAudio) {
+                        Label("Switch Audio to \(target.isEmpty ? "Other Device" : target)", systemImage: "arrow.left.arrow.right")
+                    }
+                }
+                MenuRow(action: actions.disconnect) {
+                    Text("Disconnect")
+                }
+            }
             PanelDivider()
             MenuRow(action: actions.openSettings) {
                 Text("OpenBuds Settings…")
