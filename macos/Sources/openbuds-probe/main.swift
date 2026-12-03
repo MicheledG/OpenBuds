@@ -6,7 +6,9 @@
 // it only prints the packet it would send. Serial numbers, device names and
 // Bluetooth addresses are masked in the output, and so is the serial number
 // in fixed-layout state packets (any long run of letters and digits) and in
-// the 01 05 answer.
+// the 01 05 answer. Multipoint (0b) packets are printed only as "device N"
+// labels and name lengths, never an address, a name or raw bytes.
+// `devices` is read-only; `send` is the guarded write of probe-plan step 4.
 
 import AppKit
 import Foundation
@@ -23,6 +25,8 @@ usage: openbuds-probe list
        openbuds-probe query [--device N] [--reset-link]
        openbuds-probe set [--device N] [--mode nc|transparency|normal] [--level 1-5] [--allow-write]
        openbuds-probe set [--device N] --wearing on|off|<hex byte> [--allow-write] [--dump]
+       openbuds-probe devices [--device N]
+       openbuds-probe send [--device N] <write> [--allow-write] [--dump]
 
   list     paired earbuds that look supported, with their index, and whether
            this program may use Bluetooth
@@ -46,6 +50,23 @@ usage: openbuds-probe list
            setting the state reports afterwards. Liberty Buds 2 only.
            --dump prints every packet body in full hex and a byte-by-byte
            diff of the state before and after the write.
+  devices  read-only: ask for the remembered devices (0b 01) and the active
+           one (0b 02) and print them masked: "device 1", "device 2", …,
+           connected or not, name length; says which one is this Mac.
+  send     one write of the vendor-app field test (probe-plan step 4), built
+           from the state, printed, and sent only with --allow-write; then
+           the state (or device list) is read back and RESULT says whether
+           it took. Liberty Buds 2 only. <write> is one of:
+             find left|right|both|stop
+             tone tap|low-battery|wearing on|off
+             switch wearing|game on|off
+             touch left|right single|double|triple|long <action> [--one-bud <action>]
+                   actions: volume-up volume-down previous next ambient
+                   assistant play-pause none; --one-bud defaults to the
+                   current value
+             auto-off 10|20|30|60|never
+             sensitivity low|medium|high
+             device disconnect|connect <N>   (N from `devices`; never this Mac)
 """
 
 func option(_ name: String, _ fallback: Int) -> Int {
@@ -104,6 +125,26 @@ func describe(_ entry: TLVEntry) -> String {
 }
 
 func flag(_ name: String) -> Bool { CommandLine.arguments.contains(name) }
+
+/// Labels for multipoint addresses, stable for one run.
+nonisolated(unsafe) var deviceLabels = Multipoint.Labels()
+
+/// A multipoint packet body, masked.
+func describeMultipoint(_ packet: Packet) -> String {
+    Multipoint.describe(packet, labels: &deviceLabels)
+}
+
+/// This Mac's Bluetooth address bytes, for telling it apart in the device list.
+func hostAddress() -> [UInt8]? {
+    guard let text = IOBluetoothHostController.default()?.addressAsString() else { return nil }
+    let bytes = text.split(whereSeparator: { $0 == "-" || $0 == ":" }).compactMap { UInt8($0, radix: 16) }
+    return bytes.count == 6 ? bytes : nil
+}
+
+func isHost(_ address: [UInt8]) -> Bool {
+    guard let host = hostAddress() else { return false }
+    return address == host || address == host.reversed()
+}
 
 func stringOption(_ name: String) -> String? {
     let args = CommandLine.arguments
@@ -284,7 +325,7 @@ case "watch":
     connection.onPacket = { packet in
         print("\(timestamp())  <- \(packet.command)  \(packet.body.count) bytes")
         if packet.command.group == 0x0B {
-            print("      body masked (multipoint packets carry other devices' addresses)")
+            print("      " + describeMultipoint(packet))
             return
         }
         if packet.command == .serialNumberAndFirmware {
@@ -373,7 +414,9 @@ case "query":
     }
     connection.onPacket = { packet in
         print("\(timestamp())  <- \(packet.command)  \(packet.body.count) bytes")
-        if packet.command.group == 0x0B || packet.command == .serialNumberAndFirmware {
+        if packet.command.group == 0x0B {
+            print("      " + describeMultipoint(packet))
+        } else if packet.command == .serialNumberAndFirmware {
             print("      body masked")
         } else if packet.command == .requestState {
             print("      dump 01 01: " + dumpBody(packet.body, profile: profile))
@@ -436,7 +479,8 @@ case "set":
     connection.onPacket = { packet in
         if packet.command == .setWearingDetection && packet.body.isEmpty { wearingAcknowledged = true }
         let masked = packet.command.group == 0x0B || packet.command == .serialNumberAndFirmware
-        let text = masked ? "body masked" : (describePush(packet, profile: profile) ?? "")
+        let text = packet.command.group == 0x0B ? describeMultipoint(packet)
+            : masked ? "body masked" : (describePush(packet, profile: profile) ?? "")
         print("\(timestamp())  <- \(packet.command)  \(packet.body.count) bytes  \(text)")
         if packet.command == .requestState { lastStateBody = packet.body }
         if dump, !masked, !packet.body.isEmpty {
@@ -566,6 +610,261 @@ case "set":
     if let after = readState("after") {
         let ok = after.listeningMode == target.mode && (target.mode != .noiseCanceling || after.noiseCancelingLevel == target.noiseCancelingLevel)
         print(ok ? "RESULT: the state matches the packet." : "RESULT: the state does not match the packet.")
+    }
+    connection.close()
+    exit(0)
+
+case "devices", "send":
+    let isSend = args[1] == "send"
+    let allowWrite = flag("--allow-write")
+    let dump = flag("--dump")
+    // Positional words after `send`, without the options and their values.
+    var words: [String] = []
+    do {
+        var i = 2
+        let valued: Set<String> = ["--device", "--one-bud"]
+        while i < args.count {
+            if valued.contains(args[i]) { i += 2; continue }
+            if !args[i].hasPrefix("--") { words.append(args[i]) }
+            i += 1
+        }
+    }
+    func usageExit(_ text: String) -> Never { print(text); print(usage); exit(2) }
+    func onOff(_ w: String?) -> Bool {
+        switch w { case "on": return true; case "off": return false; default: usageExit("expected on or off") }
+    }
+    func touchAction(_ w: String?) -> UInt8 {
+        guard let w, let v = ProbeWrite.touchActions[w] else { usageExit("unknown touch action \(w ?? "")") }
+        return v
+    }
+    // Everything except `touch` (needs the state) and `device` (needs the list) is built now.
+    var planned: ProbeWrite?
+    var touchSide: ProbeWrite.Side?
+    var touchGesture: ProbeWrite.Gesture?
+    var deviceAction: String?
+    var deviceNumber = 0
+    if isSend {
+        switch words.first {
+        case "find":
+            switch words.dropFirst().first {
+            case "left": planned = .findEarbuds(left: true, right: false)
+            case "right": planned = .findEarbuds(left: false, right: true)
+            case "both": planned = .findEarbuds(left: true, right: true)
+            case "stop": planned = .findEarbuds(left: false, right: false)
+            default: usageExit("find takes left, right, both or stop")
+            }
+        case "tone":
+            let tones: [String: ProbeWrite.Tone] = ["tap": .tap, "low-battery": .lowBattery, "wearing": .wearing]
+            guard words.count == 3, let t = tones[words[1]] else { usageExit("tone takes tap, low-battery or wearing, then on or off") }
+            planned = .tone(t, on: onOff(words[2]))
+        case "switch":
+            let switches: [String: ProbeWrite.Switch] = ["wearing": .wearing, "game": .game]
+            guard words.count == 3, let sw = switches[words[1]] else { usageExit("switch takes wearing or game, then on or off") }
+            planned = .featureSwitch(sw, on: onOff(words[2]))
+        case "touch":
+            let gestures: [String: ProbeWrite.Gesture] = ["single": .single, "double": .double, "triple": .triple, "long": .long]
+            guard words.count == 4, let side = ProbeWrite.Side.allCases.first(where: { "\($0)" == words[1] }), let g = gestures[words[2]] else {
+                usageExit("touch takes left or right, a gesture and an action")
+            }
+            _ = touchAction(words[3])
+            touchSide = side
+            touchGesture = g
+        case "auto-off":
+            switch words.dropFirst().first {
+            case "never": planned = .autoPowerOff(minutes: nil)
+            case let w?: guard let m = Int(w), ProbeWrite.autoPowerOffMinutes.contains(m) else { usageExit("auto-off takes 10, 20, 30, 60 or never") }
+                planned = .autoPowerOff(minutes: m)
+            case nil: usageExit("auto-off takes 10, 20, 30, 60 or never")
+            }
+        case "sensitivity":
+            let levels: [String: UInt8] = ["low": 0, "medium": 1, "high": 2]
+            guard words.count == 2, let v = levels[words[1]] else { usageExit("sensitivity takes low, medium or high") }
+            planned = .touchSensitivity(v)
+        case "device":
+            guard words.count == 3, ["disconnect", "connect"].contains(words[1]), let n = Int(words[2]), n >= 1 else {
+                usageExit("device takes disconnect or connect and a device number from `devices`")
+            }
+            deviceAction = words[1]
+            deviceNumber = n
+        default:
+            usageExit("send needs a write")
+        }
+    }
+
+    let device = connectedEarbuds()
+    let connection = RFCOMMConnection(device: device)
+    let profile = Earbuds.profile(for: device)
+    connection.profile = profile
+    print("model: \(describe(profile))")
+    guard profile.support == .verified else {
+        print("\(args[1]) is only built for the Liberty Buds 2; nothing sent.")
+        exit(1)
+    }
+    var state: BudsState?
+    var lastStateBody: [UInt8]?
+    var acknowledged: Set<Command> = []
+    var devices: [Multipoint.Device] = []
+    connection.onPacket = { packet in
+        if packet.command.isWrite && packet.body.isEmpty { acknowledged.insert(packet.command) }
+        if packet.command == Multipoint.listCommand, let page = Multipoint.ListPage(body: packet.body) {
+            if page.index <= 1 { devices = [] }
+            devices += page.devices
+        }
+        let text: String
+        if packet.command.group == 0x0B {
+            text = describeMultipoint(packet)
+        } else if packet.command == .serialNumberAndFirmware {
+            text = "body masked"
+        } else if packet.command.isWrite && packet.body.isEmpty {
+            text = "acknowledged"
+        } else {
+            text = describePush(packet, profile: profile) ?? ""
+        }
+        print("\(timestamp())  <- \(packet.command)  \(packet.body.count) bytes  \(text)")
+        if packet.command == .requestState {
+            lastStateBody = packet.body
+            if dump { print("      dump: " + dumpBody(packet.body, profile: profile)) }
+        } else if dump, packet.command.group != 0x0B, packet.command != .serialNumberAndFirmware, !packet.body.isEmpty {
+            print("      dump: " + Hex.encode(packet.body, separator: " "))
+        }
+        state = (state ?? BudsState()).applying(packet, profile: profile) ?? state
+    }
+    connection.onClose = {
+        print("\(timestamp())  control channel closed by the earbuds")
+        exit(1)
+    }
+    connection.onLog = { print("\(timestamp())  \($0)") }
+
+    func sendRead(_ q: ProbeQuery, wait: TimeInterval) {
+        WritePolicy.probeQueriesEnabled = true
+        defer { WritePolicy.probeQueriesEnabled = false }
+        do {
+            try connection.send(q.packet)
+            print("\(timestamp())  -> \(Hex.encode(q.packet.bytes(), separator: " "))  (\(q.label))")
+        } catch {
+            print("\(timestamp())  -> \(q.label): send failed: \(error)")
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(wait))
+    }
+    func readDevices() {
+        devices = []
+        for q in WritePolicy.multipointQueries { sendRead(q, wait: 3) }
+        if devices.isEmpty {
+            print("      no device list arrived (multipoint may be off, or the earbuds do not answer 0b 01)")
+        }
+        for d in devices where isHost(d.address) {
+            print("      this Mac is \(deviceLabels.label(d.address))")
+        }
+    }
+    func readState(_ label: String) -> BudsState? {
+        state = nil
+        do { try connection.send(Packet(direction: .outbound, command: .requestState)) } catch {
+            print("\(timestamp())  send failed: \(error)")
+            return nil
+        }
+        let deadline = Date().addingTimeInterval(3)
+        while state == nil && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        if state == nil { print("\(timestamp())  \(label): no state answer within 3 s") }
+        return state
+    }
+    func entry(_ type: UInt8) -> [UInt8]? {
+        state?.entries.first { $0.type == type }?.value
+    }
+
+    openOrExit(connection, resetLink: flag("--reset-link"))
+
+    if !isSend {
+        readDevices()
+        print("\(timestamp())  done. Devices are numbered in the order they appear; use the number with `send device`.")
+        connection.close()
+        exit(0)
+    }
+
+    // Build the write that depends on what the earbuds report.
+    var maskLabel = ""
+    if let side = touchSide, let g = touchGesture {
+        guard readState("before") != nil, let current = entry(g.entryType(side)), current.count >= 2 else {
+            print("Could not read state entry \(g.entryType(side)); nothing sent.")
+            exit(1)
+        }
+        let one = stringOption("--one-bud").map { touchAction($0) } ?? current[1]
+        planned = .touch(side: side, gesture: g, bothBuds: touchAction(words[3]), oneBud: one)
+    }
+    if let action = deviceAction {
+        readDevices()
+        guard let address = deviceLabels.address(ofDevice: deviceNumber), devices.contains(where: { $0.address == address }) else {
+            print("No device \(deviceNumber) in the list; nothing sent.")
+            exit(1)
+        }
+        if isHost(address) {
+            print("Device \(deviceNumber) is this Mac: disconnecting it would cut the probe's own link. Nothing sent.")
+            exit(1)
+        }
+        maskLabel = "device \(deviceNumber)"
+        planned = action == "disconnect" ? .disconnect(address: address) : .connect(address: address)
+    }
+    guard let write = planned else { exit(2) }
+
+    // Before.
+    if write.entryType != nil, state == nil { _ = readState("before") }
+    let beforeBody = lastStateBody
+    if let type = write.entryType {
+        print("      entry \(type) before: \(entry(type).map { Hex.encode($0, separator: " ") } ?? "not reported")")
+    }
+    print("\(timestamp())  packet: \(write.maskedHex(label: maskLabel))")
+    guard allowWrite else {
+        print("Dry run: add --allow-write to send it.")
+        connection.close()
+        exit(0)
+    }
+    WritePolicy.probeWritesEnabled = true
+    do {
+        try connection.send(write.packet)
+        print("\(timestamp())  -> \(write.packet.command)  sent")
+    } catch {
+        print("\(timestamp())  send failed: \(error)")
+        exit(1)
+    }
+    WritePolicy.probeWritesEnabled = false
+    RunLoop.main.run(until: Date().addingTimeInterval(3))
+    let acked = acknowledged.contains(write.packet.command)
+
+    // After.
+    switch write {
+    case .findEarbuds(let l, let r):
+        let what = l || r ? "listen for the beep from \(l && r ? "both buds" : l ? "the left bud" : "the right bud")" : "the beeping should stop"
+        print(acked ? "RESULT: acknowledged; \(what)." : "RESULT: no acknowledgement within 3 s; \(what) anyway and report.")
+    case .disconnect, .connect:
+        let wantConnected: Bool
+        if case .connect = write { wantConnected = true } else { wantConnected = false }
+        print("\(timestamp())  waiting 5 s for the link to settle")
+        RunLoop.main.run(until: Date().addingTimeInterval(5))
+        readDevices()
+        let address = deviceLabels.address(ofDevice: deviceNumber)
+        if let d = devices.first(where: { $0.address == address }) {
+            print(d.isConnected == wantConnected
+                ? "RESULT: \(maskLabel) is now \(wantConnected ? "connected" : "not connected"), as sent\(acked ? "" : " (no acknowledgement seen)")."
+                : "RESULT: \(maskLabel) is still \(d.isConnected ? "connected" : "not connected"); the write did not take\(acked ? " although it was acknowledged" : "").")
+        } else {
+            print("RESULT: \(maskLabel) is not in the new list; \(acked ? "acknowledged" : "no acknowledgement seen"). Check the other device's Bluetooth settings.")
+        }
+    default:
+        let type = write.entryType!
+        if readState("after") != nil {
+            let value = entry(type)
+            print("      entry \(type) after: \(value.map { Hex.encode($0, separator: " ") } ?? "not reported")")
+            if dump, let beforeBody, let afterBody = lastStateBody {
+                print("      01 01 body before vs after:")
+                printDiff(beforeBody, afterBody, profile: profile)
+            }
+            switch value.flatMap({ write.isApplied(entryValue: $0) }) {
+            case true?: print("RESULT: the state shows the write\(acked ? "" : " (no acknowledgement seen)").")
+            case false?: print("RESULT: the state does not show the write\(acked ? " although it was acknowledged" : "; no acknowledgement either").")
+            case nil: print("RESULT: \(acked ? "acknowledged" : "no acknowledgement"); entry \(type) does not tell.")
+            }
+        } else {
+            print(acked ? "RESULT: acknowledged, but no state came back." : "RESULT: no acknowledgement and no state.")
+        }
     }
     connection.close()
     exit(0)

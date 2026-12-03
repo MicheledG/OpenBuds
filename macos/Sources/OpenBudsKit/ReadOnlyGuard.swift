@@ -65,6 +65,7 @@ extension WritePolicy {
         if packet.command == .setWearingDetection { return allowsWearing(packet, profile: profile) }
         if packet == wearingDetectionQueryPacket { return profile.support == .verified }
         if allowsProbeQuery(packet, profile: profile) { return true }
+        if allowsProbeWrite(packet, profile: profile) { return true }
         guard profileAllowsWrites(profile), packet.command == .setSoundModes,
               let modes = SoundModes(body: packet.body, layout: profile.soundModes), modes.isWritable,
               profile.listeningModes.contains(modes.mode)
@@ -162,7 +163,21 @@ extension WritePolicy {
         ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x05, 0x01)), label: "05 01: extended info (Gadgetbridge; not decoded)"),
         ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x01, 0x7F)), label: "01 7f: LDAC on other models"),
         ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x01, 0x10)), label: "01 10: voice prompt on other models"),
+        // Vendor-app parity, probe-plan step 4a. Answers to 0b 01 / 0b 02 are
+        // printed masked (Multipoint.describe).
+        ProbeQuery(packet: Packet(direction: .outbound, command: Multipoint.listCommand), label: "0b 01: remembered devices (masked)"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Multipoint.activeSourceCommand), label: "0b 02: active device (masked)"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x08), body: [0x01]), label: "41 08 01: game mode"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x08), body: [0x02]), label: "41 08 02: LDAC"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x07), body: [0x01]), label: "41 07 01: low battery tone"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x07), body: [0x02]), label: "41 07 02: power on/off tone"),
+        ProbeQuery(packet: Packet(direction: .outbound, command: Command(0x41, 0x07), body: [0x06]), label: "41 07 06: ambient sound tone"),
     ]
+
+    /// The multipoint reads alone, for the probe's `devices`.
+    public static var multipointQueries: [ProbeQuery] {
+        probeQueries.filter { $0.packet.command.group == 0x0B }
+    }
 
     /// The transport check for `query`: only the listed packets, only on a
     /// verified model, only while the probe enables them.
