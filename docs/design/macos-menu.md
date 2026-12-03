@@ -172,6 +172,8 @@ Two abstract earbuds leaning apart, white glass on a teal-to-indigo gradient.
 The source is an Icon Composer document (`macos/Resources/AppIcon.icon`, the
 glyph is [icon/glyph.svg](icon/glyph.svg)); `scripts/build-app.sh` compiles it
 with `actool` into `Assets.car` (Liquid Glass, light, dark and tinted on
-macOS 26+) and `AppIcon.icns`. A toolchain whose `actool` cannot read `.icon`
-files uses the committed `macos/Resources/AppIcon.icns`, the same artwork.
+macOS 26+) and `AppIcon.icns`. Where `actool` cannot compile `.icon` files
+(the CI runners, a macOS 15 host), the build uses the committed
+`macos/Resources/AppIcon.car` and `AppIcon.icns`, compiled from the same
+document on a newer Mac; recompile them after editing the icon.
 The Android launcher icon should use the same glyph and gradient.
