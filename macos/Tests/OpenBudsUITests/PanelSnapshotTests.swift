@@ -65,6 +65,30 @@ final class PanelSnapshotTests: XCTestCase {
         XCTAssertGreaterThan(connected.size.height, disconnected.size.height + 150)
     }
 
+    /// "Pause When Removed" stays on one line next to its buttons, and each
+    /// click outcome fits under it without widening the panel.
+    func testWearingRowKeepsItsTitleOnOneLine() throws {
+        let plain = try render(WearingRow(feedback: nil, set: { _ in }), dark: false, backdrop: false)
+        XCTAssertEqual(plain.size.width, PanelMetrics.width, accuracy: 1)
+        XCTAssertLessThanOrEqual(plain.size.height, 40, "the title wrapped")
+        let feedbacks: [(String, WearingFeedback)] = [("sending", .sending(true)), ("on", .confirmed(true)),
+                                                      ("off", .confirmed(false)), ("not-confirmed", .notConfirmed)]
+        for (name, feedback) in feedbacks {
+            for dark in [false, true] {
+                let image = try render(WearingRow(feedback: feedback, set: { _ in }), dark: dark, backdrop: false)
+                XCTAssertEqual(image.size.width, PanelMetrics.width, accuracy: 1, name)
+                XCTAssertLessThanOrEqual(image.size.height, 40, name)
+                try write(image, "wearing-\(name)-\(dark ? "dark" : "light")")
+            }
+        }
+    }
+
+    func testWearingFeedbackTexts() {
+        XCTAssertEqual(WearingFeedback.confirmed(true).text, "Turned on")
+        XCTAssertEqual(WearingFeedback.confirmed(false).text, "Turned off")
+        XCTAssertEqual(WearingFeedback.notConfirmed.text, "Earbuds did not confirm")
+    }
+
     func testSettingsRendersInLightAndDark() throws {
         for dark in [false, true] {
             let form = SettingsForm(launchAtLogin: .constant(true), transparencyDuringCalls: .constant(true),

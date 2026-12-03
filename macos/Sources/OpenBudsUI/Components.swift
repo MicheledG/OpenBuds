@@ -133,7 +133,7 @@ struct SectionHeader: View {
             Spacer()
             if let trailing { Text(trailing).monospacedDigit() }
         }
-        .font(.system(size: 13, weight: .semibold))
+        .font(PanelFont.header)
         .foregroundStyle(.secondary)
         .padding(.horizontal, PanelMetrics.inset)
         .padding(.top, 6)
@@ -173,6 +173,16 @@ struct PanelDivider: View {
     }
 }
 
+/// The panel's type scale, after the system's Sound and Bluetooth menus:
+/// every row title, menu row and status line uses `row`, every section
+/// header `header`, and every caption, detail or hint `secondary`.
+enum PanelFont {
+    static let title = Font.system(size: 13, weight: .bold)
+    static let row = Font.system(size: 13)
+    static let header = Font.system(size: 12, weight: .semibold)
+    static let secondary = Font.system(size: 11)
+}
+
 enum PanelMetrics {
     static let width: CGFloat = 300
     static let inset: CGFloat = 14
@@ -191,7 +201,7 @@ struct ModeButton: View {
             VStack(spacing: 6) {
                 IconCircle(symbol: mode.symbolName, active: selected, size: 40)
                 Text(mode.title)
-                    .font(.system(size: 11))
+                    .font(PanelFont.secondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
