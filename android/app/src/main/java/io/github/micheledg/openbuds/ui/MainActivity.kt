@@ -35,7 +35,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.micheledg.openbuds.service.BudsController
 import io.github.micheledg.openbuds.service.LinkStatus
 import io.github.micheledg.openbuds.service.BudsRepository
-import io.github.micheledg.openbuds.service.MediaPauser
 import io.github.micheledg.openbuds.service.Presence
 import io.github.micheledg.openbuds.service.StatusNotifier
 import io.github.micheledg.openbuds.settings.AppSettings
@@ -90,7 +89,6 @@ class MainActivity : ComponentActivity() {
                 presenceSupported = Presence.isSupported(context),
                 presenceSetUp = Presence.isSetUp(context),
                 canPromote = StatusNotifier.canPromote(context),
-                mediaAccess = MediaPauser.hasSessionAccess(context),
             )
         }
 
@@ -152,9 +150,6 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         change = { AppSettings.update(context, it) },
-                        openMediaAccess = {
-                            startActivity(Intent(SystemSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                        },
                         openLiveUpdateSettings = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
                                 startActivity(

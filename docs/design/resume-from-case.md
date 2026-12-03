@@ -66,9 +66,9 @@ rule fires when one bud goes into the case while the other is still out.
 - **macOS** presses the play/pause media key, which needs the Accessibility
   permission (the same one as pausing media during calls). The key goes to the
   app that owns Now Playing, usually the one that was paused.
-- **Android** plays the most recent paused media session. That needs
-  notification access (the same as pausing media during calls); without it,
-  nothing resumes.
+- **Android** sends the play media key, which Android delivers to the media
+  session that played last. No permission is needed. (Up to 0.4.1 it used
+  notification access, which Play Protect blocks for sideloaded apps.)
 
 ## Field check
 
@@ -104,7 +104,7 @@ output. In Terminal, start the log:
 7. Take a bud out and wait more than 2 minutes before putting it in the
    case: no resume.
 
-**Android** (Pixel, notification access on, `adb logcat -s OpenBuds/resume`):
+**Android** (Pixel, `adb logcat -s OpenBuds/resume`):
 repeat steps 1–3 with YouTube Music.
 
 For any failed step, send the log lines from the attempt.

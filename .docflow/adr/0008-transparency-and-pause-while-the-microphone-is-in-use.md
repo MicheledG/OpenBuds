@@ -58,9 +58,10 @@ Settings. Detection never reads audio and needs no microphone permission.
 7. On Android, detection uses `AudioManager` callbacks only: the audio mode
    (`MODE_IN_CALL`, `MODE_IN_COMMUNICATION`) and the recording callback
    (user-facing sources, not silenced, hotword excluded); no phone or
-   microphone permission. Media is paused through `MediaSessionManager` when
-   the user grants notification access, otherwise with transient audio
-   focus, and resumed only if OpenBuds paused it.
+   microphone permission. Media is paused with transient audio focus and
+   resumed, only if OpenBuds paused it, by releasing that focus. No
+   notification access: Play Protect blocks a sideloaded app that declares a
+   notification listener.
 
 ## Out of scope
 
@@ -84,6 +85,7 @@ Settings. Detection never reads audio and needs no microphone permission.
 |------|----------|--------|--------|
 | 2026-12-02 | r1 | claude (worker) | Initial draft from the owner's request. |
 | 2026-12-02 | r2 | claude (worker) | Android implementation: criterion 7, Android moved out of Out of scope. |
+| 2026-12-03 | r3 | claude (worker) | Android pauses with audio focus only; notification access dropped because Play Protect blocks sideloaded apps that declare a notification listener (criterion 7). |
 
 ## Approvals
 

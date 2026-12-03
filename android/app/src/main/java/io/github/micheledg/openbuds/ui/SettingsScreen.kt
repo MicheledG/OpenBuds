@@ -57,7 +57,6 @@ class SettingsActions(
     val setPresence: (Boolean) -> Unit = {},
     val change: ((Settings) -> Settings) -> Unit = {},
     val openLiveUpdateSettings: () -> Unit = {},
-    val openMediaAccess: () -> Unit = {},
 )
 
 /** What Settings shows that is not a stored preference. */
@@ -65,7 +64,6 @@ data class SystemStatus(
     val presenceSupported: Boolean = true,
     val presenceSetUp: Boolean = false,
     val canPromote: Boolean = true,
-    val mediaAccess: Boolean = true,
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -161,17 +159,6 @@ fun SettingsScreen(settings: Settings, system: SystemStatus, actions: SettingsAc
                         R.drawable.ic_play, R.string.setting_resume_from_case, R.string.setting_resume_from_case_summary,
                         checked = settings.resumeFromCase, enabled = true,
                     ) { on -> actions.change { it.copy(resumeFromCase = on) } }
-                    if (!system.mediaAccess && (settings.resumeFromCase || (settings.transparencyDuringCalls && settings.pauseMediaOnMic))) {
-                        Text(
-                            stringResource(R.string.media_access_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                        TextButton(onClick = actions.openMediaAccess, modifier = Modifier.padding(horizontal = 4.dp)) {
-                            Text(stringResource(R.string.media_access_open))
-                        }
-                    }
                 }
             }
         }
