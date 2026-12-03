@@ -87,7 +87,10 @@
     <string name="setting_calls_summary">Hear yourself on phone and video calls, or while an app uses the microphone; the previous mode comes back afterwards.</string>
     <string name="setting_pause_media">Pause media</string>
     <string name="setting_pause_media_summary">Pause what is playing when the microphone opens, and resume it afterwards.</string>
-    <string name="media_access_hint">With notification access OpenBuds can pause and resume any player; without it, some players may not resume.</string>
+    <string name="settings_case">Putting a bud in the case</string>
+    <string name="setting_resume_from_case">Resume playback</string>
+    <string name="setting_resume_from_case_summary">If taking a bud out paused playback, resume it when you put that bud in the case and keep wearing the other one.</string>
+    <string name="media_access_hint">With notification access OpenBuds can pause and resume any player; without it, some players may not resume after a call, and playback does not resume from the case.</string>
     <string name="media_access_label">OpenBuds media pause</string>
     <string name="media_access_open">Open notification access</string>
     <string name="untested_controls">Enable untested controls for this model</string>

@@ -12,6 +12,11 @@ final class CallMonitor {
     var budsAddress: () -> String? = { nil }
     /// Reported once the change has lasted for the debounce time.
     var onCallChange: (Bool) -> Void = { _ in }
+    /// Whether to sample media playback on every tick (for resuming from the case).
+    var wantsMediaSamples: () -> Bool = { false }
+    /// Each tick while wanted: whether media plays while the earbuds are the
+    /// default output; nil when they are not, or it cannot be told.
+    var onMediaSample: (Bool?) -> Void = { _ in }
 
     /// A call must last this long before switching, and be over this long
     /// before restoring, so short audio-route blips do not flip the mode.
@@ -40,6 +45,7 @@ final class CallMonitor {
     }
 
     private func tick() {
+        if wantsMediaSamples() { onMediaSample(mediaOnBuds()) }
         let now = Date()
         let active = isCallActive()
         if active != observed {
@@ -51,6 +57,14 @@ final class CallMonitor {
             reported = observed
             onCallChange(reported)
         }
+    }
+
+    /// Whether media plays with the earbuds as the default output.
+    private func mediaOnBuds() -> Bool? {
+        guard let address = budsAddress().map(Self.normalized), !address.isEmpty,
+              let output = Self.defaultDevice(kAudioHardwarePropertyDefaultOutputDevice),
+              let uid = Self.uid(of: output), Self.normalized(uid).contains(address) else { return nil }
+        return Self.mediaIsPlaying()
     }
 
     private func isCallActive() -> Bool {

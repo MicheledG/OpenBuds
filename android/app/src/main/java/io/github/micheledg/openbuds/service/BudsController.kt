@@ -17,6 +17,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.os.Handler
@@ -29,6 +30,7 @@ import io.github.micheledg.openbuds.R
 import io.github.micheledg.openbuds.bluetooth.BudsConnection
 import io.github.micheledg.openbuds.bluetooth.Earbuds
 import io.github.micheledg.openbuds.model.CallTransparency
+import io.github.micheledg.openbuds.model.CaseResume
 import io.github.micheledg.openbuds.model.DevicePresence
 import io.github.micheledg.openbuds.model.RefreshGate
 import io.github.micheledg.openbuds.protocol.Command
@@ -71,6 +73,10 @@ object BudsController {
     private var sheetShown = false
     private val calls = CallTransparency()
     private var audioListener: AudioManager.OnModeChangedListener? = null
+    private val caseResume = CaseResume()
+    private var playbackCallback: AudioManager.AudioPlaybackCallback? = null
+    private var playbackJob: Job? = null
+    private var shownPresence: DevicePresence? = null
 
     /** True while the companion presence service is bound, so no foreground service is needed. */
     @Volatile var presenceBound = false
@@ -91,11 +97,15 @@ object BudsController {
                 TileService.requestListeningState(app, ComponentName(app, ListeningModeTileService::class.java))
                 BudsWidgets.refreshAll(app)
                 snapshot.state?.listeningMode?.let(calls::onModeReported)
+                presenceChanged(DevicePresence.of(snapshot))
                 maybeShowConnectSheet(snapshot)
             }
         }
         scope.launch {
             AppSettings.settings.map { it.transparencyDuringCalls }.distinctUntilChanged().collect { watchCalls(it && isOpen) }
+        }
+        scope.launch {
+            AppSettings.settings.map { it.resumeFromCase }.distinctUntilChanged().collect { watchPlayback(it && isOpen) }
         }
         scope.launch {
             AppSettings.settings.map { it.liveUpdates }.distinctUntilChanged().collect {
@@ -140,6 +150,9 @@ object BudsController {
             profile = ::connectedProfile,
             onPacket = { packet ->
                 scope.launch {
+                    if (packet.command == Command.WearUpdate || packet.command == Command.TwsUpdate) {
+                        caseResume.budSignal(SystemClock.elapsedRealtime())
+                    }
                     if (!BudsRepository.apply(packet)) scheduleRefresh()
                     if (packet.command == Command.RequestState) askWearingDetectionIfMissing()
                 }
@@ -158,6 +171,7 @@ object BudsController {
                 requestState()
                 watchScreen(true)
                 watchCalls(AppSettings.settings.value.transparencyDuringCalls)
+                watchPlayback(AppSettings.settings.value.resumeFromCase)
             } catch (e: Exception) {
                 Log.w(TAG, "could not open the control channel", e)
                 BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_connect))
@@ -170,6 +184,7 @@ object BudsController {
         refreshJob?.cancel()
         watchScreen(false)
         watchCalls(false)
+        watchPlayback(false)
         connection?.close()
         connection = null
         if (BudsRepository.snapshot.value.status != LinkStatus.Failed) BudsRepository.setStatus(LinkStatus.Disconnected)
@@ -350,6 +365,42 @@ object BudsController {
             val pause = AppSettings.settings.value.pauseMediaOnMic
             perform(calls.tick(SystemClock.elapsedRealtime(), MediaPauser.isPlaying(app), pause))
         }
+    }
+
+    // Resume when the removed bud goes into the case (docs/design/resume-from-case.md).
+
+    /** Follows media playback while connected, so a pause by a bud leaving the ear is seen. */
+    private fun watchPlayback(enabled: Boolean) {
+        val audio = app.getSystemService(AudioManager::class.java)
+        playbackCallback?.let(audio::unregisterAudioPlaybackCallback)
+        playbackCallback = null
+        playbackJob?.cancel()
+        caseResume.reset()
+        if (!enabled || connection == null) return
+        val callback = object : AudioManager.AudioPlaybackCallback() {
+            override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) = samplePlayback()
+        }
+        audio.registerAudioPlaybackCallback(callback, Handler(Looper.getMainLooper()))
+        playbackCallback = callback
+        samplePlayback()
+    }
+
+    /** Reads whether music plays now and again shortly after, as a stream winds down after a pause. */
+    private fun samplePlayback() {
+        caseResume.playback(MediaPauser.isPlaying(app), SystemClock.elapsedRealtime())
+        playbackJob?.cancel()
+        playbackJob = scope.launch {
+            delay(700)
+            caseResume.playback(MediaPauser.isPlaying(app), SystemClock.elapsedRealtime())
+        }
+    }
+
+    private fun presenceChanged(presence: DevicePresence) {
+        if (presence == shownPresence) return
+        shownPresence = presence
+        val resume = caseResume.presence(presence, SystemClock.elapsedRealtime())
+        if (!resume || !AppSettings.settings.value.resumeFromCase || calls.phase != CallTransparency.Phase.Idle) return
+        if (!MediaPauser.isPlaying(app)) MediaPauser.playPausedSession(app)
     }
 
     // The connect sheet: once per connection, when the first state arrives.

@@ -14,3 +14,4 @@ Generated from each ADR's metadata block — do not edit by hand.
 | [0008](adr/0008-transparency-and-pause-while-the-microphone-is-in-use.md) | Transparency and media pause while the microphone is in use | Proposed | 2026-12-02 | 0004 |
 | [0009](adr/0009-android-pixel-style-experience.md) | Pixel-style Android experience — presence, connect sheet, Live Updates, expressive surfaces | Proposed | 2026-12-02 | 0003 |
 | [0010](adr/0010-negligible-battery-impact-on-android.md) | Negligible battery impact on Android | Proposed | 2026-12-02 | 0009 |
+| [0011](adr/0011-resume-playback-when-a-bud-goes-into-the-case.md) | Resume playback when the removed bud goes into the case | Proposed | 2026-12-03 | 0004, 0009 |

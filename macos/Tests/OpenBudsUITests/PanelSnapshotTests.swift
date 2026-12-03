@@ -78,15 +78,24 @@ final class PanelSnapshotTests: XCTestCase {
         }
     }
 
-    func testSettingsRendersInLightAndDark() throws {
-        for dark in [false, true] {
-            let form = SettingsForm(launchAtLogin: .constant(true), transparencyDuringCalls: .constant(true),
-                                    pauseMediaDuringCalls: .constant(true), canPauseMedia: false,
-                                    launchAtLoginError: nil, deviceName: "Liberty Buds 2",
-                                    state: Self.state(left: 90, right: 80, mode: .noiseCanceling), version: "0.2.0")
-            let image = try render(form, dark: dark, backdrop: false)
-            XCTAssertGreaterThan(image.size.height, 200)
-            try write(image, "settings-\(dark ? "dark" : "light")")
+    func testSettingsPanesRenderInLightAndDark() throws {
+        let values = SettingsValues(
+            launchAtLogin: .constant(true), transparencyDuringCalls: .constant(true),
+            pauseMediaDuringCalls: .constant(true), resumeFromCase: .constant(true), canPressMediaKeys: false,
+            deviceName: "soundcore Liberty Buds 2", state: Self.state(left: 90, right: 80, mode: .noiseCanceling),
+            version: "0.2.2")
+        let panes: [(String, AnyView)] = [
+            ("general", AnyView(GeneralSettingsPane(values: values))),
+            ("earbuds", AnyView(EarbudsSettingsPane(values: values))),
+            ("about", AnyView(AboutSettingsPane(values: values))),
+        ]
+        for (name, pane) in panes {
+            for dark in [false, true] {
+                let image = try render(pane, dark: dark, backdrop: false)
+                XCTAssertEqual(image.size.width, SettingsMetrics.width, accuracy: 1, name)
+                XCTAssertGreaterThan(image.size.height, 80, name)
+                try write(image, "settings-\(name)-\(dark ? "dark" : "light")")
+            }
         }
     }
 

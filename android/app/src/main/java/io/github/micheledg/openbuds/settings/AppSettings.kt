@@ -18,6 +18,8 @@ data class Settings(
     val transparencyDuringCalls: Boolean = true,
     /** Pause playing media then, and resume it afterwards. */
     val pauseMediaOnMic: Boolean = true,
+    /** Resume playback paused by taking a bud out when that bud goes into the case. */
+    val resumeFromCase: Boolean = true,
 )
 
 /** The user's choices, in SharedPreferences, observable by every surface. */
@@ -28,6 +30,7 @@ object AppSettings {
     private const val TILE_BEHAVIOUR = "tile_behaviour"
     private const val CALLS = "transparency_during_calls"
     private const val PAUSE_MEDIA = "pause_media_on_mic"
+    private const val RESUME_FROM_CASE = "resume_from_case"
 
     private val _settings = MutableStateFlow(Settings())
     val settings: StateFlow<Settings> = _settings.asStateFlow()
@@ -54,6 +57,7 @@ object AppSettings {
             .putString(TILE_BEHAVIOUR, next.tileBehaviour.name)
             .putBoolean(CALLS, next.transparencyDuringCalls)
             .putBoolean(PAUSE_MEDIA, next.pauseMediaOnMic)
+            .putBoolean(RESUME_FROM_CASE, next.resumeFromCase)
             .apply()
         _settings.value = next
     }
@@ -66,6 +70,7 @@ object AppSettings {
             tileBehaviour = enumOr(p.getString(TILE_BEHAVIOUR, null), d.tileBehaviour),
             transparencyDuringCalls = p.getBoolean(CALLS, d.transparencyDuringCalls),
             pauseMediaOnMic = p.getBoolean(PAUSE_MEDIA, d.pauseMediaOnMic),
+            resumeFromCase = p.getBoolean(RESUME_FROM_CASE, d.resumeFromCase),
         )
     }
 

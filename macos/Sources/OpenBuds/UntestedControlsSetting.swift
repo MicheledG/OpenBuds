@@ -5,6 +5,7 @@
 // adr/0007-device-profiles-for-soundcore-models.md (criterion 7).
 
 import OpenBudsKit
+import OpenBudsUI
 import SwiftUI
 
 struct UntestedControlsSetting: View {
@@ -14,19 +15,26 @@ struct UntestedControlsSetting: View {
         if let profile = controller.profile, profile.support != .verified {
             Section {
                 if profile.support == .unverified {
-                    Toggle("Enable untested controls for this model", isOn: Binding(
+                    Toggle(isOn: Binding(
                         get: { controller.untestedControlsEnabled(for: profile) },
                         set: { controller.setUntestedControls($0, for: profile) }
-                    ))
+                    )) {
+                        SettingsLabel("Enable Untested Controls", symbol: "exclamationmark.triangle.fill", color: .yellow,
+                                      detail: "For this model only.")
+                    }
                 } else {
-                    LabeledContent("Controls", value: "Read-only")
+                    LabeledContent {
+                        Text("Read-only").foregroundStyle(.secondary)
+                    } label: {
+                        SettingsLabel("Controls", symbol: "lock.fill", color: .gray)
+                    }
                 }
             } header: {
                 Text("soundcore \(profile.support == .unknown ? "earbuds" : profile.displayName)")
             } footer: {
                 Text(profile.support == .unverified ? Self.warning
                      : "OpenBuds does not know this model yet, so it only shows what it can read and never changes its settings.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(PanelFont.secondary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

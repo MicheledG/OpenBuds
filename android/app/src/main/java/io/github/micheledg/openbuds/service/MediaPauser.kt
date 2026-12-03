@@ -62,6 +62,22 @@ object MediaPauser {
         if (granted == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) focus = request else Log.i(TAG, "audio focus refused; media not paused")
     }
 
+    /**
+     * Plays the most recent paused media session, once, for resuming when a
+     * bud goes into the case. Needs notification access; without it, nothing.
+     */
+    fun playPausedSession(context: Context) {
+        if (!hasSessionAccess(context)) return
+        try {
+            context.getSystemService(MediaSessionManager::class.java)
+                .getActiveSessions(ComponentName(context, MediaAccessListener::class.java))
+                .firstOrNull { it.playbackState?.state == PlaybackState.STATE_PAUSED }
+                ?.transportControls?.play()
+        } catch (e: SecurityException) {
+            Log.w(TAG, "media sessions not available", e)
+        }
+    }
+
     fun resume(context: Context) {
         paused.forEach { controller ->
             if (controller.playbackState?.state == PlaybackState.STATE_PAUSED) controller.transportControls.play()

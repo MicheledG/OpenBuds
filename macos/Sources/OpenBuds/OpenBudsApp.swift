@@ -23,6 +23,7 @@ enum Defaults {
     static let transparencyDuringCalls = "transparencyDuringCalls"
     static let pauseMediaDuringCalls = "pauseMediaDuringCalls"
     static let askedLaunchAtLogin = "askedLaunchAtLogin"
+    static let resumeFromCase = "resumeFromCase"
 }
 
 /// The menu bar item and its panel. The panel is a borderless window placed
@@ -39,6 +40,8 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var outsideClickMonitor: Any?
     private let callMonitor = CallMonitor()
     private var calls = CallTransparency()
+    private var caseResume = CaseResume()
+    private var callActive = false
     private var shownPresence: DevicePresence?
     /// When the panel last closed, so the click that closed it does not reopen it.
     private var closedAt = Date.distantPast
@@ -46,7 +49,9 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var pausedMedia = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        UserDefaults.standard.register(defaults: [Defaults.transparencyDuringCalls: true, Defaults.pauseMediaDuringCalls: true])
+        UserDefaults.standard.register(defaults: [
+            Defaults.transparencyDuringCalls: true, Defaults.pauseMediaDuringCalls: true, Defaults.resumeFromCase: true,
+        ])
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.action = #selector(statusItemClicked(_:))
@@ -87,6 +92,12 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             return self.controller.deviceAddress
         }
         callMonitor.onCallChange = { [weak self] active in self?.callChanged(active) }
+        callMonitor.wantsMediaSamples = { UserDefaults.standard.bool(forKey: Defaults.resumeFromCase) }
+        callMonitor.onMediaSample = { [weak self] playing in
+            guard let self else { return }
+            if let playing { self.caseResume.playback(playing, at: Date()) } else { self.caseResume.reset() }
+        }
+        controller.onBudSignal = { [weak self] in self?.caseResume.budSignal(at: Date()) }
         callMonitor.start()
 
         controller.start()
@@ -105,6 +116,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             // image makes the menu bar item flash.
             if presence != self.shownPresence {
                 self.shownPresence = presence
+                self.presenceChanged(presence)
                 button.image = NSImage(systemSymbolName: presence.symbolName, accessibilityDescription: description)
                 button.appearsDisabled = !presence.isConnected
             }
@@ -276,9 +288,21 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     private func showSettings() {
         closePanel()
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsHost(controller: controller)))
-            window.title = "OpenBuds Settings"
+            let check: () -> Void = { [weak self] in self?.checkForUpdates() }
+            let controller = controller
+            let tabs = SettingsTabsController()
+            tabs.add("General", symbol: "gearshape", SettingsHost(controller: controller, checkForUpdates: check) {
+                GeneralSettingsPane(values: $0)
+            })
+            tabs.add("Earbuds", symbol: "earbuds", SettingsHost(controller: controller, checkForUpdates: check) {
+                EarbudsSettingsPane(values: $0) { UntestedControlsSetting(controller: controller) }
+            })
+            tabs.add("About", symbol: "info.circle", SettingsHost(controller: controller, checkForUpdates: check) {
+                AboutSettingsPane(values: $0)
+            })
+            let window = NSWindow(contentViewController: tabs)
             window.styleMask = [.titled, .closable]
+            window.toolbarStyle = .preference
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window
@@ -304,11 +328,24 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
     }
 
+    // MARK: Resume from the case
+
+    /// Resumes playback once when the bud whose removal paused it goes into
+    /// the case while the other stays out. See docs/design/resume-from-case.md.
+    private func presenceChanged(_ presence: DevicePresence) {
+        guard caseResume.presence(presence, at: Date()),
+              UserDefaults.standard.bool(forKey: Defaults.resumeFromCase),
+              !callActive, MediaKeys.canPost,
+              CallMonitor.mediaIsPlaying() == false else { return }
+        MediaKeys.playPause()
+    }
+
     // MARK: Calls
 
     /// The microphone opened (a call, dictation, a voice memo) or closed
     /// while the earbuds are in use, after the debounce.
     private func callChanged(_ active: Bool) {
+        callActive = active
         let defaults = UserDefaults.standard
         let mode = controller.state?.listeningMode
         if active {
@@ -373,32 +410,68 @@ struct PanelHost: View {
     }
 }
 
-struct SettingsHost: View {
+/// The Settings window: one toolbar tab per pane, as System Settings-style
+/// app settings do. The window takes each pane's height.
+final class SettingsTabsController: NSTabViewController {
+    override init(nibName: NSNib.Name?, bundle: Bundle?) {
+        super.init(nibName: nibName, bundle: bundle)
+        tabStyle = .toolbar
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func add<V: View>(_ title: String, symbol: String, _ view: V) {
+        let host = NSHostingController(rootView: view)
+        host.sizingOptions = .preferredContentSize
+        host.title = title
+        let item = NSTabViewItem(viewController: host)
+        item.label = title
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+        addTabViewItem(item)
+    }
+
+    override func tabView(_ tabView: NSTabView, didSelect item: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: item)
+        guard let window = view.window, let size = item?.viewController?.preferredContentSize,
+              size.width > 0, size.height > 0 else { return }
+        var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+        frame.origin = NSPoint(x: window.frame.minX, y: window.frame.maxY - frame.height)
+        window.setFrame(frame, display: true, animate: window.isVisible)
+    }
+}
+
+/// Feeds one Settings pane the stored preferences and the controller's state.
+struct SettingsHost<Pane: View>: View {
     @ObservedObject var controller: BudsController
+    let checkForUpdates: () -> Void
+    @ViewBuilder let pane: (SettingsValues) -> Pane
     @AppStorage(Defaults.transparencyDuringCalls) private var transparencyDuringCalls = true
     @AppStorage(Defaults.pauseMediaDuringCalls) private var pauseMediaDuringCalls = true
-    @State private var canPostMediaKeys = MediaKeys.canPost
+    @AppStorage(Defaults.resumeFromCase) private var resumeFromCase = true
+    @State private var canPressMediaKeys = MediaKeys.canPost
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var error: String?
 
     var body: some View {
-        SettingsForm(
+        pane(SettingsValues(
             launchAtLogin: $launchAtLogin,
+            launchAtLoginError: error,
             transparencyDuringCalls: $transparencyDuringCalls,
             pauseMediaDuringCalls: $pauseMediaDuringCalls,
-            canPauseMedia: canPostMediaKeys,
-            allowPausingMedia: { MediaKeys.requestPermission() },
-            launchAtLoginError: error,
+            resumeFromCase: $resumeFromCase,
+            canPressMediaKeys: canPressMediaKeys,
+            allowMediaKeys: { MediaKeys.requestPermission() },
+            checkForUpdates: checkForUpdates,
             deviceName: controller.deviceName,
             state: controller.state,
             version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
-        ) {
-            UntestedControlsSetting(controller: controller)
-        }
+        ))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            canPostMediaKeys = MediaKeys.canPost
+            canPressMediaKeys = MediaKeys.canPost
+            launchAtLogin = SMAppService.mainApp.status == .enabled
         }
         .onChange(of: launchAtLogin) { _, enabled in
+            guard enabled != (SMAppService.mainApp.status == .enabled) else { return }
             do {
                 if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
                 error = nil

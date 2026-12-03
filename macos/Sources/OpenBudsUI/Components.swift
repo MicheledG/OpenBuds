@@ -176,11 +176,11 @@ struct PanelDivider: View {
 /// The panel's type scale, after the system's Sound and Bluetooth menus:
 /// every row title, menu row and status line uses `row`, every section
 /// header `header`, and every caption, detail or hint `secondary`.
-enum PanelFont {
-    static let title = Font.system(size: 13, weight: .bold)
-    static let row = Font.system(size: 13)
-    static let header = Font.system(size: 12, weight: .semibold)
-    static let secondary = Font.system(size: 11)
+public enum PanelFont {
+    public static let title = Font.system(size: 13, weight: .bold)
+    public static let row = Font.system(size: 13)
+    public static let header = Font.system(size: 12, weight: .semibold)
+    public static let secondary = Font.system(size: 11)
 }
 
 enum PanelMetrics {
