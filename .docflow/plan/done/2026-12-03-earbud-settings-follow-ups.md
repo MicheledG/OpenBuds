@@ -33,3 +33,7 @@ Research: `docs/research/soundcore-app-parity.md`,
   sensitivity and the in-ear sound are on in both apps (proven in step 4).
 - Item 3 (the owner's field check) and the equalizer's step 5 moved to
   `plan/todo/0009-field-check-earbud-settings.md`.
+
+---
+
+Shipped in pull request #29 (https://github.com/MicheledG/OpenBuds/pull/29). ADR 0013 stays Proposed until the owner accepts it.
