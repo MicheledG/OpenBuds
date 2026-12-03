@@ -28,6 +28,12 @@ final class BudsController: NSObject, ObservableObject {
     @Published private(set) var lastUpdate: Date?
     /// True from a Refresh click until the earbuds answer, so the click shows.
     @Published private(set) var isRefreshing = false
+    /// The outcome of the last "Pause When Removed" click, for a few seconds.
+    @Published private(set) var wearingFeedback: WearingFeedback?
+    private var wearingFeedbackWork: DispatchWorkItem?
+    /// How long to wait for the empty 01 81 acknowledgement, and how long to show the outcome.
+    private let wearingAckTimeout: TimeInterval = 2
+    private let wearingFeedbackDuration: TimeInterval = 3
 
     private var connection: RFCOMMConnection?
     private var connectNotification: IOBluetoothUserNotification?
@@ -81,7 +87,7 @@ final class BudsController: NSObject, ObservableObject {
         case .failed(let message): connection = .failed(message)
         }
         return PanelModel(deviceName: deviceName, connection: connection, state: state, lastUpdate: lastUpdate,
-                          isRefreshing: isRefreshing, availability: availability)
+                          isRefreshing: isRefreshing, availability: availability, wearingFeedback: wearingFeedback)
     }
 
     /// The product name of the connected model, or a generic name.
@@ -185,6 +191,26 @@ final class BudsController: NSObject, ObservableObject {
             status = .failed("\(error)")
             return
         }
+        showWearingFeedback(.sending(enabled), for: wearingAckTimeout) { .notConfirmed }
+    }
+
+    /// Shows `feedback` for `duration`, then `next()` (for a while) or nothing.
+    private func showWearingFeedback(_ feedback: WearingFeedback, for duration: TimeInterval,
+                                     then next: (() -> WearingFeedback)? = nil) {
+        wearingFeedbackWork?.cancel()
+        wearingFeedback = feedback
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let next {
+                    self.showWearingFeedback(next(), for: self.wearingFeedbackDuration)
+                } else {
+                    self.wearingFeedback = nil
+                }
+            }
+        }
+        wearingFeedbackWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
     }
 
     private func send(_ modes: SoundModes, from current: SoundModes) {
@@ -304,6 +330,13 @@ final class BudsController: NSObject, ObservableObject {
     }
 
     private func handle(_ packet: Packet) {
+        if packet.command == .setWearingDetection {
+            // The empty acknowledgement of a "Pause When Removed" write.
+            if case .sending(let enabled) = wearingFeedback {
+                showWearingFeedback(.confirmed(enabled), for: wearingFeedbackDuration)
+            }
+            return
+        }
         if BudsState.refreshTriggers.contains(packet.command) {
             scheduleRefresh(after: 1)
             return
@@ -385,6 +418,8 @@ final class BudsController: NSObject, ObservableObject {
         publishWork?.cancel()
         publishWork = nil
         pendingWrite = nil
+        wearingFeedbackWork?.cancel()
+        wearingFeedback = nil
         reported = nil
         connection = nil
         status = .disconnected

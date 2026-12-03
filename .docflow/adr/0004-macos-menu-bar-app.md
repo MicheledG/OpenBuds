@@ -50,7 +50,13 @@ expose "set listening mode" and "battery" to Shortcuts.
 6. Bluetooth permission is requested with a clear usage string.
 7. The panel opens right under the menu bar item, takes the first click,
    shows the selected mode even when it is not the key window, and closes on
-   a click outside or Esc.
+   a click outside, Esc, or a second click on the menu bar item.
+8. Right-click or Control-click on the menu bar item opens a standard menu:
+   Toggle Panel, About OpenBuds, Check for Updates…, Settings… ⌘, and
+   Quit OpenBuds ⌘Q. Check for Updates compares the running version with the
+   newest published macOS release and names the Homebrew upgrade command.
+9. The panel uses one type scale: one size for row titles, one for section
+   headers, one for secondary text; row titles do not wrap.
 
 ## Out of scope
 
@@ -73,6 +79,7 @@ expose "set listening mode" and "battery" to Shortcuts.
 |------|----------|--------|--------|
 | 2026-12-02 | r1 | claude (worker) | Initial draft. |
 | 2026-12-02 | r2 | claude (worker) | Panel instead of `MenuBarExtra` (it never became key and could float); icon shows presence, not mode; criterion 7. |
+| 2026-12-03 | r3 | claude (worker) | 0.2.2 feedback: a second click on the item closes the panel (criterion 7); right-click menu (criterion 8); type scale (criterion 9). |
 
 ## Approvals
 

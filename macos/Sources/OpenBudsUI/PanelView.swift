@@ -17,7 +17,7 @@ public struct PanelView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(model.deviceName)
-                .font(.system(size: 15, weight: .bold))
+                .font(PanelFont.title)
                 .padding(.horizontal, PanelMetrics.inset)
                 .padding(.top, 12)
                 .padding(.bottom, 6)
@@ -37,7 +37,7 @@ public struct PanelView: View {
                 }
                 if model.availability.canSetWearingDetection {
                     PanelDivider()
-                    wearingRow
+                    WearingRow(feedback: model.wearingFeedback, set: actions.setWearingDetection)
                 }
             }
             PanelDivider()
@@ -54,7 +54,7 @@ public struct PanelView: View {
             .keyboardShortcut("q")
             .padding(.bottom, 8)
         }
-        .font(.system(size: 13))
+        .font(PanelFont.row)
         .frame(width: PanelMetrics.width)
         .modifier(PanelBackground())
         .onExitCommand(perform: actions.close)
@@ -70,7 +70,7 @@ public struct PanelView: View {
                     .foregroundStyle(model.presence.isConnected ? .primary : .secondary)
                 if let detail = detailText {
                     Text(detail)
-                        .font(.system(size: 11))
+                        .font(PanelFont.secondary)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -167,7 +167,7 @@ public struct PanelView: View {
             .help(model.availability.modeHint ?? "")
             if let hint = model.availability.modeHint {
                 Text(hint)
-                    .font(.system(size: 11))
+                    .font(PanelFont.secondary)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, PanelMetrics.inset)
@@ -178,20 +178,62 @@ public struct PanelView: View {
 
     // MARK: Wearing detection
 
-    /// Write-only: the earbuds do not report this setting, so the row shows
-    /// set buttons and no current value.
-    private var wearingRow: some View {
+}
+
+/// "Pause When Removed". Write-only: the earbuds do not report this setting,
+/// so the row shows set buttons and no current value; after a click it says
+/// for a few seconds whether the earbuds acknowledged the write.
+struct WearingRow: View {
+    let feedback: WearingFeedback?
+    let set: (Bool) -> Void
+
+    var body: some View {
         HStack(spacing: 10) {
             IconCircle(symbol: "ear", active: false)
-            Text("Pause When Removed")
-            Spacer()
-            Button("On") { actions.setWearingDetection(true) }
-            Button("Off") { actions.setWearingDetection(false) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Pause When Removed")
+                    .lineLimit(1)
+                    .fixedSize()
+                if let feedback {
+                    WearingFeedbackLabel(feedback: feedback)
+                }
+            }
+            Spacer(minLength: 4)
+            HStack(spacing: 4) {
+                Button("On") { set(true) }
+                Button("Off") { set(false) }
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .fixedSize()
         }
-        .controlSize(.small)
         .padding(.horizontal, PanelMetrics.inset)
         .padding(.vertical, 3)
+        .frame(width: PanelMetrics.width)
+        .animation(.easeInOut(duration: 0.15), value: feedback)
         .help("Sets it on the earbuds. They do not report the current setting, so it is not shown here.")
+    }
+}
+
+/// One line under "Pause When Removed": what the earbuds said to the last click.
+struct WearingFeedbackLabel: View {
+    let feedback: WearingFeedback
+
+    var body: some View {
+        HStack(spacing: 3) {
+            switch feedback {
+            case .sending: ProgressView().controlSize(.mini)
+            case .confirmed: Image(systemName: "checkmark").foregroundStyle(.green)
+            case .notConfirmed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+            Text(feedback.text).foregroundStyle(.secondary)
+        }
+        .font(PanelFont.secondary)
+        .lineLimit(1)
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }
 
@@ -224,7 +266,7 @@ struct LevelSection: View {
             .accessibilityLabel("Noise cancellation level")
             if let hint {
                 Text(hint)
-                    .font(.system(size: 11))
+                    .font(PanelFont.secondary)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, PanelMetrics.inset)
             }

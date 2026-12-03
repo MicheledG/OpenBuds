@@ -40,6 +40,8 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     private let callMonitor = CallMonitor()
     private var calls = CallTransparency()
     private var shownPresence: DevicePresence?
+    /// When the panel last closed, so the click that closed it does not reopen it.
+    private var closedAt = Date.distantPast
     /// True only while media is paused by OpenBuds, so only that is resumed.
     private var pausedMedia = false
 
@@ -47,8 +49,10 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         UserDefaults.standard.register(defaults: [Defaults.transparencyDuringCalls: true, Defaults.pauseMediaDuringCalls: true])
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.action = #selector(togglePanel(_:))
+        statusItem.button?.action = #selector(statusItemClicked(_:))
         statusItem.button?.target = self
+        // Like the system's menu extras: act on mouse down; right-click gets the menu.
+        statusItem.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
 
         var actions = PanelActions()
         actions.setMode = { [weak self] in self?.controller.userSetMode($0) }
@@ -116,12 +120,24 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     // MARK: Panel
 
-    @objc private func togglePanel(_ sender: NSStatusBarButton) {
+    @objc private func statusItemClicked(_ sender: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseDown || event?.modifierFlags.contains(.control) == true {
+            showContextMenu()
+            return
+        }
         if panel.isVisible {
             closePanel()
-        } else {
+        } else if Date().timeIntervalSince(closedAt) > 0.3 {
+            // The same click may already have closed the panel (it took the
+            // focus away, or the outside-click monitor saw it): that click
+            // means "close", not "reopen".
             showPanel()
         }
+    }
+
+    @objc private func togglePanelFromMenu() {
+        if panel.isVisible { closePanel() } else { showPanel() }
     }
 
     private func showPanel() {
@@ -136,6 +152,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     private func closePanel() {
         guard panel.isVisible else { return }
+        closedAt = Date()
         panel.orderOut(nil)
         statusItem.button?.highlight(false)
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
@@ -158,6 +175,100 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     func windowDidResignKey(_ notification: Notification) {
         if (notification.object as? NSWindow) === panel { closePanel() }
+    }
+
+    // MARK: Right-click menu
+
+    private func showContextMenu() {
+        guard let button = statusItem.button else { return }
+        let menu = NSMenu()
+        menu.addItem(item("Toggle Panel", #selector(togglePanelFromMenu)))
+        menu.addItem(.separator())
+        menu.addItem(item("About OpenBuds", #selector(showAbout)))
+        menu.addItem(item("Check for Updates…", #selector(checkForUpdates)))
+        menu.addItem(item("Settings…", #selector(showSettingsFromMenu), key: ","))
+        menu.addItem(.separator())
+        menu.addItem(item("Quit OpenBuds", #selector(quitFromMenu), key: "q"))
+        // Assigning the menu for one click shows it the standard way, under the item.
+        statusItem.menu = menu
+        button.performClick(nil)
+        statusItem.menu = nil
+    }
+
+    private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        return item
+    }
+
+    @objc private func showSettingsFromMenu() { showSettings() }
+    @objc private func quitFromMenu() { NSApp.terminate(nil) }
+
+    @objc private func showAbout() {
+        closePanel()
+        let credits = NSMutableAttributedString(
+            string: "Free software under the GPL-3.0-or-later. Not affiliated with the earbuds' manufacturer.\n",
+            attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor])
+        credits.append(NSAttributedString(
+            string: "github.com/MicheledG/OpenBuds",
+            attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+                         .link: URL(string: "https://github.com/MicheledG/OpenBuds")!]))
+        let centered = NSMutableParagraphStyle()
+        centered.alignment = .center
+        credits.addAttribute(.paragraphStyle, value: centered, range: NSRange(location: 0, length: credits.length))
+        NSApp.activate()
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+    }
+
+    /// Reads the project's releases and says whether a newer macOS version is out.
+    @objc private func checkForUpdates() {
+        closePanel()
+        let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
+        var request = URLRequest(url: UpdateCheck.releasesAPI, timeoutInterval: 15)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("OpenBuds/\(current)", forHTTPHeaderField: "User-Agent")
+        Task { @MainActor in
+            let latest: String?
+            do {
+                let (data, _) = try await URLSession.shared.data(for: request)
+                latest = UpdateCheck.latestVersion(in: try UpdateCheck.decode(data))
+            } catch {
+                latest = nil
+            }
+            self.showUpdateResult(current: current, latest: latest)
+        }
+    }
+
+    private func showUpdateResult(current: String, latest: String?) {
+        let alert = NSAlert()
+        if let latest, UpdateCheck.isNewer(latest, than: current) {
+            alert.messageText = "OpenBuds \(latest) is available"
+            alert.informativeText = "You have \(current). If you installed OpenBuds with Homebrew, update it with:\n\nbrew upgrade --cask openbuds"
+            alert.addButton(withTitle: "Copy Command")
+            alert.addButton(withTitle: "Open Releases Page")
+            alert.addButton(withTitle: "Later")
+        } else if latest != nil {
+            alert.messageText = "OpenBuds is up to date"
+            alert.informativeText = "You have the latest version, \(current)."
+            alert.addButton(withTitle: "OK")
+        } else {
+            alert.messageText = "Could not check for updates"
+            alert.informativeText = "The releases list could not be read. You have \(current); the releases page lists the newest version."
+            alert.addButton(withTitle: "Open Releases Page")
+            alert.addButton(withTitle: "Cancel")
+        }
+        NSApp.activate()
+        let response = alert.runModal()
+        let offersCopy = alert.buttons.first?.title == "Copy Command"
+        switch (response, offersCopy) {
+        case (.alertFirstButtonReturn, true):
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString("brew upgrade --cask openbuds", forType: .string)
+        case (.alertSecondButtonReturn, true), (.alertFirstButtonReturn, false) where latest == nil:
+            NSWorkspace.shared.open(UpdateCheck.releasesPage)
+        default:
+            break
+        }
     }
 
     // MARK: Settings

@@ -39,15 +39,17 @@ per-bud battery, materials that follow the system theme).
 
 ## Before
 
-| 0.1.0 | 0.1.0, floating | 0.1.2 |
-|---|---|---|
-| ![](reference/openbuds-0.1.0-panel.png) | ![](reference/openbuds-0.1.0-floating-panel.png) | ![](reference/openbuds-0.1.2-panel.png) |
+| 0.1.0 | 0.1.0, floating | 0.1.2 | 0.2.1 |
+|---|---|---|---|
+| ![](reference/openbuds-0.1.0-panel.png) | ![](reference/openbuds-0.1.0-floating-panel.png) | ![](reference/openbuds-0.1.2-panel.png) | ![](reference/openbuds-0.2.1-panel.png) |
 
 0.1.0 never activated the app, so the whole panel drew as an inactive window
 (greyed out), and it could float away from the icon. 0.1.2 anchored a
 popover, but the system still refused to activate the app, so the selected
 mode and the level control kept the inactive grey: nothing showed which mode
-was on.
+was on. 0.2.1 fixed that, but mixed four text sizes (a 15 pt title, 13 pt
+rows and headers, 11 pt captions) and wrapped "Pause When Removed" onto two
+lines; 0.2.2 moves to the type scale below.
 
 ## The panel
 
@@ -60,10 +62,16 @@ The screenshots come from the snapshot tests
 (`macos/Tests/OpenBudsUITests`), which cannot render the glass: they draw a
 flat stand-in over a gradient.
 
+- **Type scale.** As in the system's Sound and Bluetooth menus: the title
+  13 pt bold, every row title, status line and menu row 13 pt regular,
+  section headers 12 pt semibold in the secondary colour, and every caption,
+  detail and hint 11 pt (`PanelFont` in `Components.swift`). Row titles stay
+  on one line.
 - **Window.** A borderless panel placed from the status item's frame: top
   edge 5 pt under the menu bar, left edge near the icon, kept on screen. It
-  closes on a click outside, on Esc, and when another window takes the
-  focus. Liquid Glass (`glassEffect`) on macOS 26 and later, the menu
+  opens on mouse down on the menu bar item, like the system's modules, and
+  closes on a second click on the item, a click outside, on Esc, and when
+  another window takes the focus. Liquid Glass (`glassEffect`) on macOS 26 and later, the menu
   material before, an opaque background with Reduce Transparency.
 - **Header.** Device name in bold, then a status row whose 32 pt icon is the
   presence symbol (see below), blue while connected. Connected: "Updated
@@ -84,11 +92,26 @@ flat stand-in over a gradient.
 - **Pause When Removed.** "On" and "Off" buttons that set it on the
   earbuds, with no current value: the earbuds do not report the setting,
   and a value the Mac stored could be wrong after another device changed
-  it. The tooltip says so.
+  it. After a click the row says, for 3 s, "Turned on" or "Turned off" with
+  a checkmark once the earbuds acknowledge the write (an empty `01 81`), or
+  "Earbuds did not confirm" if no acknowledgement comes within 2 s, then
+  returns to neutral. Nothing is stored. If a field test finds the setting in
+  the state, the row becomes a normal switch.
+  ![](screenshots/wearing-on-light.png) ![](screenshots/wearing-not-confirmed-dark.png)
 - **Footer.** "OpenBuds Settings…" and "Quit OpenBuds ⌘Q" as menu rows.
 - **Accessibility.** Every control has a label; the battery rows read as
   "Left, 90 percent, charging"; the selected mode carries the selected trait;
   the level slider is adjustable with VoiceOver.
+
+### Right-click menu
+
+Right-click or Control-click on the menu bar item opens a standard menu, as
+other menu bar apps do: Toggle Panel; About OpenBuds; Check for Updates…;
+Settings… ⌘,; Quit OpenBuds ⌘Q. Check for Updates reads the project's
+GitHub releases (only `macos-v*` tags, no drafts or prereleases) and either
+says the app is up to date or names the newer version with the
+`brew upgrade --cask openbuds` command and a button to copy it; if the list
+cannot be read, it offers the releases page.
 
 ### No flicker
 
