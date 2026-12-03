@@ -1,61 +1,101 @@
 # OpenBuds
 
-An open-source companion app for true-wireless earbuds, for Android and
-macOS. The goal: switch noise cancelling and transparency, and see battery,
-from wherever is fastest — without opening the vendor app.
+AirPods- and Pixel Buds-style controls for **soundcore earbuds** on
+**macOS** and **Android**, without the vendor app. Switch noise cancelling,
+transparency and off, set the noise-cancelling level and see the battery of
+each earbud and the case — from the menu bar on a Mac, and from Quick
+Settings, widgets and a connect sheet on Android.
 
-> **Status: early preview.** OpenBuds was developed and tested **only on a
-> soundcore Liberty Buds 2** (model D1206). On it, battery, the listening mode
-> and the noise-cancelling level show on both platforms and can be changed
-> from both apps. Other soundcore earbuds are recognised from public reverse
-> engineering and are **read-only by default**; see
-> [Supported devices](#supported-devices). Install: [docs/install.md](docs/install.md).
+Free and open source (GPL-3.0-or-later). Not affiliated with Anker or
+soundcore.
 
-## Planned features
+<p align="center">
+  <img src="docs/readme/macos-panel.png" alt="The OpenBuds menu bar panel on macOS, light and dark" width="520">
+  &nbsp;
+  <img src="docs/readme/android-sheet.png" alt="The OpenBuds connect sheet on Android" width="220">
+</p>
 
-**Android**
-- Quick Settings tile that cycles noise cancelling → transparency → off.
-- Home-screen widgets with battery for each earbud and the case, and
-  one-tap listening modes.
-- Notification actions while the earbuds are connected.
-- Noise-cancelling and transparency levels, wind reduction, touch controls,
-  wear detection.
+> **Tested on one model.** OpenBuds is developed and verified on the
+> soundcore **Liberty Buds 2**. Other soundcore earbuds are recognised and
+> shown read-only; see [Supported earbuds](#supported-earbuds).
 
-**macOS**
-- Menu bar item with battery and listening modes, in the spirit of the
-  AirPods controls.
-- Widgets and Shortcuts actions, plus global keyboard shortcuts.
-- Install with Homebrew.
+## Install
 
-## How it works
+**macOS 14 or later**, with [Homebrew](https://brew.sh):
 
-The earbuds are controlled over a Bluetooth serial (RFCOMM) channel with the
-same commands the vendor app sends. The Android app (Kotlin) and the macOS
-app (Swift) each implement that small protocol natively and are tested
-against the same set of example packets. Research notes live in
-[`docs/`](docs/).
+```sh
+brew tap micheledg/tap
+brew trust micheledg/tap
+brew install --cask openbuds
+```
 
-## Supported devices
+Or download `OpenBuds-macOS-X.Y.Z.zip` from the
+[latest macOS release](https://github.com/MicheledG/OpenBuds/releases?q=macOS).
+The app is not notarized, so macOS asks you to allow it once in
+System Settings → Privacy & Security.
 
-OpenBuds was developed and tested only on a soundcore Liberty Buds 2. Support
-for every other model is based on public reverse engineering (mainly
-[OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30)) and has **not been tested
-or approved** by anyone: neither by this project nor by the manufacturer.
+**Android 12 or later**: download `OpenBuds-X.Y.Z.apk` from the
+[latest Android release](https://github.com/MicheledG/OpenBuds/releases?q=Android)
+on the phone and open it.
 
-- **Verified** models were tested on real hardware. All controls work.
-- **Unverified** models show battery and, once the earbuds report it, the
-  listening mode. Controls stay off unless you turn on **Enable untested
-  controls for this model** in the app's settings. Doing so is **at your own
-  risk**: the commands are untested on that model and could change the wrong
-  setting. They only ever switch the listening mode and the noise-cancelling
-  level; nothing else is sent.
-- **Other soundcore earbuds** get a read-only attempt that never sends any
-  setting.
-- OpenBuds **never updates or flashes firmware**, on any model.
+Step-by-step instructions, updates and building from source:
+[docs/install.md](docs/install.md).
+
+## Features
+
+### macOS
+
+- **Menu bar icon** that shows where the earbuds are: in the case, left or
+  right out, both out, or not connected.
+- **Panel** in the style of the system's Bluetooth and Control Center
+  menus (Liquid Glass on macOS 26): battery for left, right and case,
+  listening mode, noise-cancelling level.
+- **Pause when removed**: turn the earbuds' wearing detection on or off;
+  the switch shows what the earbuds report.
+- **Calls and recordings**: switches to transparency while the microphone
+  is in use and pauses media; restores the previous mode afterwards.
+- Open at login, light and dark, installs and updates with Homebrew.
+
+| Panel | Menu bar icon | Settings |
+|---|---|---|
+| <img src="docs/readme/macos-panel-states.png" alt="Panel connected and disconnected" width="300"> | <img src="docs/readme/macos-menu-bar-icons.png" alt="Menu bar icon states" width="260"> | <img src="docs/readme/macos-settings.png" alt="Settings window, light and dark" width="300"> |
+
+### Android
+
+- **Connect sheet** that slides up when the earbuds connect, like Fast
+  Pair: batteries and listening mode at a glance.
+- **Quick Settings tile**: tap to cycle noise cancelling → transparency →
+  off; long press opens settings.
+- **Widgets**: a small one (mode and battery) and a medium one (all
+  batteries and the modes).
+- **Live Update** while the case charges or a bud runs low, on Android 16.
+- **App** in Material 3 Expressive with the wallpaper's colours: batteries,
+  listening mode, noise-cancelling level, Pause when removed.
+- **Background presence** through the Companion Device Manager: connects
+  when the earbuds do, with no permanent notification and no polling.
+- **Calls and recordings**: transparency and media pause while the
+  microphone is in use.
+
+| App | Connect sheet | Widgets | Quick Settings tile | Live Update |
+|---|---|---|---|---|
+| <img src="docs/readme/android-app.png" alt="App screen" width="160"> | <img src="docs/readme/android-sheet.png" alt="Connect sheet" width="160"> | <img src="docs/readme/android-widgets.png" alt="Small and medium widgets" width="160"> | <img src="docs/readme/android-tile.png" alt="Quick Settings tile" width="160"> | <img src="docs/readme/android-live-update.png" alt="Live Update while the case charges" width="160"> |
+
+## Supported earbuds
+
+| Status | Meaning |
+|---|---|
+| **Verified** | Tested on real hardware. All controls work. |
+| **Unverified** | Recognised from public reverse engineering. Battery and listening mode are shown; controls stay off unless you turn on **Enable untested controls for this model** in Settings, **at your own risk**. Only the listening mode and noise-cancelling level are ever sent. |
+| Other soundcore earbuds | Read-only attempt; nothing is ever sent. |
+
+OpenBuds **never updates or flashes firmware**, on any model.
+
+<details open>
+<summary>Model list</summary>
 
 | Device | Model | Status | Listening modes |
 |---|---|---|---|
-| soundcore Liberty Buds 2 | D1206 | Verified | Noise cancelling (levels 1–5), transparency, normal |
+| soundcore Liberty Buds 2 | D1206 | **Verified** | Noise cancelling (levels 1–5), transparency, normal; Pause when removed |
 | soundcore Liberty 4 NC | A3947 | Unverified | Noise cancelling (1–5), transparency, normal |
 | soundcore Liberty 4 | A3953 | Unverified | Noise cancelling, transparency, normal |
 | soundcore Liberty 4 Pro | A3954 | Unverified | Shown, not changeable |
@@ -81,48 +121,77 @@ or approved** by anyone: neither by this project nor by the manufacturer.
 | soundcore AeroClip | A3388 | Unverified | Battery only |
 | soundcore C50i | D1101 | Unverified | Battery only |
 
-What differs between models, and where each fact comes from, is in
+</details>
+
+What differs between models, and where each fact comes from:
 [docs/protocol/soundcore-models.md](docs/protocol/soundcore-models.md).
 
-### Help verify your model
+## How it was built
 
-If you own one of the unverified models (or another soundcore model), a
-probe log helps move it to verified:
+The earbuds are controlled over a Bluetooth serial (RFCOMM) channel with
+the same small binary protocol the vendor app uses. The work went like
+this:
 
-1. On a Mac, with the earbuds connected and the OpenBuds menu bar app quit,
-   run `cd macos && swift run openbuds-probe watch` and use the earbuds for a
+1. **Prior art.** [OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30)
+   documents the packet framing and many soundcore models.
+2. **A read-only probe.** `openbuds-probe`, a command-line tool in
+   `macos/`, opens the control channel and prints what the earbuds report
+   while you use them. That decoded the state, battery and listening-mode
+   packets of the Liberty Buds 2 without sending a single setting.
+3. **Field tests, one command at a time.** Each write (noise-cancelling
+   level, listening mode, Pause when removed) was sent once from the probe
+   with an explicit flag, and the state read back to confirm it. Only then
+   was it turned on in the apps. The results are in
+   [docs/protocol/soundcore-d1206.md](docs/protocol/soundcore-d1206.md).
+4. **Native apps, shared tests.** The macOS app (Swift) and the Android app
+   (Kotlin) each implement the protocol and are tested against the same
+   example packets in [`protocol/test-vectors/`](protocol/test-vectors/).
+
+Design notes for each platform are in [`docs/design/`](docs/design/).
+
+## Help verify your model
+
+If you own an unverified model (or another soundcore model), a probe log
+helps move it to verified:
+
+1. On a Mac, with the earbuds connected and the OpenBuds app quit, run
+   `cd macos && swift run openbuds-probe watch` and use the earbuds for a
    minute: take them out and put them back, long-press to change the mode.
-2. The probe only reads. It masks the serial number, custom device names and
-   the addresses of other connected devices. Read the log before you share
-   it and remove anything else that looks personal.
-3. Open an issue with the log, the model number (printed on the case or in
-   the vendor app) and the firmware version.
+2. The probe only reads. It masks the serial number, custom device names
+   and the addresses of other connected devices. Read the log before you
+   share it and remove anything else that looks personal.
+3. [Open an issue](https://github.com/MicheledG/OpenBuds/issues/new) with
+   the log, the model number (printed on the case or shown in the vendor
+   app) and the firmware version.
 
 Never attach raw Bluetooth captures (HCI snoop logs, bug reports): they
 contain device addresses.
 
 ## Contributing
 
-Read [`AGENTS.md`](AGENTS.md) first. This repository is public: never commit
+Issues and pull requests are welcome. Read [`AGENTS.md`](AGENTS.md) first:
+it has the project's rules, which apply to people and coding agents alike.
+The most important one: this repository is public, so never commit
 Bluetooth captures, device addresses, serial numbers or anything else that
-identifies a person or a device.
-
-## Acknowledgements
-
-[OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) (GPL-3.0-or-later,
-Copyright Oppzippy and contributors) documents the protocol of many
-soundcore devices and is the main prior art for this project: the packet
-framing and the per-model facts behind the unverified profiles come from it.
-See [NOTICE](NOTICE).
+identifies a person or a device. New commands to the earbuds are added only
+after a field test on real hardware.
 
 ## Disclaimer
 
 OpenBuds is an independent project. It is not affiliated with, endorsed by
-or sponsored by Anker. "soundcore", "Anker" and the product names above are
-trademarks of their respective owners and are used here only to identify
-compatible devices (nominative use); no logos are used. Using OpenBuds with
-any model other than the Liberty Buds 2, and especially turning on untested
-controls, is at your own risk. OpenBuds never updates firmware.
+or sponsored by Anker Innovations. "soundcore", "Anker" and the product
+names above are trademarks of their respective owners and are used only to
+identify compatible devices; no logos are used. Using OpenBuds with any
+model other than the Liberty Buds 2, and especially turning on untested
+controls, is at your own risk. The software comes with no warranty (see the
+licence).
+
+## Acknowledgements
+
+[OpenSCQ30](https://github.com/Oppzippy/OpenSCQ30) (GPL-3.0-or-later,
+Copyright Oppzippy and contributors) is the main prior art: the packet
+framing and the per-model facts behind the unverified profiles come from
+it. See [NOTICE](NOTICE).
 
 ## License
 
