@@ -26,10 +26,9 @@ without naming them.
 - PR merged with CI green; README renders on GitHub with every image.
 - Repository description, topics and social preview set.
 
-## Status
+---
 
-- Claimed by: claude (Orca worker), 2026-12-03, branch
-  `MicheledG/docs-docflow-public-showcase`
-- Blockers: the README screenshots wait for the macOS 0.2.2 and "Pause
-  when removed" releases.
-- Stopped:
+Shipped in pull requests #19 (docflow refresh, hand-off) and #23 (README,
+screenshots from macOS 0.5.0 and Android 0.6.0, social preview, hand-off
+refresh). Repository description, topics, social preview and release notes
+are set on GitHub after the merge. No owning ADR.

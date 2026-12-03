@@ -6,7 +6,7 @@ exists, how it works, how it was verified, how to release, where the
 secrets live (by name only) and what is still open. It is a builder
 document, like `AGENTS.md`; it is not user documentation.
 
-Last refreshed: 2026-12-03.
+Last refreshed: 2026-12-03 (macOS 0.5.0, Android 0.6.0).
 
 ---
 
@@ -38,8 +38,19 @@ the fastest place on each platform.
   Releases.
 - **Both**: when the microphone opens (call, dictation, recording) the
   earbuds switch to transparency and media pauses; the previous mode comes
-  back afterwards. "Pause when removed" (the earbuds' wearing detection)
-  can be turned on or off.
+  back afterwards. Resume from the case: if taking a bud out paused
+  playback, putting it in the case while wearing the other resumes it.
+- **Earbud settings (verified model only, both apps)**: Pause when removed
+  (wearing detection, read back from the earbuds), equalizer presets, touch
+  action per gesture and touch sensitivity, in-ear sound, tap sound, low
+  battery alert, game mode, auto power off, find earbuds; the remembered
+  devices with connect / disconnect per device and Disconnect for this
+  device. Built but gated until a field test passes: the custom equalizer
+  write (field-test switch only) and "Switch audio to the other device"
+  (`AudioSwitch.appMethod` / `APP_METHOD` is still `nil`).
+- **Android permissions**: Bluetooth and notifications only. Notification
+  access was dropped in 0.4.2 because Play Protect blocked the install;
+  media pause uses audio focus, resume the play media key.
 - **Models**: verified only on the soundcore **Liberty Buds 2 (D1206)**,
   firmware 03.61. About 25 other soundcore models are recognised from
   public reverse engineering (mainly OpenSCQ30) and are **read-only by
@@ -184,8 +195,8 @@ Never print, commit or paste any value.
 
 | Platform | Latest | Highlights |
 |---|---|---|
-| macOS | see `gh release list` | 0.1.x MVP menu; 0.2.0 system-style panel, presence icon, app icon, call handling, self-signed release certificate; 0.2.1 Liquid Glass app icon from CI; then panel polish (right-click menu, toggle on click) and the "Pause when removed" switch read from the earbuds |
-| Android | see `gh release list` | 0.1.x MVP tile, widget, notification; 0.2.0 Pixel-style redesign (presence, connect sheet, Live Update, widgets, calls, no polling); then the "Pause when removed" switch read from the earbuds |
+| macOS | 0.5.0 | 0.1.x MVP menu; 0.2.0–0.2.1 system-style panel, presence icon, app icon, call handling, self-signed release certificate; 0.2.2 panel polish, Pause when removed read from the earbuds, resume from the case, System Settings-style settings; 0.3.0 devices, sounds, touch controls, find earbuds; 0.3.1 resume and menu click fixes; 0.4.0 equalizer presets, touch sensitivity, in-ear sound; 0.5.0 disconnect this device, custom equalizer sliders (gated), switch audio (gated) |
+| Android | 0.6.0 | 0.1.0 MVP tile, widget, notification; 0.2.0 Pixel-style redesign; 0.3.0 Pause when removed, resume from the case; 0.4.0 devices, sounds, touch controls, find earbuds; 0.4.1 resume fixes; 0.4.2 no notification access (Play Protect); 0.5.0 equalizer presets, touch sensitivity, in-ear sound; 0.6.0 disconnect this device, custom equalizer sliders and switch audio (gated), tile follows the state |
 
 ## 8. Open work (plan queue)
 
@@ -202,12 +213,22 @@ Never print, commit or paste any value.
    (`docs/design/android-power.md`).
 4. **0005 Verify untested soundcore models** — needs owners of other
    models to send masked probe logs and run the field test.
-5. Every ADR from `0002` on is still `Proposed`: the owner accepts them
-   once the field checks pass.
+5. **0009 Field check of the earbud settings** (equalizer preset write
+   already passed), **0010 resume from the case and the menu bar click**,
+   **0012 switch audio, disconnect this device, custom equalizer, tile** —
+   all need the owner's Mac, Pixel and earbuds; probe plan steps 6 and 7
+   decide whether switch audio and the custom equalizer write get turned
+   on.
+6. ADRs 0012 and 0013 are `Accepted`; the others from `0002` on are still
+   `Proposed` until the owner accepts them after the field checks.
+7. Android developer verification (from 2026-09-30 in some countries,
+   see `docs/install.md`): registering the package name may become
+   necessary for sideloaded installs.
 
 Ideas not yet decided (would need an ADR first): macOS widgets and
-Shortcuts actions, global keyboard shortcuts, equalizer and touch
-controls, wind reduction, transparency levels.
+Shortcuts actions, global keyboard shortcuts, multipoint on/off, LDAC,
+forgetting a device, wind reduction, transparency levels. The vendor-app
+parity research is in `docs/research/`.
 
 ## 9. How to pick up
 
