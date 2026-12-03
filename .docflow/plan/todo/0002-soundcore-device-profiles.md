@@ -27,10 +27,13 @@ Owning ADR:
 
 - Claimed by: claude (Orca worker), 2026-12-02, branches
   `MicheledG/generalise-earbuds-support` (PR #9, merged) and
-  `MicheledG/soundcore-profiles-apps` (PR 2)
+  `MicheledG/soundcore-profiles-apps` (PR #10)
 - Progress: research, ADR, protocol layer and vectors merged (PR #9). App
   wiring, the per-model setting in both apps, probe masking for other models
-  and the README in PR 2.
+  and the README in PR #10.
+- Code shipped: PR #9 and PR #10 merged; released in macOS 0.2.x and
+  Android 0.2.0.
 - Blockers: the owner's check that the Liberty Buds 2 behave as before
-  (exit criterion 2); an owner of any other model to verify it.
+  (exit criterion 2) and acceptance of ADR 0007. Verifying other models is
+  item 0005.
 - Stopped:

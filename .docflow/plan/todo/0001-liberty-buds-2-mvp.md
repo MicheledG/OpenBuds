@@ -38,5 +38,9 @@ Owning ADRs:
   in-ear flag and are no longer shown.
 - Mode switching field test passed 2026-12-02 16:23 (probe-plan step 2b);
   mode writes are on by default in both apps.
-- Blockers: owner's check of the released apps against the exit criteria
+- Code shipped: macOS 0.1.x–0.2.x and Android 0.1.x–0.2.0 releases from
+  PRs #2–#8, #12, #16; mode, level and battery verified on the owner's
+  earbuds on both platforms (2026-12-02).
+- Blockers: owner's sign-off of the exit criteria and acceptance of ADRs
+  0002–0005, then the move to `plan/done/`.
 - Stopped:

@@ -32,10 +32,11 @@ ADR filenames use `NNNN-kebab-case-slug.md`, zero-padded to 4 digits,
 with contiguous numbering and no reserved gaps.
 
 The number is an **integer**; the four-digit zero-padding is a display
-convention only — tools sort ADRs **numerically**, not lexically. Related
-ADRs may be **grouped** under `domains/<slug>/README.md` without changing
-their numbers — grouping is a curated view, not a separate namespace; the
-contiguous number stays the single identity.
+convention only — tools sort ADRs **numerically**, not lexically, so the
+catalogue is not capped at `9999`. Related ADRs may be **grouped** under
+`domains/<slug>/README.md` without changing their numbers — grouping is a
+curated view, not a separate namespace; the contiguous number stays the
+single identity.
 
 Each ADR describes one decision. If a decision splits, supersede the
 original ADR and create new ADRs rather than expanding scope inside a
@@ -124,9 +125,11 @@ instead.
 A single writer owns this repo — one human/agent integrates at a time,
 so there is nothing to serialise: no roles list, no lock ledger. What
 happened is git history and `plan/done/`; what is in flight is the
-current branch and any open pull request. There is no `_agent/`
-directory: it would hold only `_agent/prompts/autonomous.md`, which is
-written once a verify gate is recorded below.
+current branch and any open pull request. Parallel agents (for example
+Orca workers in their own worktrees) each work on their own branch and
+pull request; integration onto `main` is still one at a time, rebased
+onto the current `main`. There is no `_agent/` directory: the autonomous
+run prompt is not written for this repo (no unattended runs).
 Regenerate `INDEX.md` after any ADR status change or new ADR.
 
 ## Plan Folder
@@ -136,10 +139,16 @@ Pending and shipped work live in `plan/` under the artefact root:
 - `plan/todo/NNNN-<slug>.md` — pending work, lower numbers run first.
   Each file names the owning ADR(s), scope, and exit criteria.
 - `plan/done/<YYYY-MM-DD>-<slug>.md` — shipped work, chronological.
-  The completion commit moves the item here and its footer names the
-  verified implementation HEAD recorded before the completion commit.
+  Under pull-request integration (the normal path) the move happens on the
+  pull-request branch before it is merged and the footer names the pull
+  request; a direct-to-main completion names the verified implementation
+  HEAD recorded before the completion commit.
 
-The completion event is: fast-forwarded to `main` + remote push succeeded.
+The completion event is: pull request rebased or fast-forwarded onto
+`main` with CI green (or, for a direct push, fast-forwarded to `main` +
+remote push succeeded). An item whose code has shipped but whose exit
+criteria need the owner's field check stays in `plan/todo/` with the
+check named under Blockers; the field checks themselves are queue items.
 
 The bootstrap seed's adoption record is created with the complete scaffold.
 For that seed alone, a direct-integration footer may use this form, with its
@@ -158,7 +167,32 @@ an existing verified implementation SHA.
 When a `plan/todo/` item ships, the file moves to `plan/done/`, any
 plan-item Status section is removed, the owning ADR(s)' `status:`
 advances from `Accepted` to `Implemented`, and `INDEX.md` is
-regenerated to match. These changes are committed before the final push.
+regenerated to match. Under pull-request integration they are the final
+branch commit before merge; no follow-up commit is made on `main`. Under
+direct-to-main they are committed before the final push.
+
+An ADR advances from `Proposed` to `Accepted` only on the owner's
+approval (Approvals table). Code may ship while its ADR is still
+`Proposed`; the completion record then says so, and the ADR moves to
+`Implemented` once the owner accepts it.
+
+## Concurrency Guardrails
+
+ADR and `plan/todo` numbers are contiguous and assigned at authoring
+time, so concurrent branches can pick the same next number:
+
+- **G1 — decide before do (recommended).** Land an ADR and its plan item
+  on `main` before implementation starts where practical.
+- **G2 — check before merge.** Before merging, rebase onto the current
+  `main` and run the audit skill (or check `INDEX.md` by hand). If your
+  ADR number or `plan/todo` slot clashes with what landed, renumber
+  locally before merging.
+- **G3 — gate backstop.** Merges are one at a time; a duplicate number
+  found at merge time is renumbered by the later author. Numbers are
+  immutable once merged.
+- **G4 — claim before do.** A single writer integrates; parallel agents
+  record who works on an item in its Status section and work on their
+  own branch. No exclusive claim branch is used.
 
 ## Audit Trail Policy
 
@@ -180,10 +214,24 @@ Commit messages follow Conventional Commits with a mandatory
 - ADR-revision tags `adr-NNNN-rN`: no.
 - Co-Authored-By trailer on agent commits: yes.
 
-Changes are fast-forwarded onto `main`; no merge commits. No verify gate
-is recorded yet: the first code item records one here (build + unit
-tests for the Rust core and each app). Until then a change is "shipped"
-when it is on `main` and pushed.
+Every change ships via a pull request on a work branch, merged by
+**rebase or fast-forward only** — no merge commits on `main`, no squash
+of multi-commit histories that carry separate rationale. The verify gate
+is the `CI` workflow (`.github/workflows/ci.yml`) on the pull request:
+
+- Android: `cd android && ./gradlew --no-daemon :app:recordRoborazziDebug :app:assembleDebug :app:assembleRelease`
+- macOS: `cd macos && swift test && scripts/build-app.sh --version 0.0.0`
+
+A change is "shipped" when its pull request is merged to `main` with CI
+green. Agents may merge their own pull request once CI is green and the
+review is addressed — the owner has authorised this (rebase or
+fast-forward only). Pull requests are assigned to the owner.
+
+Releases are cut by pushing a tag: `android-vX.Y.Z` runs
+`android-release.yml` (signed APK on GitHub Releases), `macos-vX.Y.Z`
+runs `macos-release.yml` (signed app zip on GitHub Releases, then a bump
+of the Homebrew cask in the tap repository). Release notes are written
+for users: no ADR numbers.
 
 ## Reporting
 
@@ -198,6 +246,8 @@ end with a section headed exactly **Status at a glance**, with three labels:
 2. A passing sub-step is not an overall pass; require complete evidence.
 3. Missing returns or incomplete evidence remain unknown or partially verified.
 4. Do not omit remaining work when a budget or session ends.
+
+Repository-specific reporting rules extend this numbered list.
 
 The reader must be able to distinguish what was achieved from what is
 missing. Routine progress updates remain concise and need no closing block.
@@ -218,3 +268,4 @@ At start, record actor, date and actual branch in Claimed by. The owner
 maintains Blockers. On stop, record date and reason in Stopped with the
 three Status at a glance labels. Commit status with the work. Remove the
 section in the completion move to plan/done; the shipped footer replaces it.
+Record the actual branch in Claimed by; no claim branch is invented.
