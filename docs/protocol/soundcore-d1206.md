@@ -276,6 +276,16 @@ Touch actions: `00` volume up, `01` volume down, `02` previous, `03` next,
 `04` ambient sound (listening mode), `05` voice assistant, `06` play/pause,
 `0f` none.
 
+Equalizer presets (not yet tried on ours): `03 8a` with the preset position
+(u16 LE, as entry 11 reports it), the HearID switch (`00`), HearID state and
+time (u32 LE) echoed from entry 51, the filter count, then per filter its
+type byte (`0`, `1` peaking, `2`) and gain in dB, frequency in Hz and Q as
+little-endian 32-bit floats. The D1206 presets, in the vendor app's order:
+0 Soundcore Signature, 1 Clear Vocals, 2 Powerful Bass, 3 Soothing Calm,
+4 Balanced; their filters are in `protocol/test-vectors/settings/d1206.json`
+and in the apps (from PairFree's `eq_filters.json`, read from the vendor
+app). `fe fe` in entry 11 is a custom curve, which OpenBuds does not write.
+
 Find earbuds plays **one beep cycle** on the chosen bud and stops by itself;
 to keep it sounding, send `10 89` again every few seconds, and send the stop
 when done.
@@ -285,7 +295,6 @@ when done.
 | Feature | Packet body | Source |
 |---|---|---|
 | Long-press cycle | `06 82` + entry 46 byte | PairFree (vendor) |
-| Equalizer | `03 8a` position (u16 LE), HearID bytes, filter count, 13 bytes per filter | PairFree (vendor), D1203 verified |
 | LDAC | `01 ff` `01`/`00` (restarts the link, turns multipoint off on other models) | PairFree |
 | Volume limit | `20 82` enabled, dB | PairFree, OpenSCQ30 |
 

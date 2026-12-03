@@ -5,8 +5,9 @@
 // OpenSCQ30 pull request 414 (Liberty 5 Pro); see
 // docs/protocol/soundcore-d1206.md and docs/research/soundcore-app-parity.md.
 // The apps and the probe's `send` build them here; the transport refuses any
-// other write. Multipoint on/off, forget, LDAC and the equalizer are deliberately
-// not here: they restart the link, need re-pairing or are not mapped yet.
+// other write. Multipoint on/off, forget and LDAC are deliberately not here:
+// they restart the link or need re-pairing. The equalizer presets are, behind
+// the field-test switch (Equalizer.swift).
 
 public enum SettingsWrite: Equatable, Sendable {
     /// Entry 26 bits, written with 41 87 <bit> <on>.
@@ -62,6 +63,8 @@ public enum SettingsWrite: Equatable, Sendable {
     case touchSensitivity(UInt8)
     case disconnect(address: [UInt8])
     case connect(address: [UInt8])
+    /// A preset from `Equalizer.presets`, with the HearID part from entry 51.
+    case equalizer(presetID: UInt16, hearID: Equalizer.HearID)
 
     public static let findCommand = Command(0x10, 0x89)
     public static let toneCommand = Command(0x41, 0x87)
@@ -83,6 +86,10 @@ public enum SettingsWrite: Equatable, Sendable {
             case .touchSensitivity(let v): return (Self.sensitivityCommand, [v])
             case .disconnect(let a): return (Multipoint.disconnectCommand, a)
             case .connect(let a): return (Multipoint.connectCommand, a)
+            case .equalizer(let id, let hearID):
+                // Only ids from the table reach here (the init below and the UI).
+                let preset = Equalizer.preset(id: id) ?? Equalizer.presets[0]
+                return (Equalizer.command, Equalizer.body(preset, hearID: hearID))
             }
         }()
         return Packet(direction: .outbound, command: command, body: body)
@@ -122,6 +129,12 @@ public enum SettingsWrite: Equatable, Sendable {
         case Multipoint.connectCommand:
             guard b.count == 6 else { return nil }
             self = .connect(address: b)
+        case Equalizer.command:
+            // Exactly a table preset, HearID switch off: nothing else is sent.
+            guard b.count >= 9, b[2] == 0, let preset = Equalizer.preset(id: UInt16(b[0]) | UInt16(b[1]) << 8) else { return nil }
+            let hearID = Equalizer.HearID(state: b[3], time: UInt32(b[4]) | UInt32(b[5]) << 8 | UInt32(b[6]) << 16 | UInt32(b[7]) << 24)
+            guard Equalizer.body(preset, hearID: hearID) == b else { return nil }
+            self = .equalizer(presetID: preset.id, hearID: hearID)
         default:
             return nil
         }
@@ -135,6 +148,7 @@ public enum SettingsWrite: Equatable, Sendable {
         case .touch(let side, let g, _, _): return g.entryType(side)
         case .autoPowerOff: return 25
         case .touchSensitivity: return 58
+        case .equalizer: return 11
         case .findEarbuds, .disconnect, .connect: return nil
         }
     }
@@ -160,6 +174,8 @@ public enum SettingsWrite: Equatable, Sendable {
         case .touchSensitivity(let x):
             guard let byte = v.first else { return nil }
             return byte == x
+        case .equalizer(let id, _):
+            return Equalizer.position(entry11: v).map { $0 == id }
         case .findEarbuds, .disconnect, .connect:
             return nil
         }
@@ -190,7 +206,9 @@ extension WritePolicy {
     /// The transport check for a settings write: one the catalogue can
     /// build, to a verified model.
     public static func allowsSettingsWrite(_ packet: Packet, profile: DeviceProfile) -> Bool {
-        settingsWritesEnabled && profile.support == .verified && SettingsWrite(packet: packet) != nil
+        guard settingsWritesEnabled, profile.support == .verified, let write = SettingsWrite(packet: packet) else { return false }
+        if case .equalizer = write { return equalizerWritesEnabled }
+        return true
     }
 
     /// The multipoint reads (0b 01 device list, 0b 02 active device), for a verified model.

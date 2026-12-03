@@ -51,16 +51,16 @@ reset: OpenBuds will not send these.
 | Wind noise reduction | Toggle under ANC | No | `06 01` byte 4 | `06 81` byte 4 | PairFree (vendor layout), D1202/A3959 siblings | vendor code | low | Toggle under noise cancelling in the menu / in the mode sheet |
 | Transparency option | Not seen | No | rec 38 / `06 01` byte 2 | `06 81` byte 2 | PairFree calls it "hear guard" on the D1206 | hypothesis | low | Later |
 | Wearing detection (pause on removal) | Toggle | **Yes** (read + write) | rec 27 byte 1 bit 0; `41 08 08` → `08 01`/`08 00` | `01 81 01/00` (works); vendor app sends `41 88 08 01/00` | Probe plan step 2d | confirmed | low | Done (switch on both) |
-| Wearing tone (in-ear tone) | Prompt tones | Probe only (field-tested) | `41 07 03` → `03 01`; rec 26 bit 3 | `41 87 03 01/00` (vendor); `01 8c` older | Our query `03 01`; rec 26 = `0b` | **field-tested 2026-12-03** (probe plan step 4) | low | Settings → Sounds |
+| Wearing tone (in-ear tone) | Prompt tones | **Yes** (macOS 0.4.0, Android 0.5.0) | `41 07 03` → `03 01`; rec 26 bit 3 | `41 87 03 01/00` (vendor); `01 8c` older | Our query `03 01`; rec 26 = `0b` | **field-tested 2026-12-03** (probe plan step 4) | low | Settings → Sounds |
 | Tap (touch) tone | Prompt tones | **Yes** (macOS 0.3.0, Android 0.4.0) | `41 07 00` → `00 01`; rec 26 bit 0 | `41 87 00 01/00` | Our query `00 01`; rec 26 = `0b` | **field-tested 2026-12-03** (probe plan step 4) | low | Settings → Sounds |
 | Low battery tone | Prompt tones | **Yes** (macOS 0.3.0, Android 0.4.0) | `41 07 01`; rec 26 bit 1 (`1` on ours) | `41 87 01 01/00` | PairFree, D1203 | **field-tested 2026-12-03** (probe plan step 4) | low | Settings → Sounds |
 | Power on/off and connect tones | Prompt tones (vendor screen lists them) | No | rec 26 bits 2 and 4 | `41 87 02/04 …` | PairFree (vendor bit table) | vendor code | low | Settings → Sounds |
 | **Touch controls** per gesture and side | Single, double, triple, long, each side | **Yes** (macOS 0.3.0, Android 0.4.0) | rec 13–20: L/R single, L/R double, L/R triple, L/R long; value = (action with both buds in, action with one bud) | `04 8c` side, gesture (single 2, double 0, triple 5, long 1), action both, action one | Our rec values read as a coherent mapping (single = play/pause, double = vol−/vol+, triple = previous/next, long = ambient); D1203 verified write; PairFree vendor code | **field-tested 2026-12-03** (probe plan step 4) | low: reset from the vendor app's "Reset to defaults" | Settings → Controls: a picker per gesture and side, on both |
 | Touch controls on/off | Master toggle | No | `41 08 00` → `00 00` = controls work | `41 88 00 01/00` (1 = locked) | Our query; D1203 | read confirmed (value only), write sibling tested | low, but locked controls cannot unlock themselves from the buds | Settings → Controls |
-| Touch sensitivity | High / Medium / Low | Probe only (field-tested) | rec 58 (`02` = high on ours) | `04 85 00/01/02` | D1203 tested, PairFree | **field-tested 2026-12-03** (probe plan step 4) | low | Settings → Controls |
+| Touch sensitivity | High / Medium / Low | **Yes** (macOS 0.4.0, Android 0.5.0) | rec 58 (`02` = high on ours) | `04 85 00/01/02` | D1203 tested, PairFree | **field-tested 2026-12-03** (probe plan step 4) | low | Settings → Controls |
 | Long-press mode cycle | Ambient Sound setting | No | rec 46: low nibble both buds, high nibble one bud; bits NC 1, transparency 2, normal 4, adaptive 8 (ours `77`) | `06 82` + byte | PairFree (vendor) | vendor code; `77` fits | low | Settings → Controls → "Long press cycles" checkboxes |
 | **Find earbuds** | Find Device, left/right | **Yes** (macOS 0.3.0, Android 0.4.0) | — | `10 89` left, right, case (1 beep, 0 stop) | PairFree (vendor `CmmBtCmdService`), Gadgetbridge | **field-tested 2026-12-03** (probe plan step 4) | low, but loud: buds out of ears | Menu item "Find earbuds…" with Left/Right/Stop / button in Settings and a notification action |
-| **Equalizer preset** | HearID / presets | No | rec 11 = position (`00 00` on ours = Signature/default; `fe fe` custom) | `03 8a` parametric (position, HearID bytes from rec 51, then filters) | PairFree (vendor), OpenSCQ30 PR 414 verified the same command on D1203 | read vendor code, write vendor code + sibling | low: pick the preset again in the vendor app | Menu submenu "Equalizer" / chips in Settings |
+| **Equalizer preset** | HearID / presets | Read; write behind the field-test switch (macOS 0.4.0, Android 0.5.0) | rec 11 = position (`00 00` on ours = Signature/default; `fe fe` custom) | `03 8a` parametric (position, HearID bytes from rec 51, then filters) | PairFree (vendor), OpenSCQ30 PR 414 verified the same command on D1203 | write rebuilt from vendor code; field test in probe plan step 5 | low: pick the preset again in the vendor app | Menu submenu "Equalizer" / chips in Settings |
 | Custom EQ | 8 bands 100 Hz–12.8 kHz | No | gains not reported (rec 12 is 32 zero bytes) | `03 8a` position `fe fe` + 8 peaking filters | PairFree, D1203 | vendor code | low | Settings → Equalizer sliders |
 | HearID test | Hearing test in app | No | rec 51 (state, time) | `03 86`/`03 87` older models | — | unknown | low | Not planned (needs a tone test UI) |
 | Game mode (low latency) | Toggle on main screen | **Yes** (macOS 0.3.0, Android 0.4.0) | `41 08 01`; rec 27 byte 0 bit 1 (`0` on ours) | `41 88 01 01/00` (vendor); `01 87` older | PairFree vendor bit table | **field-tested 2026-12-03** (probe plan step 4) | low (possibly a link restart) | Menu toggle / Quick Settings or Settings toggle |
@@ -104,6 +104,10 @@ Status (2026-12-03): step 4 of the probe plan passed for items 1–4 and for
 game mode and auto power off, and both apps now offer them on the Liberty
 Buds 2. The equalizer (item 5), touch sensitivity, the wearing tone, wind
 noise reduction and adaptive ANC are not in the apps yet.
+
+Status (2026-12-03, later): touch sensitivity and the in-ear sound are in
+both apps; the equalizer presets show in both and can be changed once probe
+plan step 5 confirms the write.
 
 ## Things to keep in mind
 

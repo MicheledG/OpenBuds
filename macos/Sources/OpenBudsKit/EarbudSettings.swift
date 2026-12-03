@@ -27,6 +27,12 @@ public struct EarbudSettings: Equatable, Sendable {
     public var autoPowerOffEnabled: Bool?
     /// Keyed by side and gesture; missing when the state lacks the entry.
     public var touch: [TouchKey: TouchAction]
+    /// 0 low, 1 medium, 2 high (entry 58).
+    public var touchSensitivity: UInt8?
+    /// The equalizer position (entry 11): a preset id, or `Equalizer.customPosition`.
+    public var equalizerPosition: UInt16?
+    /// HearID (entry 51), echoed in the equalizer write.
+    public var hearID = Equalizer.HearID()
 
     public struct TouchKey: Hashable, Sendable {
         public var side: SettingsWrite.Side
@@ -73,6 +79,14 @@ public struct EarbudSettings: Equatable, Sendable {
                     autoPowerOffMinutes = SettingsWrite.autoPowerOffMinutes[Int(v[1])]
                 }
                 found = true
+            case 58 where v.count >= 1:
+                touchSensitivity = v[0] <= 2 ? v[0] : nil
+                found = true
+            case 11 where v.count >= 2:
+                equalizerPosition = Equalizer.position(entry11: v)
+                found = true
+            case 51:
+                hearID = Equalizer.HearID(entry51: v)
             case 13...20 where v.count >= 2:
                 let index = Int(e.type - 13)
                 let gesture: SettingsWrite.Gesture = [.single, .double, .triple, .long][index / 2]
@@ -223,6 +237,6 @@ extension SettingsWrite {
     /// The settings commands whose empty answer is only the acknowledgement.
     public static let acknowledgedCommands: Set<Command> = [
         Command(0x41, 0x87), Command(0x41, 0x88), Command(0x04, 0x8C), Command(0x01, 0x86),
-        Command(0x04, 0x85), Command(0x10, 0x89), Multipoint.disconnectCommand, Multipoint.connectCommand,
+        Command(0x04, 0x85), Command(0x10, 0x89), Equalizer.command, Multipoint.disconnectCommand, Multipoint.connectCommand,
     ]
 }

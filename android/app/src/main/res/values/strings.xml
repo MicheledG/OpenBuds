@@ -113,6 +113,15 @@
     <string name="tap_tone_summary">Play a sound when you tap a bud.</string>
     <string name="low_battery_tone_title">Low battery alert</string>
     <string name="low_battery_tone_summary">Play an alert when the buds run low.</string>
+    <string name="wearing_tone_title">In-ear sound</string>
+    <string name="wearing_tone_summary">Play a sound when you put a bud in your ear.</string>
+    <string name="equalizer_title">Equalizer</string>
+    <string name="equalizer_custom">Custom</string>
+    <string name="equalizer_testing">%1$s. Changing the preset from OpenBuds is still being tested.</string>
+    <string name="sensitivity_title">Touch sensitivity</string>
+    <string name="sensitivity_low">Low</string>
+    <string name="sensitivity_medium">Medium</string>
+    <string name="sensitivity_high">High</string>
     <string name="game_mode_title">Game mode</string>
     <string name="game_mode_summary">Lower audio delay. The earbuds may reconnect for a moment when you change this.</string>
     <string name="auto_off_title">Auto power off</string>

@@ -45,6 +45,9 @@ sealed class SettingsWrite {
         override fun toString() = "Disconnect(masked)"
     }
 
+    /** A preset from [Equalizer.PRESETS], with the HearID part from state entry 51. */
+    data class SetEqualizer(val presetId: Int, val hearId: Equalizer.HearId = Equalizer.HearId()) : SettingsWrite()
+
     class Connect(val address: ByteArray) : SettingsWrite() {
         override fun equals(other: Any?) = other is Connect && address.contentEquals(other.address)
         override fun hashCode() = address.contentHashCode()
@@ -65,6 +68,7 @@ sealed class SettingsWrite {
             is TouchSensitivity -> SENSITIVITY to b(value)
             is Disconnect -> Multipoint.DISCONNECT to address
             is Connect -> Multipoint.CONNECT to address
+            is SetEqualizer -> Equalizer.COMMAND to Equalizer.body(Equalizer.preset(presetId) ?: Equalizer.PRESETS[0], hearId)
         }
         return Packet(Direction.Outbound, command, body)
     }
@@ -90,7 +94,7 @@ sealed class SettingsWrite {
         fun touchActionTitle(id: Int): String = TOUCH_ACTIONS.firstOrNull { it.first == id }?.second ?: "Other"
 
         /** Commands whose empty answer is only the acknowledgement. */
-        val ACKNOWLEDGED: Set<Command> = setOf(FIND, TONE, SWITCH, TOUCH, AUTO_POWER_OFF, SENSITIVITY, Multipoint.DISCONNECT, Multipoint.CONNECT)
+        val ACKNOWLEDGED: Set<Command> = setOf(FIND, TONE, SWITCH, TOUCH, AUTO_POWER_OFF, SENSITIVITY, Equalizer.COMMAND, Multipoint.DISCONNECT, Multipoint.CONNECT)
 
         /** Parses a packet back into a catalogue write; null for anything else. The transport refuses the rest. */
         fun from(packet: Packet): SettingsWrite? {
@@ -122,6 +126,12 @@ sealed class SettingsWrite {
                 SENSITIVITY -> if (b.size == 1 && b[0] <= 2) TouchSensitivity(b[0]) else null
                 Multipoint.DISCONNECT -> if (b.size == 6) Disconnect(packet.body.copyOf()) else null
                 Multipoint.CONNECT -> if (b.size == 6) Connect(packet.body.copyOf()) else null
+                // Exactly a table preset with the HearID switch off: nothing else is sent.
+                Equalizer.COMMAND -> if (b.size >= 9 && b[2] == 0) {
+                    val preset = Equalizer.preset(b[0] or (b[1] shl 8))
+                    val hearId = Equalizer.HearId(b[3], b[4].toLong() or (b[5].toLong() shl 8) or (b[6].toLong() shl 16) or (b[7].toLong() shl 24))
+                    if (preset != null && Equalizer.body(preset, hearId).contentEquals(packet.body)) SetEqualizer(preset.id, hearId) else null
+                } else null
                 else -> null
             }
         }
@@ -141,6 +151,12 @@ data class EarbudSettings(
     /** 10, 20, 30 or 60; null with [autoPowerOffEnabled] false means never. */
     val autoPowerOffMinutes: Int? = null,
     val touch: Map<Pair<BudSide, Gesture>, TouchAction> = emptyMap(),
+    /** 0 low, 1 medium, 2 high (entry 58). */
+    val touchSensitivity: Int? = null,
+    /** The equalizer position (entry 11): a preset id, or [Equalizer.CUSTOM]. */
+    val equalizerPosition: Int? = null,
+    /** HearID (entry 51), echoed in the equalizer write. */
+    val hearId: Equalizer.HearId = Equalizer.HearId(),
 ) {
     companion object {
         private fun bit(v: ByteArray, n: Int): Boolean? {
@@ -171,6 +187,13 @@ data class EarbudSettings(
                         )
                         found = true
                     }
+                    e.type == 58 && v.isNotEmpty() -> {
+                        s = s.copy(touchSensitivity = (v[0].toInt() and 0xFF).takeIf { it <= 2 }); found = true
+                    }
+                    e.type == 11 && v.size >= 2 -> {
+                        s = s.copy(equalizerPosition = Equalizer.position(v)); found = true
+                    }
+                    e.type == 51 -> s = s.copy(hearId = Equalizer.HearId.fromEntry(v))
                     e.type in 13..20 && v.size >= 2 -> {
                         val index = e.type - 13
                         val gesture = listOf(Gesture.Single, Gesture.Double, Gesture.Triple, Gesture.Long)[index / 2]
@@ -301,11 +324,82 @@ const val SETTINGS_WRITES_ENABLED_BY_DEFAULT = true
 
 val WritePolicy.settingsWritesEnabled: Boolean get() = SETTINGS_WRITES_ENABLED_BY_DEFAULT || fieldTestOverride
 
-/** A write the catalogue can build, to a verified model. */
-fun WritePolicy.allowsSettingsWrite(packet: Packet, profile: DeviceProfile): Boolean =
-    settingsWritesEnabled && profile.support == SupportStatus.Verified && SettingsWrite.from(packet) != null
+/** Not yet tried on the earbuds: off until probe plan step 5 shows a preset applied and read back. */
+const val EQUALIZER_WRITES_ENABLED_BY_DEFAULT = false
+
+val WritePolicy.equalizerWritesEnabled: Boolean get() = EQUALIZER_WRITES_ENABLED_BY_DEFAULT || fieldTestOverride
+
+/** A write the catalogue can build, to a verified model; the equalizer only behind the field-test switch. */
+fun WritePolicy.allowsSettingsWrite(packet: Packet, profile: DeviceProfile): Boolean {
+    if (!settingsWritesEnabled || profile.support != SupportStatus.Verified) return false
+    val write = SettingsWrite.from(packet) ?: return false
+    return write !is SettingsWrite.SetEqualizer || equalizerWritesEnabled
+}
 
 /** The multipoint reads (0b 01, 0b 02) with an empty body, for a verified model. */
 fun WritePolicy.allowsMultipointRead(packet: Packet, profile: DeviceProfile): Boolean =
     profile.support == SupportStatus.Verified && packet.body.isEmpty() &&
         (packet.command == Multipoint.LIST || packet.command == Multipoint.ACTIVE_SOURCE)
+
+/**
+ * Equalizer presets of the Liberty Buds 2: the `03 8a` parametric write. The layout (position u16 LE,
+ * HearID switch, state and time u32 LE, filter count, then per filter its type byte and gain dB,
+ * frequency Hz and Q as little-endian floats) and the preset table are from PairFree
+ * (https://github.com/Omega-Destroyer/PairFree, GPL-3.0, Copyright Omega-Destroyer and contributors):
+ * SoundcoreNormalizedEq.kt and data/soundcore/eq_filters.json table "d1206", read from the vendor
+ * app's own tables. Not yet tried on our earbuds: behind the field-test switch until probe plan step 5.
+ */
+object Equalizer {
+    val COMMAND = Command(0x03, 0x8A)
+
+    /** Entry 11's value for a custom curve; OpenBuds does not write one. */
+    const val CUSTOM = 0xFEFE
+
+    data class Filter(val type: Int, val gainDb: Float, val hz: Float, val q: Float)
+
+    data class Preset(val id: Int, val title: String, val filters: List<Filter>)
+
+    /** The HearID part of the write: the vendor app sends the switch off and echoes state and time. */
+    data class HearId(val state: Int = 0, val time: Long = 0) {
+        companion object {
+            /** Entry 51: switch, state, time (u32 LE). */
+            fun fromEntry(v: ByteArray): HearId {
+                if (v.size < 6) return HearId()
+                fun u(i: Int) = v[i].toLong() and 0xFF
+                return HearId(v[1].toInt() and 0xFF, u(2) or (u(3) shl 8) or (u(4) shl 16) or (u(5) shl 24))
+            }
+        }
+    }
+
+    val PRESETS: List<Preset> = listOf(
+        Preset(0, "Soundcore Signature", listOf(Filter(2, 1.5f, 7500f, 0.7f), Filter(1, 3.0f, 30f, 0.3f), Filter(1, 1.0f, 50f, 1.0f))),
+        Preset(1, "Clear Vocals", listOf(Filter(0, -0.9f, 374f, 0.7f), Filter(1, 2.4f, 607f, 0.3f), Filter(2, 3.0f, 7024f, 0.7f), Filter(1, 5.0f, 3200f, 0.7f))),
+        Preset(2, "Powerful Bass", listOf(Filter(1, 6.0f, 80f, 0.5f), Filter(1, 2.0f, 200f, 2.5f), Filter(1, -1.5f, 522f, 1.3f), Filter(1, 1.5f, 3900f, 0.5f))),
+        Preset(3, "Soothing Calm", listOf(Filter(1, 3.0f, 75f, 0.7f), Filter(1, 4.0f, 197f, 2.5f), Filter(1, -5.0f, 3040f, 1.3f), Filter(2, 1.0f, 5600f, 0.7f))),
+        Preset(4, "Balanced", listOf(Filter(2, 1.0f, 7800f, 1.5f), Filter(1, 2.0f, 60f, 0.5f), Filter(1, 3.5f, 372f, 1.0f), Filter(1, 3.0f, 4497f, 1.5f))),
+    )
+
+    fun preset(id: Int): Preset? = PRESETS.firstOrNull { it.id == id }
+
+    fun body(preset: Preset, hearId: HearId): ByteArray {
+        val out = ByteArray(9 + 13 * preset.filters.size)
+        out[0] = preset.id.toByte()
+        out[1] = (preset.id shr 8).toByte()
+        out[2] = 0
+        out[3] = hearId.state.toByte()
+        for (i in 0 until 4) out[4 + i] = (hearId.time shr (8 * i)).toByte()
+        out[8] = preset.filters.size.toByte()
+        preset.filters.forEachIndexed { n, f ->
+            val at = 9 + 13 * n
+            out[at] = f.type.toByte()
+            listOf(f.gainDb, f.hz, f.q).forEachIndexed { k, v ->
+                val bits = v.toRawBits()
+                for (i in 0 until 4) out[at + 1 + 4 * k + i] = (bits shr (8 * i)).toByte()
+            }
+        }
+        return out
+    }
+
+    /** The position entry 11 reports. */
+    fun position(v: ByteArray): Int? = if (v.size >= 2) (v[0].toInt() and 0xFF) or ((v[1].toInt() and 0xFF) shl 8) else null
+}

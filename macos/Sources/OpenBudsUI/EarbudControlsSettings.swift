@@ -18,13 +18,15 @@ public struct EarbudControls {
     public var finding: FindEarbuds?
     /// Connected to a verified model with settings writes enabled.
     public var canChange: Bool
+    /// The equalizer write is enabled (field-test switch until verified).
+    public var canSetEqualizer: Bool
     public var apply: (SettingsWrite) -> Void
     public var setDevice: (MultipointState.Entry, Bool) -> Void
     public var startFinding: (FindEarbuds) -> Void
     public var stopFinding: () -> Void
 
     public init(settings: EarbudSettings?, devices: [MultipointState.Entry] = [], hostKnown: Bool = false,
-                finding: FindEarbuds? = nil, canChange: Bool,
+                finding: FindEarbuds? = nil, canChange: Bool, canSetEqualizer: Bool = false,
                 apply: @escaping (SettingsWrite) -> Void = { _ in },
                 setDevice: @escaping (MultipointState.Entry, Bool) -> Void = { _, _ in },
                 startFinding: @escaping (FindEarbuds) -> Void = { _ in },
@@ -34,6 +36,7 @@ public struct EarbudControls {
         self.hostKnown = hostKnown
         self.finding = finding
         self.canChange = canChange
+        self.canSetEqualizer = canSetEqualizer
         self.apply = apply
         self.setDevice = setDevice
         self.startFinding = startFinding
@@ -66,6 +69,12 @@ public struct EarbudSettingsSection: View {
                                       detail: "Play an alert when the buds run low.")
                     }
                 }
+                if s.wearingTone != nil {
+                    Toggle(isOn: controls.binding(s.wearingTone) { .tone(.wearing, on: $0) }) {
+                        SettingsLabel("In-Ear Sound", symbol: "ear.fill", color: .teal,
+                                      detail: "Play a sound when you put a bud in your ear.")
+                    }
+                }
                 if s.gameMode != nil {
                     Toggle(isOn: controls.binding(s.gameMode) { .featureSwitch(.game, on: $0) }) {
                         SettingsLabel("Game Mode", symbol: "gamecontroller.fill", color: .purple,
@@ -85,7 +94,37 @@ public struct EarbudSettingsSection: View {
                 Text("Earbud Settings")
             }
             .disabled(!controls.canChange)
+
+            if let position = s.equalizerPosition {
+                Section {
+                    if controls.canSetEqualizer {
+                        Picker(selection: equalizer(position)) {
+                            ForEach(Equalizer.presets) { Text($0.title).tag($0.id) }
+                            if Equalizer.preset(id: position) == nil { Text("Custom").tag(position) }
+                        } label: {
+                            SettingsLabel("Equalizer", symbol: "slider.vertical.3", color: .indigo,
+                                          detail: "The earbuds' own sound presets.")
+                        }
+                    } else {
+                        LabeledContent {
+                            Text(Equalizer.preset(id: position)?.title ?? "Custom").foregroundStyle(.secondary)
+                        } label: {
+                            SettingsLabel("Equalizer", symbol: "slider.vertical.3", color: .indigo,
+                                          detail: "Changing the preset from OpenBuds is still being tested.")
+                        }
+                    }
+                }
+                .disabled(!controls.canChange)
+            }
         }
+    }
+
+    private func equalizer(_ position: UInt16) -> Binding<UInt16> {
+        let hearID = controls.settings?.hearID ?? Equalizer.HearID()
+        return Binding(get: { position }, set: { id in
+            guard Equalizer.preset(id: id) != nil, id != position else { return }
+            controls.apply(.equalizer(presetID: id, hearID: hearID))
+        })
     }
 
     private var autoPowerOff: Binding<Int> {
@@ -120,6 +159,16 @@ public struct TouchControlsSettingsPane: View {
                         }
                     } header: {
                         Text("\(side.title) Bud")
+                    }
+                }
+                if let level = s.touchSensitivity {
+                    Section {
+                        Picker("Touch Sensitivity", selection: Binding(get: { level }, set: { controls.apply(.touchSensitivity($0)) })) {
+                            Text("Low").tag(UInt8(0))
+                            Text("Medium").tag(UInt8(1))
+                            Text("High").tag(UInt8(2))
+                        }
+                        .font(PanelFont.row)
                     }
                 }
                 Section {} footer: {

@@ -16,3 +16,4 @@ Generated from each ADR's metadata block — do not edit by hand.
 | [0010](adr/0010-negligible-battery-impact-on-android.md) | Negligible battery impact on Android | Proposed | 2026-12-02 | 0009 |
 | [0011](adr/0011-resume-playback-when-a-bud-goes-into-the-case.md) | Resume playback when the removed bud goes into the case | Proposed | 2026-12-03 | 0004, 0009 |
 | [0012](adr/0012-earbud-settings-beyond-listening-mode.md) | Earbud settings beyond listening mode — devices, sounds, touch controls, find | Accepted | 2026-12-03 | 0002, 0003, 0004, 0007 |
+| [0013](adr/0013-equalizer-presets-touch-sensitivity-and-in-ear-sound.md) | Equalizer presets, touch sensitivity and in-ear sound | Proposed | 2026-12-03 | 0007, 0012 |

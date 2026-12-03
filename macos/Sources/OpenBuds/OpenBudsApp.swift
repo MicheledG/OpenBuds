@@ -555,6 +555,7 @@ struct EarbudControlsHost<Pane: View>: View {
             hostKnown: controller.multipoint.hostKnown,
             finding: controller.finding,
             canChange: controller.canChangeSettings,
+            canSetEqualizer: controller.canChangeSettings && WritePolicy.equalizerWritesEnabled,
             apply: { controller.apply($0) },
             setDevice: { controller.setDevice($0, connected: $1) },
             startFinding: { controller.startFinding($0) },
