@@ -186,15 +186,22 @@ public struct MultipointState: Equatable, Sendable {
             if page.index <= 1 { pending = [] }
             pending += page.devices
             guard page.index >= page.total else { return false }
+            // The flag is not "link up" (a connected phone read as 00 while dual
+            // connected): this host is connected by definition, the active source too.
             devices = pending.map {
-                Entry(address: $0.address, name: $0.name, isConnected: $0.isConnected,
-                      isPlaying: $0.isConnected && $0.address == activeAddress, isHost: isHost($0.address, $0.name))
+                let host = isHost($0.address, $0.name)
+                let playing = $0.address == activeAddress
+                return Entry(address: $0.address, name: $0.name, isConnected: $0.isConnected || host || playing,
+                             isPlaying: playing, isHost: host)
             }
             pending = []
         case Multipoint.activeSourceCommand:
             guard let source = Multipoint.ActiveSource(body: packet.body) else { return false }
             activeAddress = source.isActive ? source.address : nil
-            for i in devices.indices { devices[i].isPlaying = devices[i].isConnected && devices[i].address == activeAddress }
+            for i in devices.indices {
+                devices[i].isPlaying = devices[i].address == activeAddress
+                if devices[i].isPlaying { devices[i].isConnected = true }
+            }
         default:
             return false
         }

@@ -22,6 +22,9 @@ enum class DevicePresence {
     /** Connected, the channel is opening or the first state has not arrived. */
     Connecting,
 
+    /** The audio link is up but the controls are not: another device has them, or the channel dropped. */
+    AudioOnly,
+
     /** Connected with both buds reporting `ff`: both in the open case. */
     InCase,
 
@@ -35,7 +38,7 @@ enum class DevicePresence {
     Both,
     ;
 
-    val isConnected: Boolean get() = this != Disconnected && this != Connecting
+    val isConnected: Boolean get() = this != Disconnected && this != Connecting && this != AudioOnly
 
     companion object {
         fun of(snapshot: BudsSnapshot): DevicePresence {
@@ -43,6 +46,7 @@ enum class DevicePresence {
             return when (snapshot.status) {
                 LinkStatus.Disconnected, LinkStatus.Failed -> Disconnected
                 LinkStatus.Connecting -> Connecting
+                LinkStatus.AudioOnly -> AudioOnly
                 LinkStatus.Connected -> if (state == null) Connecting else of(state.left, state.right)
             }
         }

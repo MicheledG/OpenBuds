@@ -43,6 +43,7 @@ final class PanelSnapshotTests: XCTestCase {
             return m
         }()),
         ("disconnected", model(.disconnected, nil)),
+        ("audio-only", model(.audioOnly("The controls are on another device, or the control channel dropped. Audio keeps playing."), state(left: 90, right: 80, mode: .noiseCanceling))),
         ("failed", model(.failed("Timed out while opening the control channel. Try Reconnect controls first. If the controls still do not connect, Reconnect earbuds."), nil)),
         ("not-paired", model(.noEarbuds, nil)),
     ]

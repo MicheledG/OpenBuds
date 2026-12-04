@@ -83,8 +83,12 @@ Step-by-step instructions, updates and building from source:
   when the earbuds do, with no permanent notification and no polling.
 - **Calls and recordings**: transparency and media pause while the
   microphone is in use; resume from the case.
-- **Few permissions**: Bluetooth and notifications only. No access to
-  other apps' notifications, accessibility, location, the microphone or the internet.
+- **Few permissions**: Bluetooth and notifications, plus the internet for
+  the update check only (it reads the GitHub releases when you open the
+  app). No access to other apps' notifications, accessibility, location or
+  the microphone.
+- **Updates**: the app says when a newer version is out and links to the
+  APK; Check for updates in Settings shows the installed and latest version.
 
 | App | Settings | Connect sheet | Widgets | Quick Settings tile | Live Update |
 |---|---|---|---|---|---|

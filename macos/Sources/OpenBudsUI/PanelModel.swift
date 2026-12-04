@@ -12,6 +12,8 @@ public struct PanelModel: Equatable {
         case connecting
         case connected
         case failed(String)
+        /// Audio link up, controls not: the message says why.
+        case audioOnly(String)
     }
 
     public var deviceName: String
@@ -42,11 +44,20 @@ public struct PanelModel: Equatable {
     }
 
     public var presence: DevicePresence {
-        DevicePresence(connected: connection == .connected, state: state)
+        if case .audioOnly = connection { return .audioOnly }
+        return DevicePresence(connected: connection == .connected, state: state)
     }
 
     /// The state, only while connected: a stale state is never shown as live.
     public var liveState: BudsState? { connection == .connected ? state : nil }
+
+    /// "Reconnect controls" and "Reconnect earbuds" under the status.
+    public var showsRecoveryActions: Bool {
+        switch connection {
+        case .failed, .audioOnly: return true
+        default: return false
+        }
+    }
 
     public var statusText: String {
         switch connection {
@@ -54,6 +65,7 @@ public struct PanelModel: Equatable {
         case .disconnected: return "Not connected"
         case .connecting: return "Connecting…"
         case .failed: return "Could not connect"
+        case .audioOnly: return "Connected for audio only"
         case .connected: return presence.summary
         }
     }

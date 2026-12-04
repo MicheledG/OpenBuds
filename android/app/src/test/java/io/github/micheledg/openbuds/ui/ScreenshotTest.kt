@@ -19,7 +19,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.micheledg.openbuds.service.BudsRepository
 import io.github.micheledg.openbuds.service.BudsSnapshot
+import io.github.micheledg.openbuds.model.UpdateCheck
+import io.github.micheledg.openbuds.settings.CheckResult
 import io.github.micheledg.openbuds.settings.Settings
+import io.github.micheledg.openbuds.settings.UpdateState
 import io.github.micheledg.openbuds.ui.theme.OpenBudsTheme
 import io.github.micheledg.openbuds.widget.MediumBudsWidget
 import io.github.micheledg.openbuds.widget.SmallBudsWidget
@@ -55,6 +58,23 @@ class ScreenshotTest {
     @Test fun homeDisconnected() = shoot("app_disconnected") { HomeScreen(Samples.disconnected, HomeActions()) }
 
     @Test fun homeFailed() = shoot("app_failed") { HomeScreen(Samples.failed, HomeActions()) }
+
+    @Test fun homeAudioOnly() = shoot("app_audio_only") { HomeScreen(Samples.audioOnly, HomeActions()) }
+
+    @Test fun homeUpdateAvailable() = shoot("app_update_available") {
+        HomeScreen(
+            Samples.both,
+            HomeActions(),
+            update = UpdateCheck.Latest("0.7.0", "https://example.invalid/OpenBuds-0.7.0.apk", "https://example.invalid", "Check for updates in Settings. Audio-only state when another device has the controls."),
+        )
+    }
+
+    @Test fun settingsUpdates() = shoot("settings_updates") {
+        SettingsScreen(
+            Settings(), SystemStatus(presenceSetUp = true), SettingsActions(),
+            updates = UpdateState(installed = "0.6.1", latest = UpdateCheck.Latest("0.7.0", "", "", ""), result = CheckResult.Available),
+        )
+    }
 
     @Test fun settings() = shoot("settings") { SettingsScreen(Settings(), SystemStatus(presenceSetUp = true), SettingsActions()) }
 

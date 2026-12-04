@@ -27,10 +27,12 @@ import android.service.quicksettings.TileService
 import android.util.Log
 import androidx.core.content.ContextCompat
 import io.github.micheledg.openbuds.R
+import io.github.micheledg.openbuds.bluetooth.AudioLink
 import io.github.micheledg.openbuds.bluetooth.BudsConnection
 import io.github.micheledg.openbuds.bluetooth.Earbuds
 import io.github.micheledg.openbuds.model.CallTransparency
 import io.github.micheledg.openbuds.model.CaseResume
+import io.github.micheledg.openbuds.model.ControlLiveness
 import io.github.micheledg.openbuds.model.ControlRecovery
 import io.github.micheledg.openbuds.model.DevicePresence
 import io.github.micheledg.openbuds.model.RefreshGate
@@ -89,6 +91,10 @@ object BudsController {
     /** Bounds the automatic reopens of the control channel; the app never drops the Bluetooth link itself. */
     private val recovery = ControlRecovery()
     private var retryJob: Job? = null
+    /** Every send must be answered; silence means the controls are lost. */
+    private val liveness = ControlLiveness()
+    private var livenessJob: Job? = null
+    private var device: BluetoothDevice? = null
 
     /** True while the companion presence service is bound, so no foreground service is needed. */
     @Volatile var presenceBound = false
@@ -157,14 +163,19 @@ object BudsController {
             return false
         }
         retryJob?.cancel()
+        AudioLink.init(app)
+        AudioLink.watchBattery(app, matches = Earbuds::looksSupported) { _, level -> BudsRepository.setAudioBattery(level) }
+        this.device = device
         BudsRepository.setStatus(LinkStatus.Connecting)
         BudsRepository.setProfile(Earbuds.profile(device))
         sheetShown = false
-        val conn = BudsConnection(
+        lateinit var conn: BudsConnection
+        conn = BudsConnection(
             device,
             profile = ::connectedProfile,
             onPacket = { packet ->
                 scope.launch {
+                    if (connection === conn) liveness.received()
                     if (packet.command == Command.WearUpdate || packet.command == Command.TwsUpdate) {
                         val body = packet.body.joinToString(" ") { "%02x".format(it.toInt() and 0xff) }
                         caseResume.budSignal(SystemClock.elapsedRealtime(), "${packet.command} [$body]")
@@ -179,12 +190,14 @@ object BudsController {
             },
             onClosed = { error ->
                 Log.i(TAG, "control channel closed", error)
-                scope.launch { disconnect() }
+                scope.launch { if (connection === conn) channelEnded() }
             },
+            onSent = { scope.launch { if (connection === conn) watchAnswer() } },
         )
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { conn.open() }
+                liveness.received()
                 connection = conn
                 recovery.opened()
                 BudsRepository.isHost = hostMatcher(adapter)
@@ -197,7 +210,12 @@ object BudsController {
                 watchPlayback(AppSettings.settings.value.resumeFromCase)
             } catch (e: Exception) {
                 Log.w(TAG, "could not open the control channel", e)
-                BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_connect))
+                if (AudioLink.isUp(device)) {
+                    BudsRepository.setAudioBattery(AudioLink.batteryLevel(device))
+                    BudsRepository.setStatus(LinkStatus.AudioOnly, app.getString(R.string.error_controls_lost))
+                } else {
+                    BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_connect))
+                }
                 // Reopen only the control channel, a few times, while the presence
                 // service keeps the app alive; then wait for the user.
                 val wait = recovery.failed()
@@ -212,18 +230,73 @@ object BudsController {
         return true
     }
 
+    /**
+     * The app screen opened. Shows the paired model, and opens the controls when
+     * the earbuds' audio is up here but nothing has tried yet (they connected
+     * before the app ran). A screen that shows an error or audio only waits for
+     * the user's Reconnect controls.
+     */
+    @SuppressLint("MissingPermission")
+    fun onAppOpened() {
+        if (!::app.isInitialized || !hasBluetoothPermission(app)) return
+        val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        val device = Earbuds.bondedCandidates(adapter).firstOrNull() ?: return
+        if (BudsRepository.snapshot.value.profile == null) BudsRepository.setProfile(Earbuds.profile(device))
+        if (connection != null) return
+        AudioLink.init(app)
+        scope.launch {
+            AudioLink.awaitReady(1_000)
+            if (connection == null && BudsRepository.snapshot.value.status == LinkStatus.Disconnected && AudioLink.isUp(device)) {
+                connectOrRefresh(app, byUser = false)
+            }
+        }
+    }
+
+    /** The control channel closed: audio only if the earbuds still play here, else disconnected. */
+    private fun channelEnded() {
+        val ended = device
+        val audioUp = ended?.let(AudioLink::isUp) == true
+        disconnect()
+        if (ended != null && audioUp) {
+            BudsRepository.setAudioBattery(AudioLink.batteryLevel(ended))
+            BudsRepository.setStatus(LinkStatus.AudioOnly, app.getString(R.string.error_controls_lost))
+        }
+    }
+
+    /** A packet went out: if nothing comes back in time, the controls are lost. */
+    private fun watchAnswer() {
+        liveness.sent(SystemClock.elapsedRealtime())
+        if (livenessJob?.isActive == true) return
+        livenessJob = scope.launch {
+            while (true) {
+                val since = liveness.waitingSinceMs ?: return@launch
+                delay((since + liveness.timeoutMs - SystemClock.elapsedRealtime()).coerceAtLeast(1))
+                if (liveness.isLost(SystemClock.elapsedRealtime())) {
+                    Log.i(TAG, "the earbuds stopped answering: controls lost")
+                    // No automatic reopen: another device may hold the controls. The user reconnects them.
+                    channelEnded()
+                    return@launch
+                }
+            }
+        }
+    }
+
     fun disconnect() {
+        livenessJob?.cancel()
+        liveness.received()
         retryJob?.cancel()
         refreshJob?.cancel()
         devicesJob?.cancel()
         findJob?.cancel()
         BudsRepository.clearDevices()
+        BudsRepository.setAudioBattery(null)
         watchScreen(false)
         watchCalls(false)
         watchPlayback(false)
         connection?.close()
         connection = null
         if (BudsRepository.snapshot.value.status != LinkStatus.Failed) BudsRepository.setStatus(LinkStatus.Disconnected)
+        device = null
     }
 
     fun refresh() = requestState()

@@ -358,7 +358,7 @@ public struct DevicesSettingsPane: View {
 
     private func detail(_ device: MultipointState.Entry) -> String {
         if device.isPlaying { return "Connected, playing" }
-        return device.isConnected ? "Connected" : "Not connected"
+        return device.isConnected ? "Connected" : "Remembered"
     }
 
     private func budsTitle(_ f: FindEarbuds) -> String {

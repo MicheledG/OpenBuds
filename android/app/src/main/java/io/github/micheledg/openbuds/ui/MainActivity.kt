@@ -3,6 +3,7 @@ package io.github.micheledg.openbuds.ui
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as SystemSettings
@@ -32,12 +33,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import io.github.micheledg.openbuds.service.BudsController
 import io.github.micheledg.openbuds.service.LinkStatus
 import io.github.micheledg.openbuds.service.BudsRepository
 import io.github.micheledg.openbuds.service.Presence
 import io.github.micheledg.openbuds.service.StatusNotifier
 import io.github.micheledg.openbuds.settings.AppSettings
+import io.github.micheledg.openbuds.settings.Updates
+import kotlinx.coroutines.launch
 import io.github.micheledg.openbuds.ui.theme.OpenBudsTheme
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -63,6 +67,13 @@ class MainActivity : ComponentActivity() {
         // A user who returns from system settings may have changed Live Updates or presence.
         systemRevision++
         BudsController.refreshIfStale()
+        BudsController.onAppOpened()
+        // The only trigger of the automatic update check: the app screen opening.
+        lifecycleScope.launch { Updates.checkIfDue(this@MainActivity) }
+    }
+
+    private fun openUrl(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
 
     override fun onPause() {
@@ -79,6 +90,8 @@ class MainActivity : ComponentActivity() {
         val context = LocalContext.current
         val snapshot by BudsRepository.snapshot.collectAsStateWithLifecycle()
         val settings by AppSettings.settings.collectAsStateWithLifecycle()
+        Updates.init(context)
+        val updates by Updates.state.collectAsStateWithLifecycle()
         var onSettings by remember { mutableStateOf(false) }
         if (startOnSettings) {
             onSettings = true
@@ -150,6 +163,8 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         change = { AppSettings.update(context, it) },
+                        checkForUpdates = { lifecycleScope.launch { Updates.check(context) } },
+                        openUrl = ::openUrl,
                         openLiveUpdateSettings = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
                                 startActivity(
@@ -168,6 +183,7 @@ class MainActivity : ComponentActivity() {
                             translationX = 24.dp.toPx() * backProgress
                         }
                         .clip(RoundedCornerShape((32 * backProgress).dp)),
+                    updates = updates,
                 )
             } else {
                 HomeScreen(
@@ -191,8 +207,11 @@ class MainActivity : ComponentActivity() {
                         ),
                         canChangeSettings = snapshot.status == LinkStatus.Connected && BudsController.canChangeSettings,
                         openSettings = { onSettings = true },
+                        openUrl = ::openUrl,
+                        dismissUpdate = { Updates.dismiss(context, it) },
                         reconnectEarbuds = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) },
                     ),
+                    update = updates.banner,
                 )
             }
         }

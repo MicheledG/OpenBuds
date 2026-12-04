@@ -20,3 +20,5 @@ Generated from each ADR's metadata block — do not edit by hand.
 | [0014](adr/0014-switch-audio-and-disconnect-this-device.md) | Switch audio to the other device, and disconnect this device | Proposed | 2026-12-03 | 0012 |
 | [0015](adr/0015-custom-equalizer.md) | Custom equalizer curve | Proposed | 2026-12-03 | 0013 |
 | [0016](adr/0016-bounded-control-channel-recovery.md) | Bounded control channel recovery, and a link reset only the user starts | Proposed | 2026-12-04 | 0003, 0004 |
+| [0017](adr/0017-update-check-without-background-work.md) | Update check on Android without background work | Proposed | 2026-12-04 | 0003, 0005, 0010 |
+| [0018](adr/0018-controls-lost-shows-audio-only.md) | Controls lost shows audio only, and only read-back state is shown | Proposed | 2026-12-04 | 0003, 0004, 0016 |

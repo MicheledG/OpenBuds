@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import io.github.micheledg.openbuds.protocol.SupportStatus
@@ -49,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import io.github.micheledg.openbuds.R
 import io.github.micheledg.openbuds.model.BatteryReading
 import io.github.micheledg.openbuds.model.DevicePresence
+import io.github.micheledg.openbuds.model.UpdateCheck
 import io.github.micheledg.openbuds.protocol.ListeningMode
 import io.github.micheledg.openbuds.protocol.WritePolicy
 import io.github.micheledg.openbuds.service.BudsSnapshot
@@ -70,11 +73,15 @@ class HomeActions(
     val openSettings: () -> Unit = {},
     /** Opens the system Bluetooth settings: an app cannot drop and reconnect the earbuds' link itself. */
     val reconnectEarbuds: () -> Unit = {},
+    /** Opens a URL in the browser: the update's APK download. */
+    val openUrl: (String) -> Unit = {},
+    /** Hides the update banner for this version. */
+    val dismissUpdate: (String) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun HomeScreen(snapshot: BudsSnapshot, actions: HomeActions) {
+fun HomeScreen(snapshot: BudsSnapshot, actions: HomeActions, update: UpdateCheck.Latest? = null) {
     val presence = DevicePresence.of(snapshot)
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -97,6 +104,7 @@ fun HomeScreen(snapshot: BudsSnapshot, actions: HomeActions) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
+            if (update != null) item { UpdateBanner(update, actions) }
             item { Hero(snapshot, presence, actions) }
             val state = snapshot.state
             if (presence.isConnected && state != null) {
@@ -182,15 +190,24 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, actions: Home
                     Spacer(Modifier.height(12.dp))
                     LoadingIndicator()
                 }
-                LinkStatus.Disconnected, LinkStatus.Failed -> {
+                LinkStatus.Disconnected, LinkStatus.Failed, LinkStatus.AudioOnly -> {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         snapshot.error ?: stringResource(R.string.disconnected_hint),
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center,
-                        color = if (snapshot.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (snapshot.error != null && snapshot.status == LinkStatus.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    val failed = snapshot.status == LinkStatus.Failed
+                    val failed = snapshot.status != LinkStatus.Disconnected
+                    val audioBattery = snapshot.audioBattery
+                    if (snapshot.status == LinkStatus.AudioOnly && audioBattery != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.audio_battery, audioBattery),
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                     if (failed) {
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -217,6 +234,28 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, actions: Home
                     }
                 }
                 LinkStatus.Connected -> Unit
+            }
+        }
+    }
+}
+
+/** A newer release: version, short notes, download, and "Not now" for this version. */
+@Composable
+private fun UpdateBanner(update: UpdateCheck.Latest, actions: HomeActions) {
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) {
+            Text(
+                stringResource(R.string.update_available, update.version),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            if (update.notes.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(update.notes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = { actions.dismissUpdate(update.version) }) { Text(stringResource(R.string.update_not_now)) }
+                TextButton(onClick = { actions.openUrl(update.downloadUrl) }) { Text(stringResource(R.string.update_download)) }
             }
         }
     }

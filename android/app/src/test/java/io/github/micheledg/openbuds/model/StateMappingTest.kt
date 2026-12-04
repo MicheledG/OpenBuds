@@ -37,6 +37,9 @@ class StateMappingTest {
         assertEquals(DevicePresence.Disconnected, DevicePresence.of(BudsSnapshot()))
         assertEquals(DevicePresence.Disconnected, DevicePresence.of(BudsSnapshot(status = LinkStatus.Failed)))
         assertEquals(DevicePresence.Connecting, DevicePresence.of(BudsSnapshot(status = LinkStatus.Connecting)))
+        // Audio up, controls lost: never shown as connected, even with a last known state.
+        assertEquals(DevicePresence.AudioOnly, DevicePresence.of(connected(80, 70, 60).copy(status = LinkStatus.AudioOnly)))
+        assertEquals(false, DevicePresence.AudioOnly.isConnected)
         assertEquals(DevicePresence.Connecting, DevicePresence.of(BudsSnapshot(status = LinkStatus.Connected)))
         // A state kept from the last connection does not make it connected.
         assertEquals(DevicePresence.Disconnected, DevicePresence.of(connected(80, 70, 60).copy(status = LinkStatus.Disconnected)))

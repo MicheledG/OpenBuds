@@ -47,6 +47,11 @@ object Samples {
     )
     val disconnected = BudsSnapshot(LinkStatus.Disconnected)
     val failed = BudsSnapshot(LinkStatus.Failed, error = "Could not connect to the earbuds.")
+    val audioOnly = BudsSnapshot(
+        LinkStatus.AudioOnly,
+        error = "Connected for audio only. The controls are on another device, or the control channel dropped.",
+        audioBattery = 70,
+    )
 
     val all = mapOf("both" to both, "left_low" to leftOnlyLow, "in_case_charging" to inCaseCharging, "disconnected" to disconnected)
 }
