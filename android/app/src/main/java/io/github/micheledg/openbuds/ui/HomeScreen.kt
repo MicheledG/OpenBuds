@@ -90,7 +90,8 @@ fun HomeScreen(snapshot: BudsSnapshot, actions: HomeActions, update: UpdateCheck
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text(Format.deviceName(LocalContext.current, snapshot.profile)) },
-                subtitle = { Text(stringResource(Format.presenceLabel(presence))) },
+                // Audio only: the card below names the device that has the controls.
+                subtitle = { Text(stringResource(if (presence == DevicePresence.AudioOnly) R.string.presence_both else Format.presenceLabel(presence))) },
                 actions = {
                     IconButton(onClick = actions.openSettings) {
                         Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
