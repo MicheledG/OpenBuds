@@ -19,8 +19,12 @@ enum class StatusAction {
     /** The user gave the controls away: take them back. */
     MoveControlsHere,
 
-    /** Only after "Take control here" was refused again: resets the link in Bluetooth settings. */
-    ReconnectEarbuds,
+    /**
+     * Troubleshooting only, for a stuck link: "Take control here" was refused again and nothing
+     * says another device has the controls (no other connected device in the last list read).
+     * On Android it opens the Bluetooth settings. Never offered while another device holds them.
+     */
+    OpenBluetoothSettings,
     ;
 
     companion object {
@@ -28,8 +32,13 @@ enum class StatusAction {
             LinkStatus.Disconnected -> listOf(Connect)
             LinkStatus.Failed -> listOf(TryAgain)
             LinkStatus.Connecting -> emptyList()
-            LinkStatus.AudioOnly -> if (snapshot.stillElsewhere) listOf(TakeControl, ReconnectEarbuds) else listOf(TakeControl)
+            LinkStatus.AudioOnly -> if (looksStuck(snapshot)) listOf(TakeControl, OpenBluetoothSettings) else listOf(TakeControl)
             LinkStatus.Connected -> if (snapshot.handedOff) listOf(MoveControlsHere) else emptyList()
         }
+
+        /** Refused although no other device is known to hold the controls. */
+        fun looksStuck(snapshot: BudsSnapshot): Boolean =
+            snapshot.stillElsewhere && snapshot.otherDevice == null &&
+                snapshot.devices.devices.none { it.isConnected && !it.isHost }
     }
 }

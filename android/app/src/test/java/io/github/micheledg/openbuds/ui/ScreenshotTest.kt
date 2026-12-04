@@ -60,7 +60,11 @@ class ScreenshotTest {
     @Test fun homeFailed() = shoot("app_failed") { HomeScreen(Samples.failed, HomeActions()) }
 
     @Test fun homeAudioOnly() = shoot("app_audio_only") { HomeScreen(Samples.audioOnly, HomeActions()) }
-    @Test fun homeHandedOff() = shoot("app_handed_off") { HomeScreen(Samples.handedOff, HomeActions()) }
+    // Tall, so the Devices list below the fold is in the picture.
+    @Config(qualifiers = "w412dp-h2400dp-xxhdpi")
+    @Test fun homeHandedOff() = shoot("app_handed_off") { HomeScreen(Samples.handedOff, HomeActions(canChangeSettings = true)) }
+    @Config(qualifiers = "w360dp-h2400dp-xxhdpi")
+    @Test fun homeDevices() = shoot("app_devices") { HomeScreen(Samples.withDevices, HomeActions(canChangeSettings = true)) }
     @Test fun homeAudioOnlyStillThere() = shoot("app_audio_only_still_there") { HomeScreen(Samples.audioOnlyStillThere, HomeActions()) }
 
     @Test fun homeUpdateAvailable() = shoot("app_update_available") {

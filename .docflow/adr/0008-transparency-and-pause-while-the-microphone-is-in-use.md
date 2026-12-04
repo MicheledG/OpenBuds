@@ -54,6 +54,11 @@ Settings. Detection never reads audio and needs no microphone permission.
 5. On macOS, detection uses CoreAudio's process list (14.2+) and needs no
    microphone permission; pausing media needs the Accessibility permission
    and is skipped without it.
+   Detection is event-driven: CoreAudio property listeners on the default
+   devices, the process list and each process's input and output; no timer
+   runs while nothing changes, only the one-shot 3 s / 5 s debounce. (Field
+   check 2026-12-04: the former once-a-second scan cost OpenBuds about 1.5 %
+   CPU and coreaudiod about 2 % more during a call.)
 6. Unit tests cover the switch / restore / user-change rules.
 7. On Android, detection uses `AudioManager` callbacks only: the audio mode
    (`MODE_IN_CALL`, `MODE_IN_COMMUNICATION`) and the recording callback
@@ -86,6 +91,7 @@ Settings. Detection never reads audio and needs no microphone permission.
 | 2026-12-02 | r1 | claude (worker) | Initial draft from the owner's request. |
 | 2026-12-02 | r2 | claude (worker) | Android implementation: criterion 7, Android moved out of Out of scope. |
 | 2026-12-03 | r3 | claude (worker) | Android pauses with audio focus only; notification access dropped because Play Protect blocks sideloaded apps that declare a notification listener (criterion 7). |
+| 2026-12-04 | r4 | claude (worker) | macOS detection event-driven (criterion 5) after a CPU check during calls. |
 
 ## Approvals
 

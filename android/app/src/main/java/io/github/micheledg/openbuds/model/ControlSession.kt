@@ -104,8 +104,17 @@ class ControlSession {
 
     // Outcomes.
 
-    fun opened() {
+    /**
+     * The open succeeded. An open still under way when the user gave the controls away lands
+     * here too: it lets go at once, so "given away" and "held here" never show together.
+     */
+    fun opened(): Effect? {
+        if (handedOff) {
+            control = Control.Released
+            return Effect.Close
+        }
         control = Control.Held
+        return null
     }
 
     /** The open failed while the audio link is up: another device holds it. */

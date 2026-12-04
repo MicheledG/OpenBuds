@@ -35,16 +35,29 @@ is the device the row describes; the other device runs OpenBuds too.
 | 3 | up | held here | background, within 15 s, call, or playing | Connected, live values; notification shows battery | same as 2 | — |
 | 4 | up | free (let go by this app) | background | Connected, last values read ("Updated hh:mm") | same as 2, last state | on a user action; on UI open |
 | 5 | up | held elsewhere, known by refusal | any | **Connected · controls on Pixel 11 Pro** (or "on another device"), neutral; "Take control here" | macOS `earbuds` dimmed / outline earbuds; tile inactive, "Controls on … · 70%" | on UI open, on Take control here, on any control use; never on a timer |
-| 6 | up | held elsewhere, after the user's Take control here | open | as 5, plus "<name> still has them. They move here once OpenBuds is closed there and its audio has stopped for a minute." and Reconnect earbuds | as 5 | as 5 |
+| 6 | up | held elsewhere, after the user's Take control here | open | as 5, plus "<name> still has them. They move here once OpenBuds is closed there and its audio has stopped for a minute." No link reset: another device has them | as 5 | as 5 |
+| 6b | up | refused again, and no other connected device in the last list read | open | as 6 with "another device"; a folded "Troubleshooting": "Resets the Bluetooth connection when the controls are stuck. Audio stops for a few seconds." and Reconnect earbuds (macOS) / Open Bluetooth settings (Android) | as 5 | as 5 |
 | 7 | up | being taken, from 5 | open | as 5 (no switch to Connecting); "Taking control…" if the user asked | as 5 | — (one attempt running) |
 | 8 | up | being taken, from 1 or no state yet | open | Connecting… | disconnected icon | — |
 | 9 | up | held here, then the earbuds stop answering or close it | any | as 5 (controls lost) | as 5 | as 5 |
-| 10 | up | open failed for another reason (no control service, permission) | open | Could not connect, the error; Try again (and Reconnect earbuds on macOS, the link being up) | disconnected | on Try again |
+| 10 | up | open failed for another reason (no control service, permission) | open | Could not connect, the error; Try again | disconnected | on Try again |
 | 11 | down | a user's Connect failed | open | Could not connect, "Open the case near …"; Try again only | disconnected | on Try again; the link coming up takes it at once |
-| 12 | up | given away by the user here | any | Connected, last values; "Controls given to <device>. It takes them when OpenBuds is opened or used there." and Move controls here | as 2, last state | only on a user action (Move controls here, any control); not on UI open, not on link up |
+| 12 | up | given away by the user here | any | Header "Connected · controls given to <device>"; last values, every control disabled; "It takes them when OpenBuds is opened or used there." and Move controls here | as 2, last state; Android tile and notification "Controls given to <device>" | only on Move controls here (or the tile); not on UI open, not on link up |
+| 13 | up | let go here after use, or being taken back when the UI opens | open | Connected, last values labelled "last known", controls disabled until the channel is held here (about a second) | as 2, last state | — (the UI's open is running) |
 
 Android in audio only shows the one overall battery level Android reports
 over standard Bluetooth; macOS has no public API for it and shows none.
+
+## One source of truth
+
+Each app derives what every view shows from two things only: the
+`ControlSession` (where the controls are) and the state read back from the
+earbuds. Android: `ControlView.of(snapshot)` feeds the header, the hero card,
+the battery and mode sections, the settings cards, the Devices rows, the
+tile and the notification. macOS: `BudsController.panelModel` (with
+`controlsHere` and `handedOffTo`) feeds the menu bar icon, the panel and the
+Settings window. Controls work only while the controls are here; elsewhere
+they are disabled and the values are the last ones read.
 
 ## Devices list
 

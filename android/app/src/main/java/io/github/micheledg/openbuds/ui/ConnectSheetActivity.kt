@@ -5,6 +5,7 @@
 // See adr/0009-android-pixel-style-experience.md.
 package io.github.micheledg.openbuds.ui
 
+import io.github.micheledg.openbuds.model.ControlView
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -148,7 +149,7 @@ fun ConnectSheetContent(snapshot: BudsSnapshot, onMode: (ListeningMode) -> Unit,
                 case = BatteryReading.case(state.case),
                 ringSize = 64,
             )
-            ModeButtonGroup(state.listeningMode, WritePolicy.canSetMode(state), onMode, modes = Format.modesOf(snapshot.profile))
+            ModeButtonGroup(state.listeningMode, ControlView.of(snapshot).live && WritePolicy.canSetMode(state), onMode, modes = Format.modesOf(snapshot.profile))
         }
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = onOpenApp) { Text(stringResource(R.string.sheet_open_app)) }

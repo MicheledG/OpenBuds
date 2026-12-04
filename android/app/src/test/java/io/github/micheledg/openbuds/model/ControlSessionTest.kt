@@ -247,4 +247,14 @@ class ControlSessionTest {
         assertFalse(s.handedOff)
         assertEquals(Effect.Open, s.linkUp(1 * S))
     }
+
+    @Test
+    fun anOpenThatLandsAfterGivingTheControlsAwayLetsGoAtOnce() {
+        val s = ControlSession()
+        assertEquals(ControlSession.Effect.Open, s.uiOpened(0))
+        assertEquals(ControlSession.Effect.Close, s.handOff(500))
+        assertEquals(ControlSession.Effect.Close, s.opened())
+        assertEquals(ControlSession.Control.Released, s.control)
+        assertTrue(s.handedOff)
+    }
 }

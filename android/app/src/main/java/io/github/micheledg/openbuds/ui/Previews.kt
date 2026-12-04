@@ -3,6 +3,7 @@
 // Values are invented; nothing here comes from a real device.
 package io.github.micheledg.openbuds.ui
 
+import io.github.micheledg.openbuds.protocol.MultipointState
 import android.content.res.Configuration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,16 +35,19 @@ object Samples {
         LinkStatus.Connected,
         state(Battery(80, false), Battery(70, false), Battery(60, false), ListeningMode.NoiseCanceling),
         profile = model,
+        controlsHere = true,
     )
     val leftOnlyLow = BudsSnapshot(
         LinkStatus.Connected,
         state(Battery(20, false), null, Battery(90, false), ListeningMode.Transparency),
         profile = model,
+        controlsHere = true,
     )
     val inCaseCharging = BudsSnapshot(
         LinkStatus.Connected,
         state(null, null, Battery(40, true), ListeningMode.Normal),
         profile = model,
+        controlsHere = true,
     )
     val disconnected = BudsSnapshot(LinkStatus.Disconnected)
     val failed = BudsSnapshot(LinkStatus.Failed, error = "Could not connect to the earbuds.")
@@ -55,7 +59,19 @@ object Samples {
 
     val audioOnlyStillThere = audioOnly.copy(stillElsewhere = true)
 
-    val handedOff = both.copy(handedOff = true, otherDevice = "MacBook Pro")
+    // Fake names and addresses; long on purpose, to catch clipped text.
+    private val devices = MultipointState(
+        listOf(
+            MultipointState.Entry(byteArrayOf(1, 2, 3, 4, 5, 6), "Someone's Very Long Laptop Name Pro Max", isConnected = true, isPlaying = false, isHost = false),
+            MultipointState.Entry(byteArrayOf(6, 5, 4, 3, 2, 1), "Pixel", isConnected = true, isPlaying = true, isHost = true),
+            MultipointState.Entry(byteArrayOf(9, 9, 9, 9, 9, 9), "Speaker", isConnected = false, isPlaying = false, isHost = false),
+        ),
+    )
+
+    val handedOff = both.copy(handedOff = true, controlsHere = false, otherDevice = "Someone's Very Long Laptop Name Pro Max", devices = devices)
+
+    /** The controls here, with the Devices list showing Give controls to a long name. */
+    val withDevices = both.copy(devices = devices, otherDevice = "Someone's Very Long Laptop Name Pro Max")
 
     val all = mapOf("both" to both, "left_low" to leftOnlyLow, "in_case_charging" to inCaseCharging, "disconnected" to disconnected)
 }

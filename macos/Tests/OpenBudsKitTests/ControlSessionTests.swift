@@ -214,4 +214,13 @@ final class ControlSessionTests: XCTestCase {
         XCTAssertFalse(s.handedOff)
         XCTAssertEqual(s.linkUp(at: 1), .open)
     }
+
+    func testAnOpenThatLandsAfterGivingTheControlsAwayLetsGoAtOnce() {
+        var s = ControlSession()
+        XCTAssertEqual(s.uiOpened(at: 0), .open)
+        XCTAssertEqual(s.handOff(at: 0.5), .close, "closes the open under way, if it can")
+        XCTAssertEqual(s.opened(), .close)
+        XCTAssertEqual(s.control, .released)
+        XCTAssertTrue(s.handedOff)
+    }
 }

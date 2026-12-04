@@ -114,6 +114,8 @@ final class BudsController: NSObject, ObservableObject {
                                isRefreshing: isRefreshing, availability: availability)
         model.linkUp = linkedDevice() != nil
         if session.handedOff, status == .connected { model.handedOffTo = .some(otherDeviceName) }
+        model.controlsHere = controlsHere
+        model.otherDeviceConnected = multipoint.devices.contains { $0.isConnected && !$0.isHost }
         return model
     }
 
@@ -204,15 +206,23 @@ final class BudsController: NSObject, ObservableObject {
     /// A call started or ended here (with Transparency during calls on): the
     /// controls stay while it lasts.
     func callChanged(active: Bool) {
-        session.callChanged(active: active, at: Self.now)
+        updateSession { $0.callChanged(active: active, at: Self.now) }
         scheduleTick()
     }
 
     /// Audio playing here through the earbuds (with Resume from the case on):
     /// the controls stay while it plays and for a minute after.
     func playbackChanged(playing: Bool) {
-        session.playbackChanged(playing: playing, at: Self.now)
+        updateSession { $0.playbackChanged(playing: playing, at: Self.now) }
         scheduleTick()
+    }
+
+    /// Changes the session without republishing when nothing changed: every
+    /// publish redraws the panel, the Settings window and the menu bar item.
+    private func updateSession(_ change: (inout ControlSession) -> Void) {
+        var next = session
+        change(&next)
+        if next != session { session = next }
     }
 
     /// Runs `action` with the channel open and the state read; takes the
@@ -628,7 +638,11 @@ final class BudsController: NSObject, ObservableObject {
         switch result {
         case .success:
             Log.control.notice("control channel open")
-            session.opened()
+            if let effect = session.opened() {
+                // Given away while the open ran.
+                apply(effect)
+                return
+            }
             freshState = false
             status = .connected
             watchDisconnect(device)

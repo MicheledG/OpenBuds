@@ -29,9 +29,11 @@ final class PanelSnapshotTests: XCTestCase {
 
     static func model(_ connection: PanelModel.Connection, _ state: BudsState?) -> PanelModel {
         let connected = connection == .connected ? state?.soundModes : nil
-        return PanelModel(connection: connection, state: state,
-                          lastUpdate: Date(timeIntervalSince1970: 1_796_220_900),
-                          availability: MenuAvailability(connectedModes: connected))
+        var model = PanelModel(connection: connection, state: state,
+                               lastUpdate: Date(timeIntervalSince1970: 1_796_220_900),
+                               availability: MenuAvailability(connectedModes: connected))
+        model.controlsHere = connection == .connected
+        return model
     }
 
     static let fixtures: [(String, PanelModel)] = [
@@ -50,9 +52,16 @@ final class PanelSnapshotTests: XCTestCase {
         ("not-paired", model(.noEarbuds, nil)),
         ("handed-off", {
             var m = model(.connected, state(left: 90, right: 80, mode: .noiseCanceling))
+            m.controlsHere = false
             m.handedOffTo = .some("Pixel 11 Pro")
             return m
         }()),
+        ("last-known", {
+            var m = model(.connected, state(left: 90, right: 80, mode: .transparency))
+            m.controlsHere = false
+            return m
+        }()),
+        ("stuck-link", model(.audioOnly(holder: nil, stillThere: true), nil)),
         ("failed-link-up", {
             var m = model(.failed("The earbuds do not offer a control channel. Open System Settings > Bluetooth, click the info button next to the earbuds once, then retry."), nil)
             m.linkUp = true

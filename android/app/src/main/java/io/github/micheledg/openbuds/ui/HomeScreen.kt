@@ -52,7 +52,12 @@ import androidx.compose.ui.unit.dp
 import io.github.micheledg.openbuds.R
 import io.github.micheledg.openbuds.model.BatteryReading
 import io.github.micheledg.openbuds.model.DevicePresence
+import io.github.micheledg.openbuds.model.ControlView
 import io.github.micheledg.openbuds.model.StatusAction
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import io.github.micheledg.openbuds.model.UpdateCheck
 import io.github.micheledg.openbuds.protocol.ListeningMode
 import io.github.micheledg.openbuds.protocol.WritePolicy
@@ -85,14 +90,17 @@ class HomeActions(
 @Composable
 fun HomeScreen(snapshot: BudsSnapshot, actions: HomeActions, update: UpdateCheck.Latest? = null) {
     val presence = DevicePresence.of(snapshot)
+    // One source of truth: every section below reads where the controls are from the snapshot.
+    val control = ControlView.of(snapshot)
+    val live = control.live
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text(Format.deviceName(LocalContext.current, snapshot.profile)) },
-                // Audio only: the card below names the device that has the controls.
-                subtitle = { Text(stringResource(if (presence == DevicePresence.AudioOnly) R.string.presence_both else Format.presenceLabel(presence))) },
+                // Says where the controls are, as the card below does.
+                subtitle = { Text(Format.header(LocalContext.current, snapshot, presence)) },
                 actions = {
                     IconButton(onClick = actions.openSettings) {
                         Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
@@ -118,17 +126,19 @@ fun HomeScreen(snapshot: BudsSnapshot, actions: HomeActions, update: UpdateCheck
                             right = BatteryReading.bud(state.right, presence),
                             case = BatteryReading.case(state.case),
                         )
+                        // Not here: the values are the last ones read, and the controls below wait.
+                        if (!live) Hint(R.string.last_known_hint)
                     }
                 }
                 item {
                     Section(R.string.listening_mode) {
-                        ModeButtonGroup(state.listeningMode, WritePolicy.canSetMode(state), actions.setMode, modes = Format.modesOf(snapshot.profile))
+                        ModeButtonGroup(state.listeningMode, live && WritePolicy.canSetMode(state), actions.setMode, modes = Format.modesOf(snapshot.profile))
                     }
                 }
                 state.noiseCancelingLevel?.let { level ->
                     item {
                         Section(R.string.anc_level_title) {
-                            LevelSlider(level, WritePolicy.canSetLevel(state), actions.setLevel)
+                            LevelSlider(level, live && WritePolicy.canSetLevel(state), actions.setLevel)
                             if (state.listeningMode != ListeningMode.NoiseCanceling) Hint(R.string.anc_level_hint)
                         }
                     }
@@ -142,14 +152,14 @@ fun HomeScreen(snapshot: BudsSnapshot, actions: HomeActions, update: UpdateCheck
                         ListItem(
                             headlineContent = { Text(stringResource(R.string.wearing_title)) },
                             supportingContent = { Text(stringResource(R.string.wearing_summary)) },
-                            trailingContent = { Switch(checked = wearing, onCheckedChange = actions.setWearing) },
+                            trailingContent = { Switch(checked = wearing, onCheckedChange = actions.setWearing, enabled = live) },
                             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
                     }
                 }
             }
-            if (presence.isConnected) earbudControlItems(snapshot, actions.canChangeSettings, actions.earbud)
+            if (presence.isConnected) earbudControlItems(snapshot, actions.canChangeSettings, live, actions.earbud)
             if (snapshot.profile != null && snapshot.profile.support != SupportStatus.Verified) {
                 item {
                     Section(R.string.settings_model) { UntestedControlsSetting(snapshot.profile) }
@@ -306,10 +316,27 @@ private fun AudioOnlyPanel(snapshot: BudsSnapshot, actions: HomeActions) {
     FilledTonalButton(onClick = actions.connect, enabled = !snapshot.takingControl) {
         Text(stringResource(R.string.action_take_control))
     }
-    if (StatusAction.ReconnectEarbuds in StatusAction.of(snapshot)) {
+    if (StatusAction.OpenBluetoothSettings in StatusAction.of(snapshot)) Troubleshooting(actions)
+}
+
+/** Only for a stuck link, folded away: one plain sentence and the Bluetooth settings. */
+@Composable
+private fun Troubleshooting(actions: HomeActions) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Spacer(Modifier.height(8.dp))
+    TextButton(onClick = { open = !open }) {
+        Text(stringResource(if (open) R.string.troubleshooting_hide else R.string.troubleshooting))
+    }
+    if (open) {
+        Text(
+            stringResource(R.string.troubleshooting_text),
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = actions.reconnectEarbuds) {
-            Text(stringResource(R.string.action_reconnect_earbuds))
+            Text(stringResource(R.string.action_open_bluetooth_settings))
         }
     }
 }

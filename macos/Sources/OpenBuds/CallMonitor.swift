@@ -13,10 +13,10 @@ final class CallMonitor {
     var budsAddress: () -> String? = { nil }
     /// Reported once the change has lasted for the debounce time.
     var onCallChange: (Bool) -> Void = { _ in }
-    /// Whether to sample media playback on every tick (for resuming from the case).
+    /// Whether to follow media playback (for resuming from the case).
     var wantsMediaSamples: () -> Bool = { false }
-    /// Each tick while wanted: whether media plays while the earbuds are the
-    /// default output; nil when they are not, or it cannot be told.
+    /// On every audio change while wanted: whether media plays while the
+    /// earbuds are the default output; nil when they are not, or it cannot be told.
     var onMediaSample: (Bool?) -> Void = { _ in }
 
     /// A call must last this long before switching, and be over this long
@@ -24,40 +24,135 @@ final class CallMonitor {
     private let startDelay: TimeInterval = 3
     private let endDelay: TimeInterval = 5
 
-    private var timer: Timer?
+    /// Event-driven: CoreAudio tells us when the default devices, the audio
+    /// processes or what they run change. No timer runs while nothing changes;
+    /// the only timer is the one-shot debounce of a call starting or ending.
+    private let system = AudioObjectID(kAudioObjectSystemObject)
+    private var listening = false
+    private var watched: [AudioObjectID: [AudioObjectPropertySelector]] = [:]
+    private var evaluateQueued = false
+    private var debounce: DispatchWorkItem?
     private var observed = false
-    private var observedSince = Date()
     private var reported = false
+    private var lastSample: Bool??
+
+    private lazy var changed: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+        // CoreAudio calls this on the main queue (see `listen`).
+        MainActor.assumeIsolated { self?.queueEvaluate() }
+    }
 
     func start() {
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
-        }
+        guard !listening else { evaluate(); return }
+        listening = true
+        for selector in Self.systemSelectors { listen(system, selector) }
+        rewatchProcesses()
+        evaluate()
     }
 
     func stop() {
-        timer?.invalidate()
-        timer = nil
+        guard listening else { return }
+        listening = false
+        for (object, selectors) in watched { selectors.forEach { unlisten(object, $0) } }
+        watched = [:]
+        debounce?.cancel()
+        debounce = nil
+        observed = false
+        lastSample = nil
         if reported {
             reported = false
             onCallChange(false)
         }
     }
 
-    private func tick() {
-        if wantsMediaSamples() { onMediaSample(mediaOnBuds()) }
-        let now = Date()
+    /// Something outside CoreAudio changed what counts: the earbuds connected
+    /// or disconnected, or a setting changed.
+    func refresh() {
+        guard listening else { return }
+        queueEvaluate()
+    }
+
+    private static var systemSelectors: [AudioObjectPropertySelector] {
+        var selectors = [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDevices]
+        if #available(macOS 14.2, *) { selectors.append(kAudioHardwarePropertyProcessObjectList) }
+        return selectors
+    }
+
+    private func listen(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        guard AudioObjectAddPropertyListenerBlock(object, &address, DispatchQueue.main, changed) == noErr else { return }
+        watched[object, default: []].append(selector)
+    }
+
+    private func unlisten(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectRemovePropertyListenerBlock(object, &address, DispatchQueue.main, changed)
+    }
+
+    /// Follows each audio process's input and output (macOS 14.2+), or the
+    /// default input device running (before). Processes come and go, so the
+    /// per-object listeners are rebuilt whenever the lists change.
+    private func rewatchProcesses() {
+        var wanted: [AudioObjectID: [AudioObjectPropertySelector]] = [:]
+        if #available(macOS 14.2, *) {
+            for process in Self.objects(kAudioHardwarePropertyProcessObjectList, of: system) {
+                wanted[process] = [kAudioProcessPropertyIsRunningInput, kAudioProcessPropertyIsRunningOutput]
+            }
+        } else if let input = Self.defaultDevice(kAudioHardwarePropertyDefaultInputDevice) {
+            wanted[input] = [kAudioDevicePropertyDeviceIsRunningSomewhere]
+        }
+        for (object, selectors) in watched where object != system && wanted[object] != selectors {
+            selectors.forEach { unlisten(object, $0) }
+            watched[object] = nil
+        }
+        for (object, selectors) in wanted where watched[object] == nil {
+            selectors.forEach { listen(object, $0) }
+        }
+    }
+
+    /// Bursts of changes (a call starting moves devices and processes at once) evaluate once.
+    private func queueEvaluate() {
+        guard !evaluateQueued else { return }
+        evaluateQueued = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.evaluateQueued = false
+                guard self.listening else { return }
+                self.rewatchProcesses()
+                self.evaluate()
+            }
+        }
+    }
+
+    private func evaluate() {
+        if wantsMediaSamples() {
+            let sample = mediaOnBuds()
+            if lastSample != .some(sample) {
+                lastSample = .some(sample)
+                onMediaSample(sample)
+            }
+        } else {
+            lastSample = nil
+        }
         let active = isCallActive()
-        if active != observed {
-            observed = active
-            observedSince = now
+        guard active != observed else { return }
+        observed = active
+        debounce?.cancel()
+        debounce = nil
+        guard observed != reported else { return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.listening else { return }
+                self.debounce = nil
+                // Check again: the change must still hold after the delay.
+                self.observed = self.isCallActive()
+                guard self.observed != self.reported else { return }
+                self.reported = self.observed
+                self.onCallChange(self.reported)
+            }
         }
-        let delay = observed ? startDelay : endDelay
-        if observed != reported, now.timeIntervalSince(observedSince) >= delay {
-            reported = observed
-            onCallChange(reported)
-        }
+        debounce = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (observed ? startDelay : endDelay), execute: work)
     }
 
     /// Whether media plays with the earbuds as the default output.

@@ -253,8 +253,7 @@ object BudsController {
         claimJob?.cancel()
         claimJob = scope.launch {
             if (connection != null) {
-                session.opened()
-                publishControl()
+                apply(session.opened())
                 return@launch
             }
             if (!hasBluetoothPermission(app)) {
@@ -398,7 +397,7 @@ object BudsController {
                 connection = conn
                 opening = false
                 freshState = false
-                session.opened()
+                val givenAway = session.opened()
                 linkedTo(device)
                 BudsRepository.isHost = hostMatcher(adapter)
                 BudsRepository.setStatus(LinkStatus.Connected)
@@ -408,6 +407,8 @@ object BudsController {
                 requestState()
                 watchScreen(true)
                 scheduleTick()
+                // Given away while the open ran: let go at once.
+                givenAway?.let(::apply)
             } catch (e: Exception) {
                 opening = false
                 Log.i(TAG, "control channel not opened: ${e.message}")

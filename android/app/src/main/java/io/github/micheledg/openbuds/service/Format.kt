@@ -6,6 +6,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import io.github.micheledg.openbuds.R
 import io.github.micheledg.openbuds.model.BatteryReading
+import io.github.micheledg.openbuds.model.ControlView
 import io.github.micheledg.openbuds.model.DevicePresence
 import io.github.micheledg.openbuds.protocol.Battery
 import io.github.micheledg.openbuds.protocol.DeviceProfile
@@ -113,8 +114,28 @@ object Format {
         snapshot.otherDevice?.let { context.getString(R.string.presence_audio_only_on, it) }
             ?: context.getString(R.string.presence_audio_only)
 
+    /** The line under the device name: where the earbuds are, and where the controls are when not here. */
+    fun header(context: Context, snapshot: BudsSnapshot, presence: DevicePresence): String =
+        when (ControlView.of(snapshot)) {
+            ControlView.Elsewhere -> audioOnlyTitle(context, snapshot)
+            ControlView.GivenAway -> context.getString(
+                R.string.header_controls_given,
+                snapshot.otherDevice ?: context.getString(R.string.audio_only_other_device_lower),
+            )
+            ControlView.NotHereYet -> context.getString(R.string.header_last_known, context.getString(presenceLabel(presence)))
+            ControlView.Here, ControlView.None -> context.getString(presenceLabel(presence))
+        }
+
     fun summary(context: Context, snapshot: BudsSnapshot): String = when (snapshot.status) {
-        LinkStatus.Connected -> batteryLine(context, snapshot) ?: context.getString(R.string.status_reading)
+        LinkStatus.Connected -> if (snapshot.handedOff) {
+            val where = context.getString(
+                R.string.summary_controls_given,
+                snapshot.otherDevice ?: context.getString(R.string.audio_only_other_device_lower),
+            )
+            batteryLine(context, snapshot)?.let { "$where · $it" } ?: where
+        } else {
+            batteryLine(context, snapshot) ?: context.getString(R.string.status_reading)
+        }
         LinkStatus.Connecting -> context.getString(R.string.status_connecting)
         LinkStatus.Disconnected -> context.getString(R.string.status_disconnected)
         LinkStatus.AudioOnly -> {
