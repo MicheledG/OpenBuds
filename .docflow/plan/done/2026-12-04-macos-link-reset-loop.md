@@ -28,3 +28,7 @@ timed out again, so every retry bounced the link again.
 - ADR 0004 criterion 10 holds; `LinkRecoveryTests` cover it, including a
   channel that always times out.
 - CI green, macOS 0.5.1 released and the Homebrew cask bumped.
+
+---
+
+Shipped in pull request #33 (https://github.com/MicheledG/OpenBuds/pull/33) as macOS 0.5.1. The owning ADR 0004 stays Proposed until the owner accepts it.
