@@ -38,11 +38,15 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var settingsWindow: NSWindow?
     private var observers: Set<AnyCancellable> = []
     private var outsideClickMonitor: Any?
+    private var itemClickMonitor: Any?
     private let callMonitor = CallMonitor()
     private var calls = CallTransparency()
     private var caseResume = CaseResume()
     private var callActive = false
     private var shownPresence: DevicePresence?
+    /// The earbuds address the call monitor last saw (nil while not connected).
+    private var callMonitorKey: String??
+
     /// What a click on the item does; see StatusItemClicks.
     private var clicks = StatusItemClicks()
     private let permissions = PermissionState.shared
@@ -55,10 +59,24 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         ])
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        // The action stays for VoiceOver and keyboard presses. Mouse clicks are
+        // taken before the button sees them (`itemClickMonitor`): the button's own
+        // click tracking resets its highlight when the mouse goes up, which left
+        // the item unhighlighted with the panel open. Now only the panel's
+        // state sets the highlight, as with the system's menu extras.
         statusItem.button?.action = #selector(statusItemClicked(_:))
         statusItem.button?.target = self
-        // Like the system's menu extras: act on mouse down; right-click gets the menu.
-        statusItem.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        itemClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            let window = event.window
+            let right = event.type == .rightMouseDown || event.modifierFlags.contains(.control)
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                guard let self, let button = self.statusItem.button, window === button.window else { return false }
+                // Like the system's menu extras: act on mouse down; right-click gets the menu.
+                self.itemClicked(right: right)
+                return true
+            }
+            return handled ? nil : event
+        }
 
         var actions = PanelActions()
         actions.setMode = { [weak self] in self?.controller.userSetMode($0) }
@@ -97,8 +115,10 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         host.sizingOptions = []
         panel.contentView = host
 
+        // The main queue, not RunLoop.main: the run loop's default mode waits
+        // while a menu is open or the mouse is tracking, which held the icon back.
         controller.objectWillChange
-            .receive(on: RunLoop.main)
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateStatusItem() }
             .store(in: &observers)
         updateStatusItem()
@@ -127,6 +147,9 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         caseResume.onNote = { line in Log.resume.notice("\(line, privacy: .public)") }
         controller.onBudSignal = { [weak self] detail in self?.caseResume.budSignal(at: Date(), detail: detail) }
         callMonitor.start()
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.callMonitor.refresh() }
+        }
 
         controller.start()
         askLaunchAtLoginOnce()
@@ -149,6 +172,12 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
                 self.syncButton()
             }
             if button.toolTip != description { button.toolTip = description }
+            // The call monitor only looks at the earbuds' address while connected.
+            let audioKey = self.controller.status == .connected ? self.controller.deviceAddress : nil
+            if audioKey != self.callMonitorKey {
+                self.callMonitorKey = audioKey
+                self.callMonitor.refresh()
+            }
         }
     }
 
@@ -160,9 +189,13 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     // MARK: Panel
 
+    /// VoiceOver or a keyboard press on the item.
     @objc private func statusItemClicked(_ sender: NSStatusBarButton) {
-        let event = NSApp.currentEvent
-        if event?.type == .rightMouseDown || event?.modifierFlags.contains(.control) == true {
+        itemClicked(right: false)
+    }
+
+    private func itemClicked(right: Bool) {
+        if right {
             showContextMenu()
             return
         }
@@ -213,15 +246,11 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     /// Like the system's menu bar extras: the item stays highlighted exactly
     /// while the panel is open, and a state without controls is drawn
-    /// dimmed but stays clickable (no `appearsDisabled`). The click arrives on
-    /// mouse down inside the button's own tracking, which resets the
-    /// highlight on mouse up; the highlight is set again once that tracking
-    /// is over (the default run loop mode does not run during it).
+    /// dimmed but stays clickable (no `appearsDisabled`). Mouse clicks never
+    /// reach the button's own tracking (see `itemClickMonitor`), so nothing
+    /// else changes the highlight.
     private func syncButton() {
         applyButtonLook()
-        RunLoop.main.perform(inModes: [.default]) { [weak self] in
-            MainActor.assumeIsolated { self?.applyButtonLook() }
-        }
     }
 
     private func applyButtonLook() {
@@ -266,9 +295,8 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         menu.addItem(item("Settings…", #selector(showSettingsFromMenu), key: ","))
         menu.addItem(.separator())
         menu.addItem(item("Quit OpenBuds", #selector(quitFromMenu), key: "q"))
-        // The click arrives on mouse down, inside the item's own tracking:
-        // show the menu right after it, under the item, so the item is left
-        // in its normal state and the next left click opens the panel.
+        // Shown right after the click, under the item; the item is highlighted
+        // while the menu is open and the next left click opens the panel.
         clicks.reset()
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
@@ -627,14 +655,16 @@ struct EarbudControlsHost<Pane: View>: View {
     }
 
     private func controls(connected: Bool) -> EarbudControls {
+        let live = controller.canChangeSettings && controller.controlsHere && !controller.session.handedOff
         var controls = EarbudControls(
             settings: connected ? controller.state?.settings : nil,
             devices: connected ? controller.multipoint.devices : [],
             hostKnown: controller.multipoint.hostKnown,
             finding: controller.finding,
-            canChange: controller.canChangeSettings,
-            canSetEqualizer: controller.canChangeSettings && WritePolicy.equalizerWritesEnabled,
-            canSetCustomEqualizer: controller.canChangeSettings && WritePolicy.customEqualizerWritesEnabled,
+            // Only while the controls are on this Mac; otherwise the last values read, disabled.
+            canChange: live,
+            canSetEqualizer: live && WritePolicy.equalizerWritesEnabled,
+            canSetCustomEqualizer: live && WritePolicy.customEqualizerWritesEnabled,
             apply: { controller.apply($0) },
             setDevice: { controller.setDevice($0, connected: $1) },
             startFinding: { controller.startFinding($0) },

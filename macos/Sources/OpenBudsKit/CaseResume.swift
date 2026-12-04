@@ -69,7 +69,8 @@ public struct CaseResume {
     public mutating func playback(_ isPlaying: Bool, at now: Date) {
         let was = playing
         playing = isPlaying
-        if isPlaying { lastPlayingAt = now }
+        // Samples arrive on changes only, so a stop marks the last moment of play too.
+        if isPlaying || was == true { lastPlayingAt = now }
         guard was != isPlaying else { return }
         if !isPlaying { lastStopAt = now }
         if let armedAt {

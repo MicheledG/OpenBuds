@@ -38,12 +38,13 @@ public struct PanelView: View {
                 }
                 if let level = state.noiseCancelingLevel, let levels = model.availability.levelRange {
                     PanelDivider()
-                    LevelSection(level: level, levels: levels, enabled: model.availability.canSetLevel,
+                    LevelSection(level: level, levels: levels, enabled: model.controlsLive && model.availability.canSetLevel,
                                  hint: model.availability.levelHint, setLevel: actions.setLevel)
                 }
                 if let wearing = state.wearingDetection, model.availability.canSetWearingDetection {
                     PanelDivider()
                     WearingRow(isOn: wearing, set: actions.setWearingDetection)
+                        .disabled(!model.controlsLive)
                 }
             }
             if model.connection == .connected {
@@ -103,11 +104,13 @@ public struct PanelView: View {
     private var detailText: String? {
         switch model.connection {
         case .connected:
-            if let other = model.handedOffTo {
-                return "Controls given to \(other ?? "the other device"). It takes them when OpenBuds is opened or used there."
+            if model.handedOffTo != nil {
+                return "It takes them when OpenBuds is opened or used there. Values below are the last ones read."
             }
             guard let date = model.lastUpdate else { return "Reading…" }
-            return "Updated \(date.formatted(date: .omitted, time: .shortened))"
+            let time = date.formatted(date: .omitted, time: .shortened)
+            // Not held here (yet): say the values are the last ones read.
+            return model.controlsHere ? "Updated \(time)" : "Last known, updated \(time)"
         case .failed(let message): return message
         case .audioOnly(let holder, let taking, let stillThere):
             if taking { return "Taking control…" }
@@ -165,15 +168,13 @@ public struct PanelView: View {
                 Button("Take control here", action: actions.takeControl)
                     .disabled(taking)
                     .help("Move the earbuds' controls to this Mac. Audio keeps playing.")
-                if stillThere { reconnectEarbudsButton }
+                if stillThere, model.showsTroubleshooting { troubleshooting }
             case .connected:
                 Button("Move controls here", action: actions.takeControl)
                     .help("Take the earbuds' controls back to this Mac. Audio keeps playing.")
             default:
                 Button("Try again", action: actions.connect)
                     .help("Connect to the earbuds' controls again.")
-                // Resetting a link that is not up does nothing more than Try again.
-                if model.linkUp { reconnectEarbudsButton }
             }
         }
         .buttonStyle(.bordered)
@@ -185,9 +186,20 @@ public struct PanelView: View {
         .padding(.bottom, 4)
     }
 
-    private var reconnectEarbudsButton: some View {
-        Button("Reconnect earbuds (audio drops briefly)", action: actions.reconnectEarbuds)
-            .help("Disconnect the earbuds from this Mac and connect them again.")
+    /// Folded away: one plain sentence and the link reset, for a stuck link only.
+    private var troubleshooting: some View {
+        DisclosureGroup("Troubleshooting") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Resets the Bluetooth connection when the controls are stuck. Audio stops for a few seconds.")
+                    .font(PanelFont.secondary)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Reconnect earbuds", action: actions.reconnectEarbuds)
+            }
+            .padding(.top, 4)
+        }
+        .font(PanelFont.secondary)
+        .frame(width: PanelMetrics.width - 2 * PanelMetrics.inset, alignment: .leading)
     }
 
     // MARK: Battery
@@ -230,7 +242,7 @@ public struct PanelView: View {
                 }
             }
             .padding(.horizontal, PanelMetrics.inset - 4)
-            .disabled(!model.availability.canSetMode)
+            .disabled(!model.controlsLive || !model.availability.canSetMode)
             .help(model.availability.modeHint ?? "")
             if let hint = model.availability.modeHint {
                 Text(hint)

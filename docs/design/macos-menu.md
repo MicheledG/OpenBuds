@@ -144,6 +144,9 @@ opens the panel and the item stays highlighted while it is open; a second
 click, a click outside or Esc closes it and clears the highlight. Dimmed
 states are drawn at half opacity, never as a disabled button, so a click
 always opens the panel. `StatusItemLook` holds these rules, with tests.
+Mouse clicks on the item are taken by a local event monitor before the
+button's own click tracking, which used to reset the highlight on mouse up;
+the button's action stays for VoiceOver and the keyboard.
 
 The icon says where the earbuds are, as far as the protocol tells us:
 
@@ -200,8 +203,9 @@ On by default, two switches in Settings:
   media is still stopped.
 
 Detection reads CoreAudio's process list (macOS 14.2+:
-`kAudioProcessPropertyIsRunningInput` / `IsRunningOutput`) once a second and
-needs no microphone permission; it never reads audio. A change must last 3 s
+`kAudioProcessPropertyIsRunningInput` / `IsRunningOutput`) through CoreAudio
+property listeners, so nothing runs while nothing changes, and needs no
+microphone permission; it never reads audio. A change must last 3 s
 before switching and 5 s before restoring, so short route changes do not
 flip the mode. Before macOS 14.2 it falls back to the default input device
 running, and media is not paused.

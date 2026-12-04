@@ -5,6 +5,12 @@
 // See adr/0012-earbud-settings-beyond-listening-mode.md.
 package io.github.micheledg.openbuds.ui
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,15 +80,37 @@ class EarbudControlActions(
     val giveControl: () -> Unit = {},
 )
 
-/** The earbud control sections, for a connected verified model ([canChange]). */
-fun LazyListScope.earbudControlItems(snapshot: BudsSnapshot, canChange: Boolean, actions: EarbudControlActions) {
+/**
+ * The earbud control sections, for a connected verified model ([canChange]). Only [live] (the
+ * controls are on this phone) makes them work; otherwise they show the last values read, disabled.
+ */
+fun LazyListScope.earbudControlItems(snapshot: BudsSnapshot, canChange: Boolean, live: Boolean, actions: EarbudControlActions) {
     if (!canChange) return
-    item { DevicesCard(snapshot, actions) }
+    item { DevicesCard(snapshot, live, actions) }
     snapshot.state?.settings?.let { settings ->
-        item { SettingsCard(settings, actions) }
-        if (settings.touch.isNotEmpty()) item { TouchCard(settings, actions) }
+        item { LastKnown(live) { SettingsCard(settings, actions) } }
+        if (settings.touch.isNotEmpty()) item { LastKnown(live) { TouchCard(settings, actions) } }
     }
-    item { FindCard(snapshot.finding, actions) }
+    item { LastKnown(live) { FindCard(snapshot.finding, actions) } }
+}
+
+/** Shows [content] dimmed and ignoring touches while the controls are not on this phone. */
+@Composable
+private fun LastKnown(live: Boolean, content: @Composable () -> Unit) {
+    if (live) {
+        content()
+        return
+    }
+    Box(
+        Modifier
+            .alpha(0.38f)
+            .semantics { disabled() }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                }
+            },
+    ) { content() }
 }
 
 @Composable
@@ -107,10 +135,26 @@ private fun Card(title: Int, summary: Int? = null, content: @Composable () -> Un
     }
 }
 
+/**
+ * A text action inside a device row. A rectangle-shaped button with its normal padding, shifted
+ * so the text lines up with the row: a zero-padding pill clipped the first letters of long names.
+ */
+@Composable
+private fun RowAction(label: String, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        modifier = Modifier.offset(x = (-8).dp),
+    ) {
+        Text(label, textAlign = TextAlign.Start)
+    }
+}
+
 private val rowColors: ListItemColors @Composable get() = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
 
 @Composable
-private fun DevicesCard(snapshot: BudsSnapshot, actions: EarbudControlActions) {
+private fun DevicesCard(snapshot: BudsSnapshot, live: Boolean, actions: EarbudControlActions) {
     val devices = snapshot.devices
     var confirmDisconnect by remember { mutableStateOf<MultipointState.Entry?>(null) }
     val other = devices.devices.firstOrNull { it.isConnected && !it.isHost }
@@ -133,14 +177,14 @@ private fun DevicesCard(snapshot: BudsSnapshot, actions: EarbudControlActions) {
                     Column {
                         Text(if (device.isHost) stringResource(R.string.device_this_phone) + " · " + status else status)
                         // Moving the controls never touches the audio links; Disconnect stays apart.
+                        // The row reads the same control view as the header and the card above.
                         when {
-                            device.isHost && snapshot.controlsHere -> Text(stringResource(R.string.controls_here))
-                            device.isHost -> TextButton(onClick = actions.takeControl, contentPadding = PaddingValues(0.dp)) {
-                                Text(stringResource(R.string.action_move_controls_here))
-                            }
-                            device.isConnected && snapshot.controlsHere -> TextButton(onClick = actions.giveControl, contentPadding = PaddingValues(0.dp)) {
-                                Text(stringResource(R.string.action_give_controls, device.name.ifEmpty { stringResource(R.string.device_unnamed) }))
-                            }
+                            device.isHost && live -> Text(stringResource(R.string.controls_here))
+                            device.isHost -> RowAction(stringResource(R.string.action_move_controls_here), actions.takeControl)
+                            device.isConnected && live -> RowAction(
+                                stringResource(R.string.action_give_controls, device.name.ifEmpty { stringResource(R.string.device_unnamed) }),
+                                actions.giveControl,
+                            )
                         }
                     }
                 },
@@ -149,10 +193,11 @@ private fun DevicesCard(snapshot: BudsSnapshot, actions: EarbudControlActions) {
                         device.isHost -> OutlinedButton(onClick = {
                             if (other != null) confirmDisconnect = other else actions.disconnectThisPhone()
                         }) { Text(stringResource(R.string.device_disconnect)) }
-                        device.isConnected -> OutlinedButton(onClick = { actions.setDevice(device, false) }, enabled = devices.hostKnown) {
+                        // Other devices' links change through the controls: only while they are here.
+                        device.isConnected -> OutlinedButton(onClick = { actions.setDevice(device, false) }, enabled = live && devices.hostKnown) {
                             Text(stringResource(R.string.device_disconnect))
                         }
-                        else -> FilledTonalButton(onClick = { actions.setDevice(device, true) }) { Text(stringResource(R.string.device_connect)) }
+                        else -> FilledTonalButton(onClick = { actions.setDevice(device, true) }, enabled = live) { Text(stringResource(R.string.device_connect)) }
                     }
                 },
                 colors = rowColors,
@@ -161,6 +206,7 @@ private fun DevicesCard(snapshot: BudsSnapshot, actions: EarbudControlActions) {
         AudioSwitch.target(devices)?.takeIf { AudioSwitch.effectiveMethod != null }?.let { target ->
             FilledTonalButton(
                 onClick = { actions.switchAudio(target) },
+                enabled = live,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             ) {
                 Text(stringResource(R.string.switch_audio_to, target.name.ifEmpty { stringResource(R.string.device_unnamed) }))

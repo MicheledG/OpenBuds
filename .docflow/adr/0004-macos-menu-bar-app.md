@@ -60,12 +60,13 @@ expose "set listening mode" and "battery" to Shortcuts.
 10. Recovery after the control channel fails follows
     adr/0019-control-handover-between-devices.md: no automatic reopens, and
     the Bluetooth link is reset only when the user presses "Reconnect
-    earbuds".
+    earbuds", offered under Troubleshooting for a stuck link only.
 11. The menu bar item behaves like the system's Sound and Bluetooth extras:
     it is highlighted exactly while the panel is open (first click: open and
     highlighted; second click, a click outside or Esc: closed and not
     highlighted), and the highlight never depends on the mouse tracking of
-    the click itself.
+    the click itself: mouse clicks on the item are taken before the button's
+    own tracking, so only the panel's state sets the highlight.
 12. A click always opens the panel, in every state. A state without
     controls (not connected, controls on another device) draws the icon
     dimmed but never disabled, and the panel says what to do: not connected
@@ -97,6 +98,7 @@ expose "set listening mode" and "battery" to Shortcuts.
 | 2026-12-04 | r4 | claude (worker) | 0.5.0 field bug: automatic link resets looped and made the earbuds connect and disconnect; bounded automatic recovery (criterion 10). |
 | 2026-12-04 | r5 | claude (worker) | Criterion 10 defers to ADR 0016: no automatic link reset at all; two reconnect buttons. |
 | 2026-12-04 | r6 | claude (worker) | 0.7.0 feedback: criterion 10 follows ADR 0019; highlight tied to the panel (11); a click always opens the panel, dimmed but clickable when not connected (12). |
+| 2026-12-04 | r7 | claude (worker) | 0.8.0 feedback: the button's click tracking no longer touches the highlight (11); the link reset only under Troubleshooting (10). |
 
 ## Approvals
 

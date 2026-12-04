@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.micheledg.openbuds.ui.components
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,6 +110,8 @@ fun ModeButtonGroup(
                 checked = selected == mode,
                 onCheckedChange = { if (it) onSelect(mode) },
                 enabled = enabled,
+                // The default side padding cut "Transparency" on a 360 dp wide phone.
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                 shapes = when (index) {
                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                     modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()

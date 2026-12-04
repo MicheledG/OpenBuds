@@ -37,4 +37,56 @@ final class PanelActionsTests: XCTestCase {
         handedOff.handedOffTo = .some(nil)
         XCTAssertTrue(handedOff.showsRecoveryActions, "Move controls here")
     }
+
+    func testReconnectEarbudsOnlyForAStuckLink() {
+        // Michele: with the controls on another device it did nothing useful.
+        XCTAssertFalse(model(.audioOnly(holder: "MacBook Pro", stillThere: true)).showsTroubleshooting)
+        XCTAssertFalse(model(.audioOnly(holder: nil)).showsTroubleshooting, "not before Take control here was refused again")
+        XCTAssertFalse(model(.failed("x")).showsTroubleshooting)
+        var known = model(.audioOnly(holder: nil, stillThere: true))
+        known.otherDeviceConnected = true
+        XCTAssertFalse(known.showsTroubleshooting, "the last list showed another connected device")
+        XCTAssertTrue(model(.audioOnly(holder: nil, stillThere: true)).showsTroubleshooting)
+    }
+
+    func testControlsWorkOnlyWhereTheyAre() {
+        var m = model(.connected)
+        XCTAssertFalse(m.controlsLive, "connected, the channel not held here: last known values")
+        m.controlsHere = true
+        XCTAssertTrue(m.controlsLive)
+        m.handedOffTo = .some("MacBook Pro")
+        XCTAssertFalse(m.controlsLive)
+        XCTAssertEqual(m.statusText, "Connected · controls given to MacBook Pro")
+        XCTAssertFalse(model(.audioOnly(holder: nil)).controlsLive)
+    }
+}
+
+/// The menu bar item through a sequence of clicks, as the app wires it: a
+/// click toggles, an outside click closes, and the highlight is the panel's.
+final class StatusItemToggleTests: XCTestCase {
+    func testClickSequenceLikeTheSystemExtras() {
+        var clicks = StatusItemClicks()
+        var open = false
+        let t0 = Date()
+        func click(_ at: TimeInterval) {
+            switch clicks.leftClick(panelVisible: open, at: t0.addingTimeInterval(at)) {
+            case .open: open = true
+            case .close: open = false; clicks.reset()
+            case .ignore: break
+            }
+        }
+        click(0)
+        XCTAssertTrue(open)
+        XCTAssertTrue(StatusItemLook(presence: .disconnected, panelOpen: open).highlighted, "even disconnected")
+        click(1)
+        XCTAssertFalse(open, "the second click closes")
+        XCTAssertFalse(StatusItemLook(presence: .disconnected, panelOpen: open).highlighted)
+        click(2)
+        // A click outside closes it.
+        open = false
+        clicks.closedFromOutside(at: t0.addingTimeInterval(5))
+        XCTAssertFalse(StatusItemLook(presence: .both, panelOpen: open).highlighted)
+        click(10)
+        XCTAssertTrue(open, "the next click opens again")
+    }
 }

@@ -33,6 +33,13 @@ public struct PanelModel: Equatable {
     public var linkUp = false
     /// The user gave the controls away: the name of the device that may take them.
     public var handedOffTo: String??
+    /// The control channel is held on this Mac. With `connection`, the one
+    /// source every control in the panel reads: without it the values are the
+    /// last ones read and the controls wait.
+    public var controlsHere = false
+    /// The last device list read here shows another connected device, which
+    /// may hold the controls. A refusal is then no reason to reset the link.
+    public var otherDeviceConnected = false
 
     public init(
         deviceName: String = "soundcore Liberty Buds 2",
@@ -58,8 +65,19 @@ public struct PanelModel: Equatable {
     /// The state, only while connected: a stale state is never shown as live.
     public var liveState: BudsState? { connection == .connected ? state : nil }
 
-    /// The buttons under the status: "Take control here", or after an error
-    /// "Try again" and "Reconnect earbuds".
+    /// The controls work: connected, held here, not given away.
+    public var controlsLive: Bool { connection == .connected && controlsHere && handedOffTo == nil }
+
+    /// "Reconnect earbuds" only for a stuck link, folded under Troubleshooting:
+    /// Take control here was refused again and nothing says another device
+    /// holds the controls. Never while another device is known to have them.
+    public var showsTroubleshooting: Bool {
+        guard case .audioOnly(let holder, _, let stillThere) = connection else { return false }
+        return stillThere && holder == nil && !otherDeviceConnected
+    }
+
+    /// The buttons under the status: "Take control here", "Move controls
+    /// here", or after an error "Try again".
     public var showsRecoveryActions: Bool {
         switch connection {
         case .failed, .audioOnly: return true
@@ -75,7 +93,9 @@ public struct PanelModel: Equatable {
         case .connecting: return "Connecting…"
         case .failed: return "Could not connect"
         case .audioOnly(let holder, _, _): return "Connected · controls on \(holder ?? "another device")"
-        case .connected: return presence.summary
+        case .connected:
+            if let other = handedOffTo { return "Connected · controls given to \(other ?? "the other device")" }
+            return presence.summary
         }
     }
 }

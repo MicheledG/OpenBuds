@@ -22,9 +22,27 @@ class StatusActionsTest {
         assertEquals(emptyList<StatusAction>(), StatusAction.of(BudsSnapshot(LinkStatus.Connected)))
         assertEquals(listOf(StatusAction.TakeControl), StatusAction.of(BudsSnapshot(LinkStatus.AudioOnly)))
         assertEquals(
-            listOf(StatusAction.TakeControl, StatusAction.ReconnectEarbuds),
+            listOf(StatusAction.TakeControl, StatusAction.OpenBluetoothSettings),
             StatusAction.of(BudsSnapshot(LinkStatus.AudioOnly, stillElsewhere = true)),
         )
         assertEquals(listOf(StatusAction.MoveControlsHere), StatusAction.of(BudsSnapshot(LinkStatus.Connected, handedOff = true)))
+    }
+
+    @Test
+    fun anotherDeviceHoldingTheControlsIsNotATroubleshootingCase() {
+        // Michele: with the controls on the Mac, "Reconnect earbuds" did nothing useful.
+        val refusedAgain = BudsSnapshot(LinkStatus.AudioOnly, stillElsewhere = true, otherDevice = "MacBook Pro")
+        assertEquals(listOf(StatusAction.TakeControl), StatusAction.of(refusedAgain))
+        assertEquals(listOf(StatusAction.TakeControl), StatusAction.of(BudsSnapshot(LinkStatus.AudioOnly, otherDevice = "MacBook Pro")))
+    }
+
+    @Test
+    fun theControlViewNeverMixesGivenAwayAndHere() {
+        assertEquals(ControlView.GivenAway, ControlView.of(BudsSnapshot(LinkStatus.Connected, handedOff = true, controlsHere = true)))
+        assertEquals(ControlView.Here, ControlView.of(BudsSnapshot(LinkStatus.Connected, controlsHere = true)))
+        assertEquals(ControlView.NotHereYet, ControlView.of(BudsSnapshot(LinkStatus.Connected)))
+        assertEquals(ControlView.Elsewhere, ControlView.of(BudsSnapshot(LinkStatus.AudioOnly)))
+        assertEquals(false, ControlView.GivenAway.live)
+        assertEquals(true, ControlView.Here.live)
     }
 }

@@ -323,11 +323,12 @@ public struct DevicesSettingsPane: View {
                                         .help("This Mac lets go of the controls. Audio keeps playing on both devices.")
                                 }
                                 Button("Disconnect") { controls.setDevice(device, false) }
-                                    .disabled(!controls.hostKnown)
+                                    .disabled(!controls.canChange || !controls.hostKnown)
                                     .help("Disconnect this device from the earbuds. Its audio stops.")
                             }
                         } else {
                             Button("Connect") { controls.setDevice(device, true) }
+                                .disabled(!controls.canChange)
                         }
                     } label: {
                         SettingsLabel(Self.name(device),

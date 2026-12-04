@@ -59,7 +59,14 @@
     <string name="update_result_offline">Could not reach GitHub; check your connection</string>
     <string name="update_last_known">Latest version: %1$s</string>
     <string name="action_reconnect_controls">Try again</string>
-    <string name="action_reconnect_earbuds">Reconnect earbuds (audio drops briefly)</string>
+    <string name="troubleshooting">Troubleshooting</string>
+    <string name="troubleshooting_hide">Hide troubleshooting</string>
+    <string name="troubleshooting_text">Resets the Bluetooth connection when the controls are stuck. Audio stops for a few seconds.</string>
+    <string name="action_open_bluetooth_settings">Open Bluetooth settings</string>
+    <string name="header_controls_given">Connected · controls given to %1$s</string>
+    <string name="header_last_known">%1$s · last known</string>
+    <string name="summary_controls_given">Controls given to %1$s</string>
+    <string name="last_known_hint">Last read from the earbuds. The controls work again once they are on this phone.</string>
     <string name="action_disconnect">Release controls</string>
     <string name="listening_mode">Listening mode</string>
     <string name="mode_noise_canceling">Noise cancelling</string>

@@ -53,9 +53,13 @@ uses it, then lets it go so another device can take it:
 - **Lost** while held (the channel closes or stops answering, see
   adr/0018-controls-lost-shows-audio-only.md): same audio-only state, no
   reopen.
-- The Bluetooth link reset stays a user action only ("Reconnect earbuds,
-  audio drops briefly"), offered after an error or after "Take control
-  here" was refused again; on Android it opens Bluetooth settings.
+- The Bluetooth link reset stays a user action only, and only for a stuck
+  link: "Take control here" was refused again and nothing says another
+  device holds the controls (no other connected device in the last list
+  read). It sits under a folded "Troubleshooting" with one sentence:
+  "Resets the Bluetooth connection when the controls are stuck. Audio stops
+  for a few seconds." macOS: "Reconnect earbuds"; Android, where it only
+  opens the Bluetooth settings: "Open Bluetooth settings".
 
 The rules live in one pure type per platform (`ControlSession`), with the
 same unit tests, including two simulated devices sharing one channel. The
@@ -93,7 +97,8 @@ state matrix, with the text, icon and allowed retries per cell, is in
    "Take control here" button. No retry is scheduled.
 6. "Take control here" refused again explains how control moves ("<name>
    still has them. They move here once OpenBuds is closed there and its
-   audio has stopped for a minute.") and adds Reconnect earbuds.
+   audio has stopped for a minute."). Reconnect earbuds is not offered
+   while another device is known to hold the controls (criterion 15).
 7. No flicker: while an attempt runs from audio only, the screen stays on
    audio only ("Taking control…" for the user's attempt), and Connecting
    shows only when there is nothing else to show.
@@ -125,10 +130,22 @@ state matrix, with the text, icon and allowed retries per cell, is in
 13. Only actions that do something in the current state are offered, with
     the same names on both apps: Connect (not connected), Try again (after
     an error), Take control here (controls elsewhere), Move controls here
-    (controls given away), Reconnect earbuds only with the audio link up
-    (after an error on macOS, or after Take control here was refused
-    again). Tested by `StatusActionsTest` (Android) and `PanelActionsTests`
+    (controls given away), and the link reset only as criterion 15 says.
+    Tested by `StatusActionsTest` (Android) and `PanelActionsTests`
     (macOS).
+14. One source of truth per app: where the controls are (`ControlSession`)
+    and the state read back from the earbuds drive every view (header,
+    hero or status row, battery, modes, settings, Devices rows, tile,
+    notification, macOS menu bar icon, panel and Settings window); no view
+    keeps its own copy. "Given away" and "held here" never show together,
+    even when an open still under way lands after the user gave the
+    controls away (it lets go at once). When the controls are not here,
+    every control is disabled and the values are labelled as the last ones
+    read; the header says where the controls are ("Connected · controls on
+    <device>", "Connected · controls given to <device>").
+15. The link reset is offered only for a stuck link, folded under
+    "Troubleshooting" (see the capability statement); never in a normal
+    state, audio only with another device holding the controls included.
 
 ## Out of scope
 
@@ -162,6 +179,7 @@ state matrix, with the text, icon and allowed retries per cell, is in
 |------|----------|--------|--------|
 | 2026-12-04 | r1 | claude (worker) | Initial draft, after the one-channel field test. |
 | 2026-12-04 | r2 | claude (worker) | 0.7.0/0.8.0 feedback: move controls without disconnecting (11), screens follow the audio link (12), only actions that act (13). |
+| 2026-12-04 | r3 | claude (worker) | 0.8.0/0.9.0 feedback: one source of truth, controls disabled when not here (14); link reset only for a stuck link, under Troubleshooting (15); criteria 6 and 13 narrowed. |
 
 ## Approvals
 

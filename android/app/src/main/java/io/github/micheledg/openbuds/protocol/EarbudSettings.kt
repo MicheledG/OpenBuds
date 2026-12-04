@@ -268,6 +268,9 @@ class MultipointState private constructor(
 ) {
     constructor() : this(emptyList(), null, emptyList())
 
+    /** A list as read, for previews and screenshot tests. */
+    internal constructor(devices: List<Entry>) : this(devices, null, emptyList())
+
     class Entry(val address: ByteArray, val name: String, val isConnected: Boolean, val isPlaying: Boolean, val isHost: Boolean) {
         /** A stable key for lists; derived from the address, never shown. */
         val key: Int get() = address.contentHashCode()

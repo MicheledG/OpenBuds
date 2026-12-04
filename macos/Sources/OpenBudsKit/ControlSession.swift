@@ -111,8 +111,17 @@ public struct ControlSession: Equatable, Sendable {
 
     // MARK: Outcomes
 
-    public mutating func opened() {
+    /// The open succeeded. An open still under way when the user gave the
+    /// controls away lands here too: it lets go at once, so "given away" and
+    /// "held here" never show together.
+    @discardableResult
+    public mutating func opened() -> Effect? {
+        if handedOff {
+            control = .released
+            return .close
+        }
         control = .held
+        return nil
     }
 
     /// The open failed while the audio link is up: another device holds it.
