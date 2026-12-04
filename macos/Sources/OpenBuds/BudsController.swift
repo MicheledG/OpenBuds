@@ -39,9 +39,10 @@ final class BudsController: NSObject, ObservableObject {
     private var disconnectNotification: IOBluetoothUserNotification?
     private var pollTimer: Timer?
     private var retryWork: DispatchWorkItem?
-    /// Bounds what the app retries on its own after a failed open: one link
-    /// reset at most, a few plain retries, then it waits for the user.
-    private var recovery = LinkRecovery()
+    /// Bounds what the app retries on its own after a failed open: a few
+    /// reopens of the control channel only, then it waits for the user. The
+    /// Bluetooth link is reset only by `reconnectEarbuds()`, from the user.
+    private var recovery = ControlRecovery()
 
     /// The earbuds may not push changes on their own; read the state this often.
     private let pollInterval: TimeInterval = 60
@@ -141,7 +142,7 @@ final class BudsController: NSObject, ObservableObject {
             requestState()
         } else if connection == nil {
             recovery.userRequested()
-            attachToConnectedEarbuds(byUser: true)
+            attachToConnectedEarbuds()
         }
     }
 
@@ -167,6 +168,22 @@ final class BudsController: NSObject, ObservableObject {
         if device.openConnection(self) != kIOReturnSuccess {
             status = .failed("Could not connect to the earbuds. Take them out of the case and try again.")
         }
+    }
+
+    /// The user's "Reconnect earbuds": closes and reopens the Bluetooth link,
+    /// which drops audio for a few seconds, then opens the control channel.
+    /// It unsticks a channel that never finishes opening. Never automatic.
+    func reconnectEarbuds() {
+        guard let device = Earbuds.pairedCandidates().first(where: { $0.isConnected() }) else {
+            connect()
+            return
+        }
+        recovery.userRequested()
+        if connection != nil {
+            connection?.close()
+            channelClosed()
+        }
+        open(device, resetLink: true)
     }
 
     @objc func connectionComplete(_ device: IOBluetoothDevice, status result: IOReturn) {
@@ -379,7 +396,7 @@ final class BudsController: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    private func attachToConnectedEarbuds(byUser: Bool = false) {
+    private func attachToConnectedEarbuds() {
         let candidates = Earbuds.pairedCandidates().filter { Earbuds.controlChannelID($0) != nil || $0.isConnected() }
         guard let device = candidates.first else {
             status = .noEarbuds
@@ -389,12 +406,12 @@ final class BudsController: NSObject, ObservableObject {
             status = .disconnected
             return
         }
-        open(device, byUser: byUser)
+        open(device)
     }
 
-    /// `byUser`: the user pressed Connect or Refresh, so the open may reset a
-    /// stuck link even after the automatic reset was spent.
-    private func open(_ device: IOBluetoothDevice, byUser: Bool = false) {
+    /// Opens the control channel. `resetLink` first closes and reopens the
+    /// Bluetooth link: only `reconnectEarbuds()` passes it.
+    private func open(_ device: IOBluetoothDevice, resetLink: Bool = false) {
         guard connection == nil else { return }
         deviceAddress = device.addressString
         retryWork?.cancel()
@@ -422,9 +439,6 @@ final class BudsController: NSObject, ObservableObject {
         connection.onClose = { [weak self] in
             MainActor.assumeIsolated { self?.channelClosed() }
         }
-        // A channel that never finishes opening is unstuck by reconnecting the
-        // link, which drops audio: at most once on the app's own initiative.
-        let resetLink = recovery.beginOpen(byUser: byUser)
         connection.open(resetLink: resetLink) { [weak self] result in
             MainActor.assumeIsolated { self?.opened(connection, device: device, result: result) }
         }
@@ -448,13 +462,20 @@ final class BudsController: NSObject, ObservableObject {
             }
         case .failure(let error):
             self.connection = nil
-            var timedOut = false
-            if case .timedOut(.channelOpen) = error { timedOut = true }
-            status = .failed(([error.description] + error.hints.prefix(1)).joined(separator: " "))
+            status = .failed(Self.failureMessage(error))
             // nil: no more automatic attempts; the menu's Connect button is next.
-            guard let delay = recovery.failed(timedOut: timedOut), device.isConnected() else { return }
+            guard let delay = recovery.failed(), device.isConnected() else { return }
             scheduleRetry(device, after: delay)
         }
+    }
+
+    /// The error under the device name; the menu shows the two reconnect
+    /// buttons below it.
+    private static func failureMessage(_ error: ConnectionError) -> String {
+        if case .timedOut(.channelOpen) = error {
+            return "\(error.description) Try Reconnect controls first. If the controls still do not connect, Reconnect earbuds."
+        }
+        return ([error.description] + error.hints.prefix(1)).joined(separator: " ")
     }
 
     private func scheduleRetry(_ device: IOBluetoothDevice, after delay: TimeInterval) {

@@ -54,6 +54,8 @@ class ScreenshotTest {
 
     @Test fun homeDisconnected() = shoot("app_disconnected") { HomeScreen(Samples.disconnected, HomeActions()) }
 
+    @Test fun homeFailed() = shoot("app_failed") { HomeScreen(Samples.failed, HomeActions()) }
+
     @Test fun settings() = shoot("settings") { SettingsScreen(Settings(), SystemStatus(presenceSetUp = true), SettingsActions()) }
 
     @Test fun connectSheet() = shoot("connect_sheet") { ConnectSheetContent(Samples.both, {}, {}, {}) }

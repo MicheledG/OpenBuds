@@ -46,6 +46,7 @@ object Samples {
         profile = model,
     )
     val disconnected = BudsSnapshot(LinkStatus.Disconnected)
+    val failed = BudsSnapshot(LinkStatus.Failed, error = "Could not connect to the earbuds.")
 
     val all = mapOf("both" to both, "left_low" to leftOnlyLow, "in_case_charging" to inCaseCharging, "disconnected" to disconnected)
 }
@@ -63,6 +64,10 @@ fun HomePreview() = PreviewFrame { HomeScreen(Samples.both, HomeActions()) }
 @Preview(name = "Home, disconnected", heightDp = 700)
 @Composable
 fun HomeDisconnectedPreview() = PreviewFrame { HomeScreen(Samples.disconnected, HomeActions()) }
+
+@Preview(name = "Home, could not connect", heightDp = 800)
+@Composable
+fun HomeFailedPreview() = PreviewFrame { HomeScreen(Samples.failed, HomeActions()) }
 
 @Preview(name = "Settings", heightDp = 1200)
 @Composable

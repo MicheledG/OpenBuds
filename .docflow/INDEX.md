@@ -19,3 +19,4 @@ Generated from each ADR's metadata block — do not edit by hand.
 | [0013](adr/0013-equalizer-presets-touch-sensitivity-and-in-ear-sound.md) | Equalizer presets, touch sensitivity and in-ear sound | Accepted | 2026-12-03 | 0007, 0012 |
 | [0014](adr/0014-switch-audio-and-disconnect-this-device.md) | Switch audio to the other device, and disconnect this device | Proposed | 2026-12-03 | 0012 |
 | [0015](adr/0015-custom-equalizer.md) | Custom equalizer curve | Proposed | 2026-12-03 | 0013 |
+| [0016](adr/0016-bounded-control-channel-recovery.md) | Bounded control channel recovery, and a link reset only the user starts | Proposed | 2026-12-04 | 0003, 0004 |

@@ -57,11 +57,10 @@ expose "set listening mode" and "battery" to Shortcuts.
    newest published macOS release and names the Homebrew upgrade command.
 9. The panel uses one type scale: one size for row titles, one for section
    headers, one for secondary text; row titles do not wrap.
-10. The app never closes and reopens the Bluetooth link in a loop. When the
-    control channel does not open it resets the link (which drops audio) at
-    most once on its own and retries a plain open at most three times; then
-    it shows the error with a Connect button and waits for the user. Only
-    the user's Connect or Refresh frees the automatic reset again.
+10. Recovery after the control channel fails follows
+    adr/0016-bounded-control-channel-recovery.md: the app reconnects only the
+    controls on its own, a bounded number of times, and resets the Bluetooth
+    link only when the user presses "Reconnect earbuds".
 
 ## Out of scope
 
@@ -86,6 +85,7 @@ expose "set listening mode" and "battery" to Shortcuts.
 | 2026-12-02 | r2 | claude (worker) | Panel instead of `MenuBarExtra` (it never became key and could float); icon shows presence, not mode; criterion 7. |
 | 2026-12-03 | r3 | claude (worker) | 0.2.2 feedback: a second click on the item closes the panel (criterion 7); right-click menu (criterion 8); type scale (criterion 9). |
 | 2026-12-04 | r4 | claude (worker) | 0.5.0 field bug: automatic link resets looped and made the earbuds connect and disconnect; bounded automatic recovery (criterion 10). |
+| 2026-12-04 | r5 | claude (worker) | Criterion 10 defers to ADR 0016: no automatic link reset at all; two reconnect buttons. |
 
 ## Approvals
 

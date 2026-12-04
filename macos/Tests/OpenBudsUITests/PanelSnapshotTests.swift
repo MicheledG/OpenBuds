@@ -43,6 +43,7 @@ final class PanelSnapshotTests: XCTestCase {
             return m
         }()),
         ("disconnected", model(.disconnected, nil)),
+        ("failed", model(.failed("Timed out while opening the control channel. Try Reconnect controls first. If the controls still do not connect, Reconnect earbuds."), nil)),
         ("not-paired", model(.noEarbuds, nil)),
     ]
 

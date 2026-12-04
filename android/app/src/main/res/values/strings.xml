@@ -26,6 +26,9 @@
     <string name="error_not_paired">Pair your soundcore earbuds in Bluetooth settings first.</string>
     <string name="error_connect">Could not connect to the earbuds.</string>
     <string name="action_connect">Connect</string>
+    <string name="action_reconnect_controls">Reconnect controls</string>
+    <string name="action_reconnect_earbuds">Reconnect earbuds (audio drops briefly)</string>
+    <string name="reconnect_hint">Try Reconnect controls first. If the controls still do not connect, disconnect and reconnect the earbuds in Bluetooth settings.</string>
     <string name="action_disconnect">Disconnect</string>
     <string name="listening_mode">Listening mode</string>
     <string name="mode_noise_canceling">Noise cancelling</string>

@@ -72,7 +72,12 @@ class BudsConnection(
     fun open() {
         val uuid = Earbuds.controlService(device) ?: Earbuds.controlServiceFor(profile())
         val s = device.createRfcommSocketToServiceRecord(uuid)
-        s.connect()
+        try {
+            s.connect()
+        } catch (e: IOException) {
+            runCatching { s.close() }
+            throw e
+        }
         socket = s
         thread(name = "openbuds-rfcomm-reader", isDaemon = true) { readLoop(s) }
     }

@@ -31,6 +31,7 @@ import io.github.micheledg.openbuds.bluetooth.BudsConnection
 import io.github.micheledg.openbuds.bluetooth.Earbuds
 import io.github.micheledg.openbuds.model.CallTransparency
 import io.github.micheledg.openbuds.model.CaseResume
+import io.github.micheledg.openbuds.model.ControlRecovery
 import io.github.micheledg.openbuds.model.DevicePresence
 import io.github.micheledg.openbuds.model.RefreshGate
 import io.github.micheledg.openbuds.protocol.AudioSwitch import io.github.micheledg.openbuds.protocol.Command
@@ -85,6 +86,9 @@ object BudsController {
     private var shownPresence: DevicePresence? = null
     private var devicesJob: Job? = null
     private var findJob: Job? = null
+    /** Bounds the automatic reopens of the control channel; the app never drops the Bluetooth link itself. */
+    private val recovery = ControlRecovery()
+    private var retryJob: Job? = null
 
     /** True while the companion presence service is bound, so no foreground service is needed. */
     @Volatile var presenceBound = false
@@ -127,10 +131,12 @@ object BudsController {
 
     /**
      * Connects or refreshes from any surface. Without a bound presence service
-     * the foreground service hosts the connection.
+     * the foreground service hosts the connection. [byUser] is false only for
+     * the automatic connect when the earbuds' link comes up.
      */
-    fun connectOrRefresh(context: Context) {
+    fun connectOrRefresh(context: Context, byUser: Boolean = true) {
         init(context)
+        if (byUser) recovery.userRequested()
         when {
             connection != null -> requestState()
             presenceBound -> connect()
@@ -150,6 +156,7 @@ object BudsController {
             BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_not_paired))
             return false
         }
+        retryJob?.cancel()
         BudsRepository.setStatus(LinkStatus.Connecting)
         BudsRepository.setProfile(Earbuds.profile(device))
         sheetShown = false
@@ -179,6 +186,7 @@ object BudsController {
             try {
                 withContext(Dispatchers.IO) { conn.open() }
                 connection = conn
+                recovery.opened()
                 BudsRepository.isHost = hostMatcher(adapter)
                 BudsRepository.setStatus(LinkStatus.Connected)
                 scheduleDevicesRefresh(1_000)
@@ -190,12 +198,22 @@ object BudsController {
             } catch (e: Exception) {
                 Log.w(TAG, "could not open the control channel", e)
                 BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_connect))
+                // Reopen only the control channel, a few times, while the presence
+                // service keeps the app alive; then wait for the user.
+                val wait = recovery.failed()
+                if (wait != null && presenceBound) {
+                    retryJob = scope.launch {
+                        delay(wait)
+                        if (connection == null) connect()
+                    }
+                }
             }
         }
         return true
     }
 
     fun disconnect() {
+        retryJob?.cancel()
         refreshJob?.cancel()
         devicesJob?.cancel()
         findJob?.cancel()
