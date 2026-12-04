@@ -49,6 +49,8 @@ data class BudsSnapshot(
     val stillElsewhere: Boolean = false,
     /** The control channel is open on this phone. */
     val controlsHere: Boolean = false,
+    /** The user gave the controls to the other device and has not taken them back. */
+    val handedOff: Boolean = false,
 )
 
 /** The latest earbud state, shared by the service, the tile, the widget and the app screen. */
@@ -72,8 +74,10 @@ object BudsRepository {
 
     fun setFinding(target: FindTarget?) = _snapshot.update { it.copy(finding = target) }
 
-    fun setControl(otherDevice: String?, taking: Boolean, stillElsewhere: Boolean, here: Boolean) =
-        _snapshot.update { it.copy(otherDevice = otherDevice, takingControl = taking, stillElsewhere = stillElsewhere, controlsHere = here) }
+    fun setControl(otherDevice: String?, taking: Boolean, stillElsewhere: Boolean, here: Boolean, handedOff: Boolean) =
+        _snapshot.update {
+            it.copy(otherDevice = otherDevice, takingControl = taking, stillElsewhere = stillElsewhere, controlsHere = here, handedOff = handedOff)
+        }
 
     /** Another device has the controls: no values from here are live. */
     fun clearState() = _snapshot.update { it.copy(state = null, updatedAt = null) }

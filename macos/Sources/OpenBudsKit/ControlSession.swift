@@ -38,6 +38,9 @@ public struct ControlSession: Equatable, Sendable {
     public private(set) var userClaim = false
     /// Where the last open started from, to keep the screen steady while it runs.
     private var claimedFrom: Control = .released
+    /// The user gave the controls to another device: nothing but a user
+    /// action here takes them back.
+    public private(set) var handedOff = false
     private var uiOpen = false
     private var inCall = false
     private var playing = false
@@ -56,6 +59,7 @@ public struct ControlSession: Equatable, Sendable {
 
     /// The user acted: a control, a tile, a notification button, "Take control here".
     public mutating func userAction(at now: Double) -> Effect? {
+        handedOff = false
         touch(now)
         return claim(byUser: true)
     }
@@ -64,6 +68,27 @@ public struct ControlSession: Equatable, Sendable {
     public mutating func linkUp(at now: Double) -> Effect? {
         touch(now)
         return claim(byUser: false)
+    }
+
+    /// "Give controls to <device>": lets the channel go now so the other
+    /// device can take it on its next use. The earbuds cannot hand it over
+    /// and the apps cannot reach each other, so the other device takes it
+    /// when OpenBuds is opened or used there.
+    public mutating func handOff(at now: Double) -> Effect? {
+        handedOff = true
+        lingerUntil = 0
+        playbackUntil = 0
+        userClaim = false
+        switch control {
+        case .held:
+            control = .released
+            return .close
+        case .claiming:
+            control = .released
+            return .close
+        case .released, .elsewhere:
+            return nil
+        }
     }
 
     // MARK: What keeps it
@@ -106,6 +131,7 @@ public struct ControlSession: Equatable, Sendable {
         control = .released
         userClaim = false
         claimedFrom = .released
+        handedOff = false
         inCall = false
         playing = false
         lingerUntil = 0
@@ -122,12 +148,15 @@ public struct ControlSession: Equatable, Sendable {
 
     /// When to call `tick` next, or nil while a steady reason holds or nothing is held.
     public func nextTick(at now: Double) -> Double? {
-        guard control == .held, !uiOpen, !inCall, !playing else { return nil }
+        guard control == .held else { return nil }
+        if handedOff { return now }
+        guard !uiOpen, !inCall, !playing else { return nil }
         return max(now, lingerUntil, playbackUntil)
     }
 
     public func wants(at now: Double) -> Bool {
-        uiOpen || inCall || playing || now < lingerUntil || now < playbackUntil
+        if handedOff { return false }
+        return uiOpen || inCall || playing || now < lingerUntil || now < playbackUntil
     }
 
     // MARK: What the screen shows
@@ -149,6 +178,7 @@ public struct ControlSession: Equatable, Sendable {
 
     private mutating func claim(byUser: Bool) -> Effect? {
         if control == .held || control == .claiming { return nil }
+        if handedOff, !byUser { return nil }
         claimedFrom = control
         userClaim = byUser
         control = .claiming

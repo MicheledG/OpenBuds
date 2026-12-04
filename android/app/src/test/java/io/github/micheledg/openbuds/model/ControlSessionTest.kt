@@ -207,4 +207,44 @@ class ControlSessionTest {
         mac.apply(mac.session.userAction(42 * S))
         assertEquals("mac", buds.holder)
     }
+
+    // Giving the controls to another device.
+
+    @Test
+    fun givingTheControlsAwayLetsGoAtOnceEvenWithTheScreenOpen() {
+        val buds = Earbuds()
+        val phone = Device("phone", buds)
+        val mac = Device("mac", buds)
+        phone.apply(phone.session.uiOpened(0))
+        phone.apply(phone.session.handOff(5 * S))
+        assertNull("let go although the app screen is open", buds.holder)
+        assertTrue(phone.session.handedOff)
+        assertNull("opening the app does not take them back", phone.session.uiOpened(6 * S))
+        assertNull("nor the earbuds reconnecting", phone.session.linkUp(7 * S))
+        mac.apply(mac.session.uiOpened(20 * S))
+        assertEquals("the Mac takes them on its next use", "mac", buds.holder)
+        phone.apply(phone.session.userAction(30 * S))
+        assertEquals("Move controls here while the Mac panel is open", Control.Elsewhere, phone.session.control)
+        assertFalse(phone.session.handedOff)
+    }
+
+    @Test
+    fun moveControlsHereAfterGivingThemAway() {
+        val buds = Earbuds()
+        val phone = Device("phone", buds)
+        phone.apply(phone.session.uiOpened(0))
+        phone.apply(phone.session.handOff(1 * S))
+        phone.apply(phone.session.userAction(2 * S))
+        assertEquals("phone", buds.holder)
+        assertNull("held again while the screen is open", phone.session.tick(100 * S))
+    }
+
+    @Test
+    fun theLinkGoingDownForgetsAHandOff() {
+        val s = ControlSession()
+        s.handOff(0)
+        s.linkDown()
+        assertFalse(s.handedOff)
+        assertEquals(Effect.Open, s.linkUp(1 * S))
+    }
 }

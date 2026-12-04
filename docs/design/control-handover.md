@@ -39,10 +39,29 @@ is the device the row describes; the other device runs OpenBuds too.
 | 7 | up | being taken, from 5 | open | as 5 (no switch to Connecting); "Taking control…" if the user asked | as 5 | — (one attempt running) |
 | 8 | up | being taken, from 1 or no state yet | open | Connecting… | disconnected icon | — |
 | 9 | up | held here, then the earbuds stop answering or close it | any | as 5 (controls lost) | as 5 | as 5 |
-| 10 | up | open failed for another reason (no control service, permission) | open | Could not connect, the error and its hint; Try again, Reconnect earbuds | disconnected | on Try again |
+| 10 | up | open failed for another reason (no control service, permission) | open | Could not connect, the error; Try again (and Reconnect earbuds on macOS, the link being up) | disconnected | on Try again |
+| 11 | down | a user's Connect failed | open | Could not connect, "Open the case near …"; Try again only | disconnected | on Try again; the link coming up takes it at once |
+| 12 | up | given away by the user here | any | Connected, last values; "Controls given to <device>. It takes them when OpenBuds is opened or used there." and Move controls here | as 2, last state | only on a user action (Move controls here, any control); not on UI open, not on link up |
 
 Android in audio only shows the one overall battery level Android reports
 over standard Bluetooth; macOS has no public API for it and shows none.
+
+## Devices list
+
+Each row of the Devices list (macOS Settings > Devices, Android home screen)
+moves the controls without touching any audio link:
+
+| Row | Controls here | Controls not here |
+|---|---|---|
+| This device | "Controls here" | "Move controls here" |
+| The other connected device | "Give controls to <device>", and Disconnect | Disconnect |
+| A remembered device | Connect | Connect |
+
+The earbuds cannot hand the channel over and the two apps share no way to
+reach each other, so "Give controls" can only let go: the other device takes
+the controls the next time OpenBuds is opened or used there. The list says so
+under the rows. Disconnect stays a separate action because it drops that
+device's audio.
 
 ## Two devices
 
@@ -57,6 +76,8 @@ over standard Bluetooth; macOS has no public API for it and shows none.
 | case opened, both connect | case opened, both connect | the first | the other: row 5; the holder lets go after 15 s if unused. |
 | music playing on the Mac | app opened | Mac | Pixel row 5 until the Mac's audio has been stopped for a minute. |
 | case closed | case closed | nobody | both row 1. |
+| Give controls to Pixel (Settings open) | app closed | nobody | Mac row 12. Pixel row 4 until it is opened or its tile tapped, then row 2. |
+| Move controls here | app open | Pixel | Mac row 6 (refused): close the app on the Pixel first. |
 
 The tests `ControlSessionTests` / `ControlSessionTest` cover these
 transitions with two simulated devices and one simulated channel.

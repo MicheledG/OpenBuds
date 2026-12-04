@@ -16,4 +16,12 @@ owner's report.
    changes.
 5. Play music on the Mac, open the Android app: audio only until the Mac's
    music has been stopped for a minute; Take control here then works.
-6. Report anything that loops, flickers or reads as an error.
+6. In Mac Settings > Devices, press "Give controls to <phone>", then open
+   the Android app: battery and modes show there, and both keep audio.
+   Press "Move controls here" on the Mac after closing the Android app.
+7. With the earbuds not connected, click the menu bar icon: the panel
+   opens with Connect. The icon stays highlighted while the panel is open
+   and clears when it closes, by a second click or a click outside.
+8. On Android, with the earbuds in the closed case, open the case and tap
+   Connect once: the app ends on Connected without a second tap.
+9. Report anything that loops, flickers or reads as an error.

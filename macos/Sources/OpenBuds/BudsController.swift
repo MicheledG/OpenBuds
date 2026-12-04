@@ -52,6 +52,8 @@ final class BudsController: NSObject, ObservableObject {
     private var tickWork: DispatchWorkItem?
     /// Actions that need the channel, run once it is open and the state is read.
     private var pendingActions: [() -> Void] = []
+    /// The state has been read since the channel last opened.
+    private var freshState = false
     /// Every send must be answered; silence means the controls are lost.
     private var liveness = ControlLiveness()
     private var livenessWork: DispatchWorkItem?
@@ -108,8 +110,11 @@ final class BudsController: NSObject, ObservableObject {
             connection = .audioOnly(holder: otherDeviceName, taking: session.takingControl,
                                     stillThere: session.refusedAfterUserAsked)
         }
-        return PanelModel(deviceName: deviceName, connection: connection, state: state, lastUpdate: lastUpdate,
-                          isRefreshing: isRefreshing, availability: availability)
+        var model = PanelModel(deviceName: deviceName, connection: connection, state: state, lastUpdate: lastUpdate,
+                               isRefreshing: isRefreshing, availability: availability)
+        model.linkUp = linkedDevice() != nil
+        if session.handedOff, status == .connected { model.handedOffTo = .some(otherDeviceName) }
+        return model
     }
 
     /// The product name of the connected model, or a generic name.
@@ -173,6 +178,20 @@ final class BudsController: NSObject, ObservableObject {
         scheduleTick()
     }
 
+    /// The channel is open here and the state has been read since.
+    private var hasControls: Bool { connection?.isOpen == true && freshState }
+
+    /// The control channel is held on this Mac.
+    var controlsHere: Bool { session.control == .held }
+
+    /// "Give controls to <device>": lets the channel go at once and keeps it
+    /// away until the user acts here. The other device takes it when OpenBuds
+    /// is opened or used there; the earbuds cannot hand it over themselves.
+    func giveControl() {
+        Log.control.notice("controls given to the other device")
+        apply(session.handOff(at: Self.now))
+    }
+
     /// "Take control here", Refresh, or any control used while the channel is not here.
     func takeControl() {
         guard linkedDevice() != nil else {
@@ -199,7 +218,7 @@ final class BudsController: NSObject, ObservableObject {
     /// Runs `action` with the channel open and the state read; takes the
     /// channel first when it is not here.
     private func whenControlled(_ action: @escaping () -> Void) {
-        if connection?.isOpen == true, reported != nil {
+        if connection?.isOpen == true, freshState {
             action()
             apply(session.userAction(at: Self.now))
             return
@@ -209,7 +228,7 @@ final class BudsController: NSObject, ObservableObject {
     }
 
     private func runPendingActions() {
-        guard connection?.isOpen == true, reported != nil, !pendingActions.isEmpty else { return }
+        guard connection?.isOpen == true, freshState, !pendingActions.isEmpty else { return }
         let actions = pendingActions
         pendingActions = []
         actions.forEach { $0() }
@@ -333,6 +352,7 @@ final class BudsController: NSObject, ObservableObject {
     /// `availability.canSetWearingDetection`. The toggle follows the state
     /// read back afterwards, so another device's change shows too.
     func setWearingDetection(_ enabled: Bool) {
+        guard hasControls else { whenControlled { [weak self] in self?.setWearingDetection(enabled) }; return }
         guard availability.canSetWearingDetection, state?.wearingDetection != enabled else { return }
         do {
             try connection?.send(WritePolicy.wearingDetectionPacket(enabled: enabled))
@@ -353,6 +373,7 @@ final class BudsController: NSObject, ObservableObject {
 
     /// Sends one setting; the controls follow the state read back afterwards.
     func apply(_ write: SettingsWrite) {
+        guard hasControls else { whenControlled { [weak self] in self?.apply(write) }; return }
         guard canChangeSettings else { return }
         do {
             try connection?.send(write.packet)
@@ -367,6 +388,7 @@ final class BudsController: NSObject, ObservableObject {
     /// Connects or disconnects one remembered device. Never this Mac, and no
     /// disconnect at all while this Mac's own entry cannot be told apart.
     func setDevice(_ entry: MultipointState.Entry, connected: Bool) {
+        guard hasControls else { whenControlled { [weak self] in self?.setDevice(entry, connected: connected) }; return }
         guard canChangeSettings, !entry.isHost, entry.isConnected != connected,
               connected || multipoint.hostKnown,
               let current = multipoint.devices.first(where: { $0.address == entry.address }) else { return }
@@ -485,6 +507,7 @@ final class BudsController: NSObject, ObservableObject {
     /// Plays the find sound on the chosen buds until `stopFinding`, a bud
     /// goes in an ear, or a minute passes.
     func startFinding(_ target: FindEarbuds) {
+        guard hasControls else { whenControlled { [weak self] in self?.startFinding(target) }; return }
         guard canChangeSettings, target.left || target.right else { return }
         finding = target
         findStarted = Date()
@@ -606,6 +629,7 @@ final class BudsController: NSObject, ObservableObject {
         case .success:
             Log.control.notice("control channel open")
             session.opened()
+            freshState = false
             status = .connected
             watchDisconnect(device)
             requestState()
@@ -721,6 +745,7 @@ final class BudsController: NSObject, ObservableObject {
         if packet.command == .requestState {
             refreshTimeout?.cancel()
             isRefreshing = false
+            freshState = true
         }
         guard let next else { return }
         if packet.command == .requestState, next.wearingDetection == nil, model.support == .verified {
@@ -785,6 +810,7 @@ final class BudsController: NSObject, ObservableObject {
         }
         // Another device has the controls now, or the channel dropped: no reopen.
         session.lost()
+        multipoint = MultipointState()
         reported = nil
         state = nil
         status = .audioOnly
@@ -827,6 +853,7 @@ final class BudsController: NSObject, ObservableObject {
 
     /// The audio link is down: no channel, nothing held, Not connected.
     private func linkEnded() {
+        multipoint = MultipointState()
         connection?.close()
         stopChannelWork()
         connection = nil
@@ -841,6 +868,7 @@ final class BudsController: NSObject, ObservableObject {
     /// Stops everything that runs only while the channel is open. The last
     /// state read stays on screen while the earbuds are connected.
     private func stopChannelWork() {
+        freshState = false
         livenessWork?.cancel()
         livenessWork = nil
         liveness.received()
@@ -857,7 +885,6 @@ final class BudsController: NSObject, ObservableObject {
         findTimer = nil
         finding = nil
         findStarted = nil
-        multipoint = MultipointState()
     }
 
     @objc private func deviceConnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
@@ -867,6 +894,8 @@ final class BudsController: NSObject, ObservableObject {
             MainActor.assumeIsolated {
                 guard let self, device.isConnected() else { return }
                 self.watchDisconnect(device)
+                // Whatever showed before (an error from a failed attempt too), the link is up now.
+                if case .failed = self.status { self.status = .connected }
                 if self.status == .disconnected || self.status == .noEarbuds || self.status == .connecting {
                     self.status = .connected
                 }

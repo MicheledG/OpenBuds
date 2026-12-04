@@ -103,6 +103,9 @@ public struct PanelView: View {
     private var detailText: String? {
         switch model.connection {
         case .connected:
+            if let other = model.handedOffTo {
+                return "Controls given to \(other ?? "the other device"). It takes them when OpenBuds is opened or used there."
+            }
             guard let date = model.lastUpdate else { return "Reading…" }
             return "Updated \(date.formatted(date: .omitted, time: .shortened))"
         case .failed(let message): return message
@@ -113,12 +116,16 @@ public struct PanelView: View {
             }
             return "Audio plays here. Modes and battery are on that device for now."
         case .noEarbuds: return "Pair the earbuds in Bluetooth settings first."
-        case .disconnected, .connecting: return nil
+        case .disconnected: return "Open the case near this Mac, or press Connect."
+        case .connecting: return nil
         }
     }
 
     @ViewBuilder private var deviceAction: some View {
         switch model.connection {
+        case .connected where model.handedOffTo != nil:
+            // Refresh would take the controls back: Move controls here says so.
+            EmptyView()
         case .connected:
             Button(action: actions.refresh) {
                 Image(systemName: "arrow.clockwise")
@@ -159,10 +166,14 @@ public struct PanelView: View {
                     .disabled(taking)
                     .help("Move the earbuds' controls to this Mac. Audio keeps playing.")
                 if stillThere { reconnectEarbudsButton }
+            case .connected:
+                Button("Move controls here", action: actions.takeControl)
+                    .help("Take the earbuds' controls back to this Mac. Audio keeps playing.")
             default:
                 Button("Try again", action: actions.connect)
-                    .help("Open the control channel again. Audio keeps playing.")
-                reconnectEarbudsButton
+                    .help("Connect to the earbuds' controls again.")
+                // Resetting a link that is not up does nothing more than Try again.
+                if model.linkUp { reconnectEarbudsButton }
             }
         }
         .buttonStyle(.bordered)

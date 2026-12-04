@@ -34,6 +34,10 @@ class ControlSession {
     var userClaim = false
         private set
     private var claimedFrom = Control.Released
+
+    /** The user gave the controls to another device: nothing but a user action here takes them back. */
+    var handedOff = false
+        private set
     private var uiOpen = false
     private var inCall = false
     private var playing = false
@@ -50,6 +54,7 @@ class ControlSession {
 
     /** The user acted: a control, the tile, a notification button, "Take control here". */
     fun userAction(now: Long): Effect? {
+        handedOff = false
         touch(now)
         return claim(byUser = true)
     }
@@ -58,6 +63,25 @@ class ControlSession {
     fun linkUp(now: Long): Effect? {
         touch(now)
         return claim(byUser = false)
+    }
+
+    /**
+     * "Give controls to <device>": lets the channel go now so the other device can take it on
+     * its next use. The earbuds cannot hand it over and the apps cannot reach each other, so the
+     * other device takes it when OpenBuds is opened or used there.
+     */
+    fun handOff(now: Long): Effect? {
+        handedOff = true
+        lingerUntil = 0
+        playbackUntil = 0
+        userClaim = false
+        return when (control) {
+            Control.Held, Control.Claiming -> {
+                control = Control.Released
+                Effect.Close
+            }
+            Control.Released, Control.Elsewhere -> null
+        }
     }
 
     // What keeps it.
@@ -100,6 +124,7 @@ class ControlSession {
         control = Control.Released
         userClaim = false
         claimedFrom = Control.Released
+        handedOff = false
         inCall = false
         playing = false
         lingerUntil = 0
@@ -116,11 +141,14 @@ class ControlSession {
 
     /** When to call [tick] next, or null while a steady reason holds or nothing is held. */
     fun nextTick(now: Long): Long? {
-        if (control != Control.Held || uiOpen || inCall || playing) return null
+        if (control != Control.Held) return null
+        if (handedOff) return now
+        if (uiOpen || inCall || playing) return null
         return maxOf(now, lingerUntil, playbackUntil)
     }
 
-    fun wants(now: Long): Boolean = uiOpen || inCall || playing || now < lingerUntil || now < playbackUntil
+    fun wants(now: Long): Boolean =
+        !handedOff && (uiOpen || inCall || playing || now < lingerUntil || now < playbackUntil)
 
     // What the screen shows.
 
@@ -140,6 +168,7 @@ class ControlSession {
 
     private fun claim(byUser: Boolean): Effect? {
         if (control == Control.Held || control == Control.Claiming) return null
+        if (handedOff && !byUser) return null
         claimedFrom = control
         userClaim = byUser
         control = Control.Claiming

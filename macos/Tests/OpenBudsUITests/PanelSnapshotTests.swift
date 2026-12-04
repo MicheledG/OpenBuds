@@ -48,6 +48,16 @@ final class PanelSnapshotTests: XCTestCase {
         ("audio-only-still-there", model(.audioOnly(holder: "Pixel 11 Pro", stillThere: true), nil)),
         ("failed", model(.failed("The earbuds do not offer a control channel. Open System Settings > Bluetooth, click the info button next to the earbuds once, then retry."), nil)),
         ("not-paired", model(.noEarbuds, nil)),
+        ("handed-off", {
+            var m = model(.connected, state(left: 90, right: 80, mode: .noiseCanceling))
+            m.handedOffTo = .some("Pixel 11 Pro")
+            return m
+        }()),
+        ("failed-link-up", {
+            var m = model(.failed("The earbuds do not offer a control channel. Open System Settings > Bluetooth, click the info button next to the earbuds once, then retry."), nil)
+            m.linkUp = true
+            return m
+        }()),
     ]
 
     private var outputDirectory: URL {

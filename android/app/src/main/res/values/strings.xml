@@ -36,6 +36,13 @@
     <string name="audio_only_still_there">%1$s still has them. They move here once OpenBuds is closed there and its audio has stopped for a minute.</string>
     <string name="audio_only_other_device">The other device</string>
     <string name="action_take_control">Take control here</string>
+    <string name="action_move_controls_here">Move controls here</string>
+    <string name="action_give_controls">Give controls to %1$s</string>
+    <string name="controls_here">Controls here</string>
+    <string name="controls_given_to">Controls given to %1$s. It takes them when OpenBuds is opened or used there.</string>
+    <string name="audio_only_other_device_lower">the other device</string>
+    <string name="devices_controls_summary">Only one device has the controls at a time. Giving them away keeps audio on both devices; %1$s takes them the next time OpenBuds is opened or used there.</string>
+    <string name="devices_controls_given">Controls given to %1$s. It takes them when OpenBuds is opened or used there. Until then nobody has them; use Move controls here to take them back.</string>
     <string name="taking_control">Taking control…</string>
     <string name="update_available">OpenBuds %1$s is available</string>
     <string name="update_download">Download</string>
@@ -53,7 +60,6 @@
     <string name="update_last_known">Latest version: %1$s</string>
     <string name="action_reconnect_controls">Try again</string>
     <string name="action_reconnect_earbuds">Reconnect earbuds (audio drops briefly)</string>
-    <string name="reconnect_hint">Try again first. If the controls still do not connect, disconnect and reconnect the earbuds in Bluetooth settings.</string>
     <string name="action_disconnect">Release controls</string>
     <string name="listening_mode">Listening mode</string>
     <string name="mode_noise_canceling">Noise cancelling</string>
