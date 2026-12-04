@@ -6,7 +6,7 @@ exists, how it works, how it was verified, how to release, where the
 secrets live (by name only) and what is still open. It is a builder
 document, like `AGENTS.md`; it is not user documentation.
 
-Last refreshed: 2026-12-04 (macOS 0.6.0, Android 0.7.0).
+Last refreshed: 2026-12-04 (macOS 0.7.0, Android 0.8.0).
 
 ---
 
@@ -195,8 +195,8 @@ Never print, commit or paste any value.
 
 | Platform | Latest | Highlights |
 |---|---|---|
-| macOS | 0.6.0 | 0.1.x MVP menu; 0.2.0–0.2.1 system-style panel, presence icon, app icon, call handling, self-signed release certificate; 0.2.2 panel polish, Pause when removed read from the earbuds, resume from the case, System Settings-style settings; 0.3.0 devices, sounds, touch controls, find earbuds; 0.3.1 resume and menu click fixes; 0.4.0 equalizer presets, touch sensitivity, in-ear sound; 0.5.0 disconnect this device, custom equalizer sliders (gated), switch audio (gated); 0.5.1 no more connect-disconnect loop when the control channel times out; 0.5.2 only the controls reconnect automatically, Reconnect earbuds button; 0.6.0 audio-only state when the controls stop answering, only read-back values shown |
-| Android | 0.7.0 | 0.1.0 MVP tile, widget, notification; 0.2.0 Pixel-style redesign; 0.3.0 Pause when removed, resume from the case; 0.4.0 devices, sounds, touch controls, find earbuds; 0.4.1 resume fixes; 0.4.2 no notification access (Play Protect); 0.5.0 equalizer presets, touch sensitivity, in-ear sound; 0.6.0 disconnect this device, custom equalizer sliders and switch audio (gated), tile follows the state; 0.6.1 bounded automatic reconnect of the controls, Reconnect controls / Reconnect earbuds in the error state; 0.7.0 update check, audio-only state with the Bluetooth battery level, controls open when the app opens |
+| macOS | 0.7.0 | 0.1.x MVP menu; 0.2.0–0.2.1 system-style panel, presence icon, app icon, call handling, self-signed release certificate; 0.2.2 panel polish, Pause when removed read from the earbuds, resume from the case, System Settings-style settings; 0.3.0 devices, sounds, touch controls, find earbuds; 0.3.1 resume and menu click fixes; 0.4.0 equalizer presets, touch sensitivity, in-ear sound; 0.5.0 disconnect this device, custom equalizer sliders (gated), switch audio (gated); 0.5.1 no more connect-disconnect loop when the control channel times out; 0.5.2 only the controls reconnect automatically, Reconnect earbuds button; 0.6.0 audio-only state when the controls stop answering, only read-back values shown; 0.7.0 control hand-over between devices (holds the control channel only while used; "Connected · controls on <device>", Take control here) |
+| Android | 0.8.0 | 0.1.0 MVP tile, widget, notification; 0.2.0 Pixel-style redesign; 0.3.0 Pause when removed, resume from the case; 0.4.0 devices, sounds, touch controls, find earbuds; 0.4.1 resume fixes; 0.4.2 no notification access (Play Protect); 0.5.0 equalizer presets, touch sensitivity, in-ear sound; 0.6.0 disconnect this device, custom equalizer sliders and switch audio (gated), tile follows the state; 0.6.1 bounded automatic reconnect of the controls, Reconnect controls / Reconnect earbuds in the error state; 0.7.0 update check, audio-only state with the Bluetooth battery level, controls open when the app opens; 0.8.0 control hand-over between devices (same rules as macOS 0.7.0, outline icon for audio only) |
 
 ## 8. Open work (plan queue)
 

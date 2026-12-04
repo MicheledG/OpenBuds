@@ -1,6 +1,6 @@
 # Control hand-over between devices
 
-Owning ADR: [0019](../adr/0019-control-handover-between-devices.md), written
+Owning ADR: [0019](../../adr/0019-control-handover-between-devices.md), written
 by this item. Supersedes 0016; revises 0018.
 
 ## Scope
@@ -22,3 +22,7 @@ by this item. Supersedes 0016; revises 0018.
 - ADR 0019 criteria hold; unit tests and screenshots on both apps.
 - CI green; macOS 0.7.0 and Android 0.8.0 released, Homebrew cask bumped.
 - Field check by the owner is item 0016.
+
+---
+
+Shipped in pull request #36 (https://github.com/MicheledG/OpenBuds/pull/36) as macOS 0.7.0 and Android 0.8.0. ADR 0019 stays Proposed until the owner accepts it. The field check is plan item 0016.
