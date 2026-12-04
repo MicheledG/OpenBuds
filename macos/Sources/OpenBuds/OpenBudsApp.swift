@@ -65,6 +65,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         actions.setLevel = { [weak self] in self?.controller.setNoiseCancelingLevel($0) }
         actions.setWearingDetection = { [weak self] in self?.controller.setWearingDetection($0) }
         actions.connect = { [weak self] in self?.controller.connect() }
+        actions.reconnectEarbuds = { [weak self] in self?.controller.reconnectEarbuds() }
         actions.refresh = { [weak self] in self?.controller.refresh() }
         actions.openBluetoothSettings = {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings")!)

@@ -23,6 +23,9 @@ public struct PanelView: View {
                 .padding(.bottom, 6)
                 .accessibilityAddTraits(.isHeader)
             deviceRow
+            if case .failed = model.connection {
+                recoveryActions
+            }
             if let name = model.permissionNeeded {
                 PermissionBanner(name: name, open: actions.openPermissionSettings)
             }
@@ -122,7 +125,9 @@ public struct PanelView: View {
             .disabled(model.isRefreshing)
             .help("Read the earbuds' state again")
             .accessibilityLabel("Refresh")
-        case .disconnected, .failed:
+        case .failed:
+            EmptyView()
+        case .disconnected:
             Button("Connect", action: actions.connect)
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -135,6 +140,24 @@ public struct PanelView: View {
                 .controlSize(.small)
                 .buttonBorderShape(.capsule)
         }
+    }
+
+    /// After an error: reconnect the controls first (no audio drop), then the
+    /// whole link, which only the user may start because audio drops.
+    private var recoveryActions: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button("Reconnect controls", action: actions.connect)
+                .help("Open the control channel again. Audio keeps playing.")
+            Button("Reconnect earbuds (audio drops briefly)", action: actions.reconnectEarbuds)
+                .help("Disconnect the earbuds from this Mac and connect them again.")
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .buttonBorderShape(.capsule)
+        .fixedSize()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, PanelMetrics.inset)
+        .padding(.bottom, 4)
     }
 
     // MARK: Battery

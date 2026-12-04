@@ -25,6 +25,7 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -67,6 +68,8 @@ class HomeActions(
     /** A verified model, connected, with settings writes enabled. */
     val canChangeSettings: Boolean = false,
     val openSettings: () -> Unit = {},
+    /** Opens the system Bluetooth settings: an app cannot drop and reconnect the earbuds' link itself. */
+    val reconnectEarbuds: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -187,11 +190,30 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, actions: Home
                         textAlign = TextAlign.Center,
                         color = if (snapshot.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    val failed = snapshot.status == LinkStatus.Failed
+                    if (failed) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.reconnect_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                     Button(onClick = actions.connect, contentPadding = ButtonDefaults.MediumContentPadding, modifier = Modifier.height(56.dp)) {
                         Icon(painterResource(R.drawable.ic_bluetooth), null, Modifier.size(20.dp))
                         Spacer(Modifier.size(8.dp))
-                        Text(stringResource(R.string.action_connect), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(if (failed) R.string.action_reconnect_controls else R.string.action_connect),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    if (failed) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = actions.reconnectEarbuds) {
+                            Text(stringResource(R.string.action_reconnect_earbuds))
+                        }
                     }
                 }
                 LinkStatus.Connected -> Unit

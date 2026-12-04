@@ -191,6 +191,7 @@ class MainActivity : ComponentActivity() {
                         ),
                         canChangeSettings = snapshot.status == LinkStatus.Connected && BudsController.canChangeSettings,
                         openSettings = { onSettings = true },
+                        reconnectEarbuds = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) },
                     ),
                 )
             }

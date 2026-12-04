@@ -66,6 +66,8 @@ public struct PanelActions {
     public var setLevel: (Int) -> Void = { _ in }
     public var setWearingDetection: (Bool) -> Void = { _ in }
     public var connect: () -> Void = {}
+    /// Resets the Bluetooth link (audio drops briefly); the user's choice only.
+    public var reconnectEarbuds: () -> Void = {}
     public var refresh: () -> Void = {}
     public var openBluetoothSettings: () -> Void = {}
     public var openSettings: () -> Void = {}
