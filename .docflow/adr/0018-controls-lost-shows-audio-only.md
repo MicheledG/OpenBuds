@@ -77,8 +77,8 @@ only show state read back from the earbuds.
 
 ## Open questions
 
-- Do the earbuds serve only one control channel at a time? Not confirmed
-  (docs/protocol/soundcore-d1206.md).
+- Do the earbuds serve only one control channel at a time? Answered yes
+  on 2026-12-04; see adr/0019-control-handover-between-devices.md.
 - What exactly the `0b 01` connected flag means with two hosts (same doc).
 
 ## References
@@ -91,6 +91,7 @@ only show state read back from the earbuds.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-04 | r1 | claude (worker) | Initial draft, after the Android stale-control report. |
+| 2026-12-04 | r2 | claude (worker) | Open question answered: the earbuds serve one control channel at a time. Criteria 3 and 5 (audio-only wording, icon, Reconnect controls) now follow adr/0019-control-handover-between-devices.md. |
 
 ## Approvals
 

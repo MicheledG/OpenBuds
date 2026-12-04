@@ -12,8 +12,11 @@ public struct PanelModel: Equatable {
         case connecting
         case connected
         case failed(String)
-        /// Audio link up, controls not: the message says why.
-        case audioOnly(String)
+        /// Audio plays here and another device holds the controls (the earbuds
+        /// serve one at a time). `holder` is that device's name when known,
+        /// `taking` while "Take control here" runs, `stillThere` when the
+        /// earbuds refused it again.
+        case audioOnly(holder: String?, taking: Bool = false, stillThere: Bool = false)
     }
 
     public var deviceName: String
@@ -51,7 +54,8 @@ public struct PanelModel: Equatable {
     /// The state, only while connected: a stale state is never shown as live.
     public var liveState: BudsState? { connection == .connected ? state : nil }
 
-    /// "Reconnect controls" and "Reconnect earbuds" under the status.
+    /// The buttons under the status: "Take control here", or after an error
+    /// "Try again" and "Reconnect earbuds".
     public var showsRecoveryActions: Bool {
         switch connection {
         case .failed, .audioOnly: return true
@@ -65,7 +69,7 @@ public struct PanelModel: Equatable {
         case .disconnected: return "Not connected"
         case .connecting: return "Connecting…"
         case .failed: return "Could not connect"
-        case .audioOnly: return "Connected for audio only"
+        case .audioOnly(let holder, _, _): return "Connected · controls on \(holder ?? "another device")"
         case .connected: return presence.summary
         }
     }
@@ -78,6 +82,8 @@ public struct PanelActions {
     public var setLevel: (Int) -> Void = { _ in }
     public var setWearingDetection: (Bool) -> Void = { _ in }
     public var connect: () -> Void = {}
+    /// Takes the control channel from another device that has let it go.
+    public var takeControl: () -> Void = {}
     /// Resets the Bluetooth link (audio drops briefly); the user's choice only.
     public var reconnectEarbuds: () -> Void = {}
     public var refresh: () -> Void = {}

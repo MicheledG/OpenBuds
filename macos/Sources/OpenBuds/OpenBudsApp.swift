@@ -65,6 +65,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         actions.setLevel = { [weak self] in self?.controller.setNoiseCancelingLevel($0) }
         actions.setWearingDetection = { [weak self] in self?.controller.setWearingDetection($0) }
         actions.connect = { [weak self] in self?.controller.connect() }
+        actions.takeControl = { [weak self] in self?.controller.takeControl() }
         actions.reconnectEarbuds = { [weak self] in self?.controller.reconnectEarbuds() }
         actions.refresh = { [weak self] in self?.controller.refresh() }
         actions.openBluetoothSettings = {
@@ -117,8 +118,10 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
                     Log.resume.notice("audio output \(playing ? "running" : "stopped", privacy: .public): \(apps.isEmpty ? "no app" : apps, privacy: .public)")
                 }
                 self.caseResume.playback(playing, at: Date())
+                self.controller.playbackChanged(playing: playing)
             } else if self.caseResume.playing != nil {
                 self.caseResume.reset("the earbuds are not the audio output")
+                self.controller.playbackChanged(playing: false)
             }
         }
         caseResume.onNote = { line in Log.resume.notice("\(line, privacy: .public)") }
@@ -183,6 +186,17 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             MainActor.assumeIsolated { self?.closePanel(fromOutside: true) }
         }
         permissions.refresh()
+        updateUIShown()
+    }
+
+    /// The panel or the Settings window is on screen: the controls stay on
+    /// this Mac while it is, and go a moment after both close.
+    private var uiShown = false
+    private func updateUIShown(settingsClosing: Bool = false) {
+        let shown = panel.isVisible || (!settingsClosing && settingsWindow?.isVisible == true)
+        guard shown != uiShown else { return }
+        uiShown = shown
+        if shown { controller.uiOpened() } else { controller.uiClosed() }
     }
 
     /// `fromOutside`: a click elsewhere or the loss of focus closed it, which
@@ -194,6 +208,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         statusItem.button?.highlight(false)
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
         outsideClickMonitor = nil
+        updateUIShown()
     }
 
     /// Keeps the panel's top edge just under the menu bar item and inside the screen.
@@ -208,6 +223,10 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         let top = item.minY - 5
         panel.setFrame(NSRect(x: x, y: top - size.height, width: size.width, height: size.height), display: true)
         panel.invalidateShadow()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if (notification.object as? NSWindow) === settingsWindow { updateUIShown(settingsClosing: true) }
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -349,10 +368,12 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             window.toolbarStyle = .preference
             window.isReleasedWhenClosed = false
             window.center()
+            window.delegate = self
             settingsWindow = window
         }
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)
+        updateUIShown()
     }
 
     /// Asks once, on the first run, whether to open at login.
@@ -406,6 +427,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     private func callChanged(_ active: Bool) {
         callActive = active
         let defaults = UserDefaults.standard
+        if defaults.bool(forKey: Defaults.transparencyDuringCalls) { controller.callChanged(active: active) }
         let mode = controller.state?.listeningMode
         if active {
             if defaults.bool(forKey: Defaults.pauseMediaDuringCalls), MediaKeys.canPost,

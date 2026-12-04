@@ -1,11 +1,11 @@
 ---
 adr: 0016
 title: Bounded control channel recovery, and a link reset only the user starts
-status: Proposed
+status: Superseded
 date: 2026-12-04
 owner: Michele Di Girolamo
 supersedes:
-superseded-by:
+superseded-by: [0019]
 depends-on: [0003, 0004]
 tags: [macos, android, bluetooth, reliability]
 ---
@@ -90,6 +90,7 @@ first. The rule and the retry schedule are the same on macOS and Android.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-04 | r1 | claude (worker) | Initial draft, after the macOS 0.5.0 connect-disconnect loop. |
+| 2026-12-04 | r2 | claude (worker) | Superseded by adr/0019-control-handover-between-devices.md: no automatic reopens; the user-only link reset is kept there. |
 
 ## Approvals
 

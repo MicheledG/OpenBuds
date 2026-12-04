@@ -80,7 +80,8 @@ object Format {
     @DrawableRes
     fun presenceIcon(presence: DevicePresence): Int = when (presence) {
         DevicePresence.Disconnected, DevicePresence.Connecting -> R.drawable.ic_state_disconnected
-        DevicePresence.AudioOnly -> R.drawable.ic_link_off
+        // The same earbuds as full control, in outline.
+        DevicePresence.AudioOnly -> R.drawable.ic_state_both_outline
         DevicePresence.InCase -> R.drawable.ic_state_case_open
         DevicePresence.LeftOnly -> R.drawable.ic_state_left
         DevicePresence.RightOnly -> R.drawable.ic_state_right
@@ -107,12 +108,20 @@ object Format {
         return context.getString(R.string.battery_summary, l, r, battery(state.case))
     }
 
+    /** "Connected · controls on Pixel 11 Pro", or on another device when its name is unknown. */
+    fun audioOnlyTitle(context: Context, snapshot: BudsSnapshot): String =
+        snapshot.otherDevice?.let { context.getString(R.string.presence_audio_only_on, it) }
+            ?: context.getString(R.string.presence_audio_only)
+
     fun summary(context: Context, snapshot: BudsSnapshot): String = when (snapshot.status) {
         LinkStatus.Connected -> batteryLine(context, snapshot) ?: context.getString(R.string.status_reading)
         LinkStatus.Connecting -> context.getString(R.string.status_connecting)
         LinkStatus.Disconnected -> context.getString(R.string.status_disconnected)
-        LinkStatus.AudioOnly -> snapshot.audioBattery?.let { context.getString(R.string.presence_audio_only_battery, it) }
-            ?: context.getString(R.string.presence_audio_only)
+        LinkStatus.AudioOnly -> {
+            val where = snapshot.otherDevice?.let { context.getString(R.string.summary_controls_on, it) }
+                ?: context.getString(R.string.summary_controls_elsewhere)
+            snapshot.audioBattery?.let { context.getString(R.string.summary_controls_battery, where, it) } ?: where
+        }
         LinkStatus.Failed -> snapshot.error ?: context.getString(R.string.error_connect)
     }
 }
