@@ -52,6 +52,29 @@ object AudioLink {
         }
     }
 
+    private var linkReceiver: BroadcastReceiver? = null
+
+    /**
+     * Follows the earbuds' audio link (A2DP and hands-free connection changes) for the life of
+     * the process, so every screen follows a link that comes up or goes down, whoever caused it.
+     * Event-driven, no polling.
+     */
+    fun watchLink(context: Context, matches: (BluetoothDevice) -> Boolean, onChange: (BluetoothDevice, LinkChange) -> Unit) {
+        if (linkReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
+                if (!matches(device)) return
+                LinkChange.of(intent.action, intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1))?.let { onChange(device, it) }
+            }
+        }
+        val filter = IntentFilter().apply { LinkChange.ACTIONS.forEach(::addAction) }
+        runCatching {
+            ContextCompat.registerReceiver(context.applicationContext, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+            linkReceiver = receiver
+        }
+    }
+
     /** The last level Android has for [device], or null (read once, through a method outside the public SDK). */
     fun batteryLevel(device: BluetoothDevice): Int? = runCatching {
         (BluetoothDevice::class.java.getMethod("getBatteryLevel").invoke(device) as Int).takeIf { it in 0..100 }

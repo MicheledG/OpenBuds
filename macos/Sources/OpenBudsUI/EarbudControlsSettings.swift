@@ -26,6 +26,14 @@ public struct EarbudControls {
     public var setDevice: (MultipointState.Entry, Bool) -> Void
     public var startFinding: (FindEarbuds) -> Void
     public var stopFinding: () -> Void
+    /// The control channel is held on this Mac.
+    public var controlsHere: Bool = false
+    /// The user gave the controls to the other device and has not taken them back.
+    public var handedOff: Bool = false
+    /// "Move controls here".
+    public var takeControl: () -> Void = {}
+    /// "Give controls to <device>".
+    public var giveControl: () -> Void = {}
 
     public init(settings: EarbudSettings?, devices: [MultipointState.Entry] = [], hostKnown: Bool = false,
                 finding: FindEarbuds? = nil, canChange: Bool, canSetEqualizer: Bool = false, canSetCustomEqualizer: Bool = false,
@@ -302,15 +310,27 @@ public struct DevicesSettingsPane: View {
                 ForEach(controls.devices) { device in
                     LabeledContent {
                         if device.isHost {
-                            Text("This Mac").foregroundStyle(.secondary)
+                            if controls.controlsHere {
+                                Text("Controls here").foregroundStyle(.secondary)
+                            } else {
+                                Button("Move controls here", action: controls.takeControl)
+                                    .help("Take the earbuds' controls to this Mac. Audio keeps playing on every device.")
+                            }
                         } else if device.isConnected {
-                            Button("Disconnect") { controls.setDevice(device, false) }
-                                .disabled(!controls.hostKnown)
+                            HStack {
+                                if controls.controlsHere {
+                                    Button("Give controls to \(Self.name(device))", action: controls.giveControl)
+                                        .help("This Mac lets go of the controls. Audio keeps playing on both devices.")
+                                }
+                                Button("Disconnect") { controls.setDevice(device, false) }
+                                    .disabled(!controls.hostKnown)
+                                    .help("Disconnect this device from the earbuds. Its audio stops.")
+                            }
                         } else {
                             Button("Connect") { controls.setDevice(device, true) }
                         }
                     } label: {
-                        SettingsLabel(device.name.isEmpty ? "Unnamed Device" : device.name,
+                        SettingsLabel(Self.name(device),
                                       symbol: device.isHost ? "laptopcomputer" : "iphone",
                                       color: device.isConnected ? .blue : .gray,
                                       detail: detail(device))
@@ -319,9 +339,12 @@ public struct DevicesSettingsPane: View {
             } header: {
                 Text("Devices")
             } footer: {
-                Text("The earbuds play from up to two connected devices at a time.")
-                    .font(PanelFont.secondary)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("The earbuds play from up to two connected devices at a time.")
+                    Text(controlsFooter)
+                }
+                .font(PanelFont.secondary)
+                .foregroundStyle(.secondary)
             }
 
             Section {
@@ -354,6 +377,20 @@ public struct DevicesSettingsPane: View {
         } message: { _ in
             Text("The sound is very loud. Take the buds out of your ears first.")
         }
+    }
+
+    static func name(_ device: MultipointState.Entry) -> String {
+        device.name.isEmpty ? "Unnamed Device" : device.name
+    }
+
+    /// The limits, plainly: one device holds the controls, and the earbuds
+    /// cannot pass them on by themselves.
+    private var controlsFooter: String {
+        let other = controls.devices.first { $0.isConnected && !$0.isHost }.map(Self.name) ?? "the other device"
+        if controls.handedOff {
+            return "Controls given to \(other). It takes them when OpenBuds is opened or used there. Until then nobody has them; use Move controls here to take them back."
+        }
+        return "Only one device has the controls at a time. Giving them away keeps audio on both devices; \(other) takes them the next time OpenBuds is opened or used there."
     }
 
     private func detail(_ device: MultipointState.Entry) -> String {

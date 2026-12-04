@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import io.github.micheledg.openbuds.R
 import io.github.micheledg.openbuds.model.BatteryReading
 import io.github.micheledg.openbuds.model.DevicePresence
+import io.github.micheledg.openbuds.model.StatusAction
 import io.github.micheledg.openbuds.model.UpdateCheck
 import io.github.micheledg.openbuds.protocol.ListeningMode
 import io.github.micheledg.openbuds.protocol.WritePolicy
@@ -195,39 +196,29 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, actions: Home
                 LinkStatus.AudioOnly -> AudioOnlyPanel(snapshot, actions)
                 LinkStatus.Disconnected, LinkStatus.Failed -> {
                     Spacer(Modifier.height(12.dp))
+                    snapshot.error?.takeIf { snapshot.status == LinkStatus.Failed }?.let {
+                        Text(it, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.height(4.dp))
+                    }
                     Text(
-                        snapshot.error ?: stringResource(R.string.disconnected_hint),
+                        stringResource(R.string.disconnected_hint),
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center,
-                        color = if (snapshot.error != null && snapshot.status == LinkStatus.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    val failed = snapshot.status != LinkStatus.Disconnected
-                    if (failed) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            stringResource(R.string.reconnect_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     Spacer(Modifier.height(16.dp))
+                    // Only actions that do something here: Connect, or Try again after an error.
+                    val retry = StatusAction.TryAgain in StatusAction.of(snapshot)
                     Button(onClick = actions.connect, contentPadding = ButtonDefaults.MediumContentPadding, modifier = Modifier.height(56.dp)) {
                         Icon(painterResource(R.drawable.ic_bluetooth), null, Modifier.size(20.dp))
                         Spacer(Modifier.size(8.dp))
                         Text(
-                            stringResource(if (failed) R.string.action_reconnect_controls else R.string.action_connect),
+                            stringResource(if (retry) R.string.action_reconnect_controls else R.string.action_connect),
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
-                    if (failed) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(onClick = actions.reconnectEarbuds) {
-                            Text(stringResource(R.string.action_reconnect_earbuds))
-                        }
-                    }
                 }
-                LinkStatus.Connected -> Unit
+                LinkStatus.Connected -> if (snapshot.handedOff) HandedOffPanel(snapshot, actions)
             }
         }
     }
@@ -315,10 +306,24 @@ private fun AudioOnlyPanel(snapshot: BudsSnapshot, actions: HomeActions) {
     FilledTonalButton(onClick = actions.connect, enabled = !snapshot.takingControl) {
         Text(stringResource(R.string.action_take_control))
     }
-    if (snapshot.stillElsewhere) {
+    if (StatusAction.ReconnectEarbuds in StatusAction.of(snapshot)) {
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = actions.reconnectEarbuds) {
             Text(stringResource(R.string.action_reconnect_earbuds))
         }
     }
+}
+
+/** The user gave the controls to the other device: say where they go, and offer them back. */
+@Composable
+private fun HandedOffPanel(snapshot: BudsSnapshot, actions: HomeActions) {
+    Spacer(Modifier.height(12.dp))
+    Text(
+        stringResource(R.string.controls_given_to, snapshot.otherDevice ?: stringResource(R.string.audio_only_other_device_lower)),
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.Center,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(16.dp))
+    FilledTonalButton(onClick = actions.connect) { Text(stringResource(R.string.action_move_controls_here)) }
 }

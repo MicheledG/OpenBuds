@@ -55,6 +55,8 @@ object Samples {
 
     val audioOnlyStillThere = audioOnly.copy(stillElsewhere = true)
 
+    val handedOff = both.copy(handedOff = true, otherDevice = "MacBook Pro")
+
     val all = mapOf("both" to both, "left_low" to leftOnlyLow, "in_case_charging" to inCaseCharging, "disconnected" to disconnected)
 }
 

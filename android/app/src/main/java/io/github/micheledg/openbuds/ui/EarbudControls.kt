@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,12 +68,16 @@ class EarbudControlActions(
     val switchAudio: (MultipointState.Entry) -> Unit = {},
     /** Disconnects this phone; opens the Bluetooth settings when the earbuds cannot do it. */
     val disconnectThisPhone: () -> Unit = {},
+    /** "Move controls here". */
+    val takeControl: () -> Unit = {},
+    /** "Give controls to <device>": this phone lets go; audio stays on both devices. */
+    val giveControl: () -> Unit = {},
 )
 
 /** The earbud control sections, for a connected verified model ([canChange]). */
 fun LazyListScope.earbudControlItems(snapshot: BudsSnapshot, canChange: Boolean, actions: EarbudControlActions) {
     if (!canChange) return
-    item { DevicesCard(snapshot.devices, actions) }
+    item { DevicesCard(snapshot, actions) }
     snapshot.state?.settings?.let { settings ->
         item { SettingsCard(settings, actions) }
         if (settings.touch.isNotEmpty()) item { TouchCard(settings, actions) }
@@ -105,9 +110,11 @@ private fun Card(title: Int, summary: Int? = null, content: @Composable () -> Un
 private val rowColors: ListItemColors @Composable get() = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
 
 @Composable
-private fun DevicesCard(devices: MultipointState, actions: EarbudControlActions) {
+private fun DevicesCard(snapshot: BudsSnapshot, actions: EarbudControlActions) {
+    val devices = snapshot.devices
     var confirmDisconnect by remember { mutableStateOf<MultipointState.Entry?>(null) }
     val other = devices.devices.firstOrNull { it.isConnected && !it.isHost }
+    val otherName = other?.name?.ifEmpty { null } ?: stringResource(R.string.audio_only_other_device_lower)
     Card(R.string.devices_title, R.string.devices_summary) {
         if (devices.devices.isEmpty()) {
             ListItem(headlineContent = { Text(stringResource(R.string.devices_loading)) }, colors = rowColors)
@@ -123,7 +130,19 @@ private fun DevicesCard(devices: MultipointState, actions: EarbudControlActions)
                             else -> R.string.device_not_connected
                         },
                     )
-                    Text(if (device.isHost) stringResource(R.string.device_this_phone) + " · " + status else status)
+                    Column {
+                        Text(if (device.isHost) stringResource(R.string.device_this_phone) + " · " + status else status)
+                        // Moving the controls never touches the audio links; Disconnect stays apart.
+                        when {
+                            device.isHost && snapshot.controlsHere -> Text(stringResource(R.string.controls_here))
+                            device.isHost -> TextButton(onClick = actions.takeControl, contentPadding = PaddingValues(0.dp)) {
+                                Text(stringResource(R.string.action_move_controls_here))
+                            }
+                            device.isConnected && snapshot.controlsHere -> TextButton(onClick = actions.giveControl, contentPadding = PaddingValues(0.dp)) {
+                                Text(stringResource(R.string.action_give_controls, device.name.ifEmpty { stringResource(R.string.device_unnamed) }))
+                            }
+                        }
+                    }
                 },
                 trailingContent = {
                     when {
@@ -146,6 +165,14 @@ private fun DevicesCard(devices: MultipointState, actions: EarbudControlActions)
             ) {
                 Text(stringResource(R.string.switch_audio_to, target.name.ifEmpty { stringResource(R.string.device_unnamed) }))
             }
+        }
+        if (other != null) {
+            Text(
+                stringResource(if (snapshot.handedOff) R.string.devices_controls_given else R.string.devices_controls_summary, otherName),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
         }
         if (devices.devices.isNotEmpty() && !devices.hostKnown) {
             Text(

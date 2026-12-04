@@ -178,4 +178,40 @@ final class ControlSessionTests: XCTestCase {
         mac.apply(mac.session.userAction(at: 42), buds)
         XCTAssertEqual(buds.holder, "mac")
     }
+
+    // MARK: Giving the controls to another device
+
+    func testGivingTheControlsAwayLetsGoAtOnceEvenWithTheWindowOpen() {
+        let buds = Earbuds()
+        var mac = Device("mac"), phone = Device("phone")
+        mac.apply(mac.session.uiOpened(at: 0), buds)
+        mac.apply(mac.session.handOff(at: 5), buds)
+        XCTAssertNil(buds.holder, "let go although the Settings window is open")
+        XCTAssertTrue(mac.session.handedOff)
+        XCTAssertNil(mac.session.uiOpened(at: 6), "opening the panel does not take them back")
+        XCTAssertNil(mac.session.linkUp(at: 7), "nor the earbuds reconnecting")
+        phone.apply(phone.session.uiOpened(at: 20), buds)
+        XCTAssertEqual(buds.holder, "phone", "the phone takes them on its next use")
+        mac.apply(mac.session.userAction(at: 30), buds)
+        XCTAssertEqual(mac.session.control, .elsewhere, "Move controls here while the phone app is open")
+        XCTAssertFalse(mac.session.handedOff)
+    }
+
+    func testMoveControlsHereAfterGivingThemAway() {
+        let buds = Earbuds()
+        var mac = Device("mac")
+        mac.apply(mac.session.uiOpened(at: 0), buds)
+        mac.apply(mac.session.handOff(at: 1), buds)
+        mac.apply(mac.session.userAction(at: 2), buds)
+        XCTAssertEqual(buds.holder, "mac")
+        XCTAssertNil(mac.session.tick(at: 100), "held again while the window is open")
+    }
+
+    func testTheLinkGoingDownForgetsAHandOff() {
+        var s = ControlSession()
+        _ = s.handOff(at: 0)
+        s.linkDown()
+        XCTAssertFalse(s.handedOff)
+        XCTAssertEqual(s.linkUp(at: 1), .open)
+    }
 }

@@ -58,9 +58,19 @@ expose "set listening mode" and "battery" to Shortcuts.
 9. The panel uses one type scale: one size for row titles, one for section
    headers, one for secondary text; row titles do not wrap.
 10. Recovery after the control channel fails follows
-    adr/0016-bounded-control-channel-recovery.md: the app reconnects only the
-    controls on its own, a bounded number of times, and resets the Bluetooth
-    link only when the user presses "Reconnect earbuds".
+    adr/0019-control-handover-between-devices.md: no automatic reopens, and
+    the Bluetooth link is reset only when the user presses "Reconnect
+    earbuds".
+11. The menu bar item behaves like the system's Sound and Bluetooth extras:
+    it is highlighted exactly while the panel is open (first click: open and
+    highlighted; second click, a click outside or Esc: closed and not
+    highlighted), and the highlight never depends on the mouse tracking of
+    the click itself.
+12. A click always opens the panel, in every state. A state without
+    controls (not connected, controls on another device) draws the icon
+    dimmed but never disabled, and the panel says what to do: not connected
+    shows "Open the case near this Mac, or press Connect." and a Connect
+    button.
 
 ## Out of scope
 
@@ -86,6 +96,7 @@ expose "set listening mode" and "battery" to Shortcuts.
 | 2026-12-03 | r3 | claude (worker) | 0.2.2 feedback: a second click on the item closes the panel (criterion 7); right-click menu (criterion 8); type scale (criterion 9). |
 | 2026-12-04 | r4 | claude (worker) | 0.5.0 field bug: automatic link resets looped and made the earbuds connect and disconnect; bounded automatic recovery (criterion 10). |
 | 2026-12-04 | r5 | claude (worker) | Criterion 10 defers to ADR 0016: no automatic link reset at all; two reconnect buttons. |
+| 2026-12-04 | r6 | claude (worker) | 0.7.0 feedback: criterion 10 follows ADR 0019; highlight tied to the panel (11); a click always opens the panel, dimmed but clickable when not connected (12). |
 
 ## Approvals
 

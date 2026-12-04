@@ -30,6 +30,7 @@ import io.github.micheledg.openbuds.R
 import io.github.micheledg.openbuds.bluetooth.AudioLink
 import io.github.micheledg.openbuds.bluetooth.BudsConnection
 import io.github.micheledg.openbuds.bluetooth.Earbuds
+import io.github.micheledg.openbuds.bluetooth.LinkChange
 import io.github.micheledg.openbuds.model.CallTransparency
 import io.github.micheledg.openbuds.model.CaseResume
 import io.github.micheledg.openbuds.model.ControlLiveness
@@ -131,6 +132,9 @@ object BudsController {
                 maybeShowConnectSheet(snapshot)
             }
         }
+        // Every screen follows the audio link at once, whoever brought it up or down: a Connect
+        // whose first attempt failed while the link was still coming up ends as Connected.
+        AudioLink.watchLink(app, matches = Earbuds::looksSupported) { linked, change -> scope.launch { linkChanged(linked, change) } }
         scope.launch {
             AppSettings.settings.map { it.transparencyDuringCalls }.distinctUntilChanged().collect { watchCalls(it && device != null) }
         }
@@ -158,6 +162,17 @@ object BudsController {
         scope.launch {
             if (connection != null) requestState()
             apply(session.userAction(now()))
+        }
+    }
+
+    private fun linkChanged(linked: BluetoothDevice, change: LinkChange) {
+        when (change) {
+            LinkChange.Up -> apply(session.linkUp(now()))
+            LinkChange.Down -> {
+                AudioLink.init(app)
+                // One profile can drop while the other stays; the channel's own close covers an open channel.
+                if (connection == null && !opening && !AudioLink.isUp(linked)) disconnect()
+            }
         }
     }
 
@@ -299,7 +314,8 @@ object BudsController {
             otherDevice = otherDeviceName,
             taking = session.takingControl,
             stillElsewhere = session.refusedAfterUserAsked,
-            here = connection != null,
+            here = connection != null && session.control == ControlSession.Control.Held,
+            handedOff = session.handedOff,
         )
     }
 
@@ -435,6 +451,7 @@ object BudsController {
         // Another device has the controls now, or the channel dropped: no reopen.
         closeChannel()
         session.lost()
+        BudsRepository.clearDevices()
         pendingActions.clear()
         BudsRepository.clearState()
         BudsRepository.setAudioBattery(AudioLink.batteryLevel(ended))
@@ -450,7 +467,7 @@ object BudsController {
         refreshJob?.cancel()
         devicesJob?.cancel()
         findJob?.cancel()
-        BudsRepository.clearDevices()
+        BudsRepository.setFinding(null)
         watchScreen(false)
         connection?.close()
         connection = null
@@ -482,6 +499,7 @@ object BudsController {
         tickJob?.cancel()
         opening = false
         closeChannel()
+        BudsRepository.clearDevices()
         session.linkDown()
         pendingActions.clear()
         BudsRepository.setAudioBattery(null)
@@ -518,6 +536,7 @@ object BudsController {
      * another device shows too.
      */
     fun setWearingDetection(enabled: Boolean) {
+        if (!hasControls) return whenControlled { setWearingDetection(enabled) }
         val conn = connection ?: return
         val state = BudsRepository.snapshot.value.state
         if (!WritePolicy.canSetWearingDetection(state) || state?.wearingDetection == enabled) return
@@ -547,9 +566,32 @@ object BudsController {
 
     // Earbud settings, devices and find earbuds (adr/0012-earbud-settings-beyond-listening-mode.md).
 
-    /** A verified model, connected, with settings writes enabled. */
+    /**
+     * A verified model, connected, with settings writes enabled. True while the controls are free
+     * too: an action takes them first.
+     */
     val canChangeSettings: Boolean
-        get() = connection != null && connectedProfile().support == SupportStatus.Verified && WritePolicy.settingsWritesEnabled
+        get() = canChangeSettings(BudsRepository.snapshot.value)
+
+    /** The same, from a snapshot, so a screen follows it without a stale read. */
+    fun canChangeSettings(snapshot: BudsSnapshot): Boolean =
+        snapshot.status == LinkStatus.Connected && (snapshot.profile ?: DeviceProfile.unknown()).support == SupportStatus.Verified &&
+            WritePolicy.settingsWritesEnabled
+
+    /** The channel is open here and the state has been read since. */
+    private val hasControls: Boolean get() = connection != null && freshState
+
+    /**
+     * "Give controls to <device>": lets the channel go at once and keeps it away until the user
+     * acts here. The other device takes it when OpenBuds is opened or used there; the earbuds
+     * cannot hand it over themselves.
+     */
+    fun giveControl() {
+        scope.launch {
+            Log.i(TAG, "controls given to the other device")
+            apply(session.handOff(now()))
+        }
+    }
 
     private fun send(packet: Packet, what: String) {
         val conn = connection ?: return
@@ -564,6 +606,7 @@ object BudsController {
 
     /** Sends one setting; the controls follow the state read back afterwards. Game mode may restart the link. */
     fun apply(write: SettingsWrite) {
+        if (!hasControls) return whenControlled { apply(write) }
         if (!canChangeSettings) return
         send(write.packet(), "settings write")
         scheduleRefresh()
@@ -574,6 +617,7 @@ object BudsController {
      * while this phone's own entry cannot be told apart.
      */
     fun setDevice(entry: MultipointState.Entry, connected: Boolean) {
+        if (!hasControls) return whenControlled { setDevice(entry, connected) }
         val devices = BudsRepository.snapshot.value.devices
         if (!canChangeSettings || entry.isHost || entry.isConnected == connected) return
         if (!connected && !devices.hostKnown) return
@@ -649,6 +693,7 @@ object BudsController {
 
     /** Plays the find sound until [stopFinding], a bud goes in an ear, or a minute passes. */
     fun startFinding(target: FindTarget) {
+        if (!hasControls) return whenControlled { startFinding(target) }
         if (!canChangeSettings || !(target.left || target.right)) return
         findJob?.cancel()
         BudsRepository.setFinding(target)

@@ -139,11 +139,18 @@ state). The menu now:
 
 ## Menu bar icon
 
+The item works like the system's Sound and Bluetooth extras: the first click
+opens the panel and the item stays highlighted while it is open; a second
+click, a click outside or Esc closes it and clears the highlight. Dimmed
+states are drawn at half opacity, never as a disabled button, so a click
+always opens the panel. `StatusItemLook` holds these rules, with tests.
+
 The icon says where the earbuds are, as far as the protocol tells us:
 
 | State | Symbol | How we know | Confidence |
 |---|---|---|---|
-| Not connected (case closed, out of range, or not connected to this Mac) | `earbuds.case`, dimmed | no control channel | confirmed |
+| Not connected (case closed, out of range, or not connected to this Mac) | `earbuds.case`, dimmed | no audio link to this Mac | confirmed |
+| Connected, controls on another device | `earbuds`, dimmed | the earbuds refused the control channel | confirmed |
 | Connected, both buds in the case | `earbuds.case.fill` | no bud reports a battery (`ff` in the state entries and in the `01 03` push) | confirmed: `ff` while a bud sits in the case |
 | Only the left bud out | `earbud.left` | only the left battery is present | confirmed |
 | Only the right bud out | `earbud.right` | only the right battery is present | confirmed |

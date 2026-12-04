@@ -105,6 +105,30 @@ state matrix, with the text, icon and allowed retries per cell, is in
    audio link up as a refusal; other failures keep their error text.
 10. Both apps implement the rules in `ControlSession` with the same unit
     tests, including control moving between two simulated devices.
+11. The Devices list on both apps moves the controls without touching any
+    audio link: "Move controls here" on this device's row when the controls
+    are not here, "Controls here" when they are, and "Give controls to
+    <device>" on the other connected device's row while they are here.
+    Disconnect stays a separate button. Giving the controls away lets the
+    channel go at once, even with the app open, and nothing but a user
+    action here takes it back (not the app opening, not the earbuds
+    connecting). The list says the limit plainly: the other device takes the
+    controls the next time OpenBuds is opened or used there; until then
+    nobody holds them. The main screen and panel say where the controls
+    went and offer "Move controls here".
+12. Every screen follows the audio link as it changes, whoever caused it:
+    Android listens to the A2DP and hands-free connection broadcasts (no
+    polling), so a Connect whose first attempt failed while the link was
+    still coming up ends as Connected without a second tap; a link that goes
+    down shows Not connected at once. macOS clears an error when the link
+    comes up.
+13. Only actions that do something in the current state are offered, with
+    the same names on both apps: Connect (not connected), Try again (after
+    an error), Take control here (controls elsewhere), Move controls here
+    (controls given away), Reconnect earbuds only with the audio link up
+    (after an error on macOS, or after Take control here was refused
+    again). Tested by `StatusActionsTest` (Android) and `PanelActionsTests`
+    (macOS).
 
 ## Out of scope
 
@@ -113,6 +137,10 @@ state matrix, with the text, icon and allowed retries per cell, is in
   either, so an app in audio only cannot see the channel come free; it
   tries again on the next trigger.
 - Moving the channel by multipoint commands; those need the channel.
+- A cross-device nudge for "Give controls": the apps share no channel
+  (no account, no server, no local network pairing), and the earbuds send
+  nothing to a device without the control channel. The other device
+  takes the controls on its next trigger.
 - Background polling of any kind (adr/0010 and adr/0018 rules stand).
 
 ## Open questions
@@ -133,6 +161,7 @@ state matrix, with the text, icon and allowed retries per cell, is in
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-04 | r1 | claude (worker) | Initial draft, after the one-channel field test. |
+| 2026-12-04 | r2 | claude (worker) | 0.7.0/0.8.0 feedback: move controls without disconnecting (11), screens follow the audio link (12), only actions that act (13). |
 
 ## Approvals
 

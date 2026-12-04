@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.micheledg.openbuds.service.BudsController
-import io.github.micheledg.openbuds.service.LinkStatus
 import io.github.micheledg.openbuds.service.BudsRepository
 import io.github.micheledg.openbuds.service.Presence
 import io.github.micheledg.openbuds.service.StatusNotifier
@@ -213,8 +212,11 @@ class MainActivity : ComponentActivity() {
                                     context.startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
                                 }
                             },
+                            takeControl = { withPermissions { BudsController.connectOrRefresh(context) } },
+                            giveControl = BudsController::giveControl,
                         ),
-                        canChangeSettings = snapshot.status == LinkStatus.Connected && BudsController.canChangeSettings,
+                        // From the snapshot, so the controls appear and go with the state, never stale.
+                        canChangeSettings = BudsController.canChangeSettings(snapshot),
                         openSettings = { onSettings = true },
                         openUrl = ::openUrl,
                         dismissUpdate = { Updates.dismiss(context, it) },

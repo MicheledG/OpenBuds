@@ -29,6 +29,10 @@ public struct PanelModel: Equatable {
     public var permissionNeeded: String?
     /// The other connected device's name when the audio can be switched to it.
     public var switchTarget: String?
+    /// The Mac's audio link to the earbuds is up (offers Reconnect earbuds after an error).
+    public var linkUp = false
+    /// The user gave the controls away: the name of the device that may take them.
+    public var handedOffTo: String??
 
     public init(
         deviceName: String = "soundcore Liberty Buds 2",
@@ -59,6 +63,7 @@ public struct PanelModel: Equatable {
     public var showsRecoveryActions: Bool {
         switch connection {
         case .failed, .audioOnly: return true
+        case .connected: return handedOffTo != nil
         default: return false
         }
     }

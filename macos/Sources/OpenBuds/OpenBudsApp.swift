@@ -146,7 +146,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
                 self.shownPresence = presence
                 self.presenceChanged(presence)
                 button.image = NSImage(systemSymbolName: presence.symbolName, accessibilityDescription: description)
-                button.appearsDisabled = !presence.isConnected
+                self.syncButton()
             }
             if button.toolTip != description { button.toolTip = description }
         }
@@ -181,7 +181,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         resizePanel(to: panel.contentView?.fittingSize ?? NSSize(width: 300, height: 200))
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
-        statusItem.button?.highlight(true)
+        syncButton()
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated { self?.closePanel(fromOutside: true) }
         }
@@ -205,10 +205,31 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         guard panel.isVisible else { return }
         if fromOutside { clicks.closedFromOutside(at: Date()) } else { clicks.reset() }
         panel.orderOut(nil)
-        statusItem.button?.highlight(false)
+        syncButton()
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
         outsideClickMonitor = nil
         updateUIShown()
+    }
+
+    /// Like the system's menu bar extras: the item stays highlighted exactly
+    /// while the panel is open, and a state without controls is drawn
+    /// dimmed but stays clickable (no `appearsDisabled`). The click arrives on
+    /// mouse down inside the button's own tracking, which resets the
+    /// highlight on mouse up; the highlight is set again once that tracking
+    /// is over (the default run loop mode does not run during it).
+    private func syncButton() {
+        applyButtonLook()
+        RunLoop.main.perform(inModes: [.default]) { [weak self] in
+            MainActor.assumeIsolated { self?.applyButtonLook() }
+        }
+    }
+
+    private func applyButtonLook() {
+        guard let button = statusItem.button else { return }
+        let look = StatusItemLook(presence: controller.presence, panelOpen: panel.isVisible)
+        if button.isHighlighted != look.highlighted { button.highlight(look.highlighted) }
+        if button.appearsDisabled { button.appearsDisabled = false }
+        button.alphaValue = look.alpha
     }
 
     /// Keeps the panel's top edge just under the menu bar item and inside the screen.
@@ -600,7 +621,13 @@ struct EarbudControlsHost<Pane: View>: View {
 
     var body: some View {
         let connected = controller.status == .connected
-        pane(EarbudControls(
+        pane(controls(connected: connected))
+        .onAppear { controller.startWatchingDevices() }
+        .onDisappear { controller.stopWatchingDevices() }
+    }
+
+    private func controls(connected: Bool) -> EarbudControls {
+        var controls = EarbudControls(
             settings: connected ? controller.state?.settings : nil,
             devices: connected ? controller.multipoint.devices : [],
             hostKnown: controller.multipoint.hostKnown,
@@ -612,8 +639,11 @@ struct EarbudControlsHost<Pane: View>: View {
             setDevice: { controller.setDevice($0, connected: $1) },
             startFinding: { controller.startFinding($0) },
             stopFinding: { controller.stopFinding() }
-        ))
-        .onAppear { controller.startWatchingDevices() }
-        .onDisappear { controller.stopWatchingDevices() }
+        )
+        controls.controlsHere = controller.controlsHere
+        controls.handedOff = controller.session.handedOff
+        controls.takeControl = { controller.takeControl() }
+        controls.giveControl = { controller.giveControl() }
+        return controls
     }
 }
