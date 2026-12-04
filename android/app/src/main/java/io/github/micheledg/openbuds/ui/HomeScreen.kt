@@ -26,6 +26,7 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -190,7 +191,8 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, actions: Home
                     Spacer(Modifier.height(12.dp))
                     LoadingIndicator()
                 }
-                LinkStatus.Disconnected, LinkStatus.Failed, LinkStatus.AudioOnly -> {
+                LinkStatus.AudioOnly -> AudioOnlyPanel(snapshot, actions)
+                LinkStatus.Disconnected, LinkStatus.Failed -> {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         snapshot.error ?: stringResource(R.string.disconnected_hint),
@@ -199,15 +201,6 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, actions: Home
                         color = if (snapshot.error != null && snapshot.status == LinkStatus.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     val failed = snapshot.status != LinkStatus.Disconnected
-                    val audioBattery = snapshot.audioBattery
-                    if (snapshot.status == LinkStatus.AudioOnly && audioBattery != null) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            stringResource(R.string.audio_battery, audioBattery),
-                            style = MaterialTheme.typography.titleMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
                     if (failed) {
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -278,4 +271,53 @@ private fun Section(title: Int, content: @Composable () -> Unit) {
 @Composable
 private fun Hint(text: Int) {
     Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/**
+ * Audio plays here and another device has the controls: a calm, good state. "Take control
+ * here" moves them once the other device has let them go; Reconnect earbuds only after the
+ * earbuds refused the user's request. See adr/0019-control-handover-between-devices.md.
+ */
+@Composable
+private fun AudioOnlyPanel(snapshot: BudsSnapshot, actions: HomeActions) {
+    val context = LocalContext.current
+    Spacer(Modifier.height(12.dp))
+    Text(
+        Format.audioOnlyTitle(context, snapshot),
+        style = MaterialTheme.typography.titleMedium,
+        textAlign = TextAlign.Center,
+    )
+    snapshot.audioBattery?.let {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.audio_battery, it),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+    Text(
+        when {
+            snapshot.takingControl -> stringResource(R.string.taking_control)
+            snapshot.stillElsewhere -> stringResource(
+                R.string.audio_only_still_there,
+                snapshot.otherDevice ?: stringResource(R.string.audio_only_other_device),
+            )
+            else -> stringResource(R.string.audio_only_hint)
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.Center,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(16.dp))
+    FilledTonalButton(onClick = actions.connect, enabled = !snapshot.takingControl) {
+        Text(stringResource(R.string.action_take_control))
+    }
+    if (snapshot.stillElsewhere) {
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = actions.reconnectEarbuds) {
+            Text(stringResource(R.string.action_reconnect_earbuds))
+        }
+    }
 }

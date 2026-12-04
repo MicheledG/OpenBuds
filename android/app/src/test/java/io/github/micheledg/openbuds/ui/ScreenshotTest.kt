@@ -60,6 +60,7 @@ class ScreenshotTest {
     @Test fun homeFailed() = shoot("app_failed") { HomeScreen(Samples.failed, HomeActions()) }
 
     @Test fun homeAudioOnly() = shoot("app_audio_only") { HomeScreen(Samples.audioOnly, HomeActions()) }
+    @Test fun homeAudioOnlyStillThere() = shoot("app_audio_only_still_there") { HomeScreen(Samples.audioOnlyStillThere, HomeActions()) }
 
     @Test fun homeUpdateAvailable() = shoot("app_update_available") {
         HomeScreen(

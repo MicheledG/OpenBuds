@@ -84,7 +84,7 @@ public struct PanelView: View {
             IconCircle(symbol: model.presence.symbolName, active: model.presence.isConnected)
             VStack(alignment: .leading, spacing: 1) {
                 Text(model.statusText)
-                    .foregroundStyle(model.presence.isConnected ? .primary : .secondary)
+                    .foregroundStyle(model.presence.isConnected || model.presence == .audioOnly ? .primary : .secondary)
                 if let detail = detailText {
                     Text(detail)
                         .font(PanelFont.secondary)
@@ -105,7 +105,13 @@ public struct PanelView: View {
         case .connected:
             guard let date = model.lastUpdate else { return "Reading…" }
             return "Updated \(date.formatted(date: .omitted, time: .shortened))"
-        case .failed(let message), .audioOnly(let message): return message
+        case .failed(let message): return message
+        case .audioOnly(let holder, let taking, let stillThere):
+            if taking { return "Taking control…" }
+            if stillThere {
+                return "\(holder ?? "The other device") still has them. They move here once OpenBuds is closed there and its audio has stopped for a minute."
+            }
+            return "Audio plays here. Modes and battery are on that device for now."
         case .noEarbuds: return "Pair the earbuds in Bluetooth settings first."
         case .disconnected, .connecting: return nil
         }
@@ -142,14 +148,22 @@ public struct PanelView: View {
         }
     }
 
-    /// After an error: reconnect the controls first (no audio drop), then the
-    /// whole link, which only the user may start because audio drops.
+    /// Audio only: a calm "Take control here". After an error, or when the
+    /// earbuds refused again: the whole link too, which only the user may
+    /// reset because audio drops.
     private var recoveryActions: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button("Reconnect controls", action: actions.connect)
-                .help("Open the control channel again. Audio keeps playing.")
-            Button("Reconnect earbuds (audio drops briefly)", action: actions.reconnectEarbuds)
-                .help("Disconnect the earbuds from this Mac and connect them again.")
+            switch model.connection {
+            case .audioOnly(_, let taking, let stillThere):
+                Button("Take control here", action: actions.takeControl)
+                    .disabled(taking)
+                    .help("Move the earbuds' controls to this Mac. Audio keeps playing.")
+                if stillThere { reconnectEarbudsButton }
+            default:
+                Button("Try again", action: actions.connect)
+                    .help("Open the control channel again. Audio keeps playing.")
+                reconnectEarbudsButton
+            }
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
@@ -158,6 +172,11 @@ public struct PanelView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, PanelMetrics.inset)
         .padding(.bottom, 4)
+    }
+
+    private var reconnectEarbudsButton: some View {
+        Button("Reconnect earbuds (audio drops briefly)", action: actions.reconnectEarbuds)
+            .help("Disconnect the earbuds from this Mac and connect them again.")
     }
 
     // MARK: Battery

@@ -43,8 +43,10 @@ final class PanelSnapshotTests: XCTestCase {
             return m
         }()),
         ("disconnected", model(.disconnected, nil)),
-        ("audio-only", model(.audioOnly("The controls are on another device, or the control channel dropped. Audio keeps playing."), state(left: 90, right: 80, mode: .noiseCanceling))),
-        ("failed", model(.failed("Timed out while opening the control channel. Try Reconnect controls first. If the controls still do not connect, Reconnect earbuds."), nil)),
+        ("audio-only", model(.audioOnly(holder: "Pixel 11 Pro"), nil)),
+        ("audio-only-unknown-holder", model(.audioOnly(holder: nil), nil)),
+        ("audio-only-still-there", model(.audioOnly(holder: "Pixel 11 Pro", stillThere: true), nil)),
+        ("failed", model(.failed("The earbuds do not offer a control channel. Open System Settings > Bluetooth, click the info button next to the earbuds once, then retry."), nil)),
         ("not-paired", model(.noEarbuds, nil)),
     ]
 

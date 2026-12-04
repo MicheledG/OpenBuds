@@ -17,10 +17,17 @@ final class BudsController: NSObject, ObservableObject {
         case connecting
         case connected
         case failed(String)
-        /// The audio link is up, the controls are not (another device has
-        /// them, or the channel dropped). See adr/0018-controls-lost-shows-audio-only.md.
-        case audioOnly(String)
+        /// The audio link is up and another device holds the controls: the
+        /// earbuds serve one control channel at a time. A good state, not an
+        /// error. See adr/0019-control-handover-between-devices.md.
+        case audioOnly
     }
+
+    /// Who holds the control channel and when this Mac takes it or lets it go.
+    @Published private(set) var session = ControlSession()
+    /// The other connected device from the last device list read here, when
+    /// exactly one: "controls on <name>". In memory only, never logged.
+    @Published private(set) var otherDeviceName: String?
 
     @Published private(set) var status: Status = .noEarbuds
     @Published private(set) var state: BudsState?
@@ -42,15 +49,13 @@ final class BudsController: NSObject, ObservableObject {
     private var disconnectNotification: IOBluetoothUserNotification?
     private var pollTimer: Timer?
     private var retryWork: DispatchWorkItem?
-    /// Bounds what the app retries on its own after a failed open: a few
-    /// reopens of the control channel only, then it waits for the user. The
-    /// Bluetooth link is reset only by `reconnectEarbuds()`, from the user.
-    private var recovery = ControlRecovery()
+    private var tickWork: DispatchWorkItem?
+    /// Actions that need the channel, run once it is open and the state is read.
+    private var pendingActions: [() -> Void] = []
     /// Every send must be answered; silence means the controls are lost.
     private var liveness = ControlLiveness()
     private var livenessWork: DispatchWorkItem?
-    private static let controlsLostMessage =
-        "The controls are on another device, or the control channel dropped. Audio keeps playing."
+    private static var now: Double { Date().timeIntervalSinceReferenceDate }
 
     /// The earbuds may not push changes on their own; read the state this often.
     private let pollInterval: TimeInterval = 60
@@ -99,7 +104,9 @@ final class BudsController: NSObject, ObservableObject {
         case .connecting: connection = .connecting
         case .connected: connection = .connected
         case .failed(let message): connection = .failed(message)
-        case .audioOnly(let message): connection = .audioOnly(message)
+        case .audioOnly:
+            connection = .audioOnly(holder: otherDeviceName, taking: session.takingControl,
+                                    stillThere: session.refusedAfterUserAsked)
         }
         return PanelModel(deviceName: deviceName, connection: connection, state: state, lastUpdate: lastUpdate,
                           isRefreshing: isRefreshing, availability: availability)
@@ -141,8 +148,11 @@ final class BudsController: NSObject, ObservableObject {
     }
 
     func refresh() {
-        if connection?.isOpen == true {
-            isRefreshing = true
+        guard connection?.isOpen == true else {
+            takeControl()
+            return
+        }
+        isRefreshing = true
             let timeout = DispatchWorkItem { [weak self] in
                 MainActor.assumeIsolated { self?.isRefreshing = false }
             }
@@ -150,10 +160,113 @@ final class BudsController: NSObject, ObservableObject {
             refreshTimeout = timeout
             DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: timeout)
             requestState()
-        } else if connection == nil {
-            recovery.userRequested()
-            attachToConnectedEarbuds()
+    }
+
+    // MARK: Control hand-over (adr/0019-control-handover-between-devices.md)
+
+    /// The menu panel or the Settings window opened: take the controls once.
+    func uiOpened() { apply(session.uiOpened(at: Self.now)) }
+
+    /// It closed: the controls go after a short linger.
+    func uiClosed() {
+        session.uiClosed(at: Self.now)
+        scheduleTick()
+    }
+
+    /// "Take control here", Refresh, or any control used while the channel is not here.
+    func takeControl() {
+        guard linkedDevice() != nil else {
+            connect()
+            return
         }
+        apply(session.userAction(at: Self.now))
+    }
+
+    /// A call started or ended here (with Transparency during calls on): the
+    /// controls stay while it lasts.
+    func callChanged(active: Bool) {
+        session.callChanged(active: active, at: Self.now)
+        scheduleTick()
+    }
+
+    /// Audio playing here through the earbuds (with Resume from the case on):
+    /// the controls stay while it plays and for a minute after.
+    func playbackChanged(playing: Bool) {
+        session.playbackChanged(playing: playing, at: Self.now)
+        scheduleTick()
+    }
+
+    /// Runs `action` with the channel open and the state read; takes the
+    /// channel first when it is not here.
+    private func whenControlled(_ action: @escaping () -> Void) {
+        if connection?.isOpen == true, reported != nil {
+            action()
+            apply(session.userAction(at: Self.now))
+            return
+        }
+        pendingActions.append(action)
+        apply(session.userAction(at: Self.now))
+    }
+
+    private func runPendingActions() {
+        guard connection?.isOpen == true, reported != nil, !pendingActions.isEmpty else { return }
+        let actions = pendingActions
+        pendingActions = []
+        actions.forEach { $0() }
+    }
+
+    private func apply(_ effect: ControlSession.Effect?) {
+        switch effect {
+        case .open?:
+            guard let device = linkedDevice() else {
+                session.linkDown()
+                pendingActions = []
+                status = Earbuds.pairedCandidates().isEmpty ? .noEarbuds : .disconnected
+                return
+            }
+            open(device)
+        case .close?:
+            release()
+        case nil:
+            break
+        }
+        scheduleTick()
+    }
+
+    private func scheduleTick() {
+        tickWork?.cancel()
+        tickWork = nil
+        guard let at = session.nextTick(at: Self.now) else { return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.tickWork = nil
+                self.apply(self.session.tick(at: Self.now))
+            }
+        }
+        tickWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.05, at - Self.now), execute: work)
+    }
+
+    /// Lets the channel go so another device can take it. The menu keeps the
+    /// last state read and shows Connected: the controls are free.
+    private func release() {
+        guard connection != nil else { return }
+        stopFinding()
+        connection?.close()
+        stopChannelWork()
+        connection = nil
+        if let device = linkedDevice() {
+            status = .connected
+            watchDisconnect(device)
+        } else {
+            linkEnded()
+        }
+    }
+
+    /// The connected earbuds, if the Mac's link to them is up.
+    private func linkedDevice() -> IOBluetoothDevice? {
+        Earbuds.pairedCandidates().first { $0.isConnected() && Earbuds.controlChannelID($0) != nil }
     }
 
     /// A mode picked in the menu.
@@ -170,10 +283,9 @@ final class BudsController: NSObject, ObservableObject {
             return
         }
         if device.isConnected() {
-            refresh()
+            takeControl()
             return
         }
-        recovery.userRequested()
         status = .connecting
         if device.openConnection(self) != kIOReturnSuccess {
             status = .failed("Could not connect to the earbuds. Take them out of the case and try again.")
@@ -188,11 +300,12 @@ final class BudsController: NSObject, ObservableObject {
             connect()
             return
         }
-        recovery.userRequested()
         if connection != nil {
             connection?.close()
-            channelClosed()
+            stopChannelWork()
+            connection = nil
         }
+        _ = session.userAction(at: Self.now)
         open(device, resetLink: true)
     }
 
@@ -203,13 +316,17 @@ final class BudsController: NSObject, ObservableObject {
     }
 
     func setMode(_ mode: ListeningMode) {
-        guard let modes = connectedModes else { return }
-        send(modes.with(mode: mode), from: modes)
+        whenControlled { [weak self] in
+            guard let self, let modes = self.connectedModes else { return }
+            self.send(modes.with(mode: mode), from: modes)
+        }
     }
 
     func setNoiseCancelingLevel(_ level: Int) {
-        guard let modes = connectedModes else { return }
-        send(modes.with(noiseCancelingLevel: level), from: modes)
+        whenControlled { [weak self] in
+            guard let self, let modes = self.connectedModes else { return }
+            self.send(modes.with(noiseCancelingLevel: level), from: modes)
+        }
     }
 
     /// "Pause when removed". Does nothing until
@@ -317,11 +434,11 @@ final class BudsController: NSObject, ObservableObject {
     /// Closes this Mac's link to the earbuds, as the Bluetooth menu's
     /// Disconnect does. Another connected device keeps them.
     func disconnectThisMac() {
-        guard status == .connected || status == .connecting,
-              let device = Earbuds.pairedCandidates().first(where: { $0.isConnected() }) else { return }
+        guard let device = Earbuds.pairedCandidates().first(where: { $0.isConnected() }) else { return }
         stopFinding()
         connection?.close()
-        channelClosed()
+        stopChannelWork()
+        connection = nil
         _ = device.closeConnection()
     }
 
@@ -431,7 +548,8 @@ final class BudsController: NSObject, ObservableObject {
             status = .disconnected
             return
         }
-        open(device)
+        watchDisconnect(device)
+        apply(session.linkUp(at: Self.now))
     }
 
     /// Opens the control channel. `resetLink` first closes and reopens the
@@ -452,7 +570,9 @@ final class BudsController: NSObject, ObservableObject {
         case .allowed:
             break
         }
-        status = .connecting
+        // Keep the screen steady while the open runs: Connecting only when
+        // there is nothing else to show.
+        if status != .audioOnly, reported == nil { status = .connecting }
         let connection = RFCOMMConnection(device: device)
         let detected = Earbuds.profile(for: device)
         connection.profile = detected
@@ -471,6 +591,7 @@ final class BudsController: NSObject, ObservableObject {
                 self.channelEnded(device)
             }
         }
+        connection.onLog = { Log.control.debug("\($0, privacy: .public)") }
         connection.onSent = { [weak self] in
             MainActor.assumeIsolated { self?.watchAnswer(device) }
         }
@@ -483,10 +604,10 @@ final class BudsController: NSObject, ObservableObject {
         guard connection === self.connection else { return }
         switch result {
         case .success:
-            recovery.opened()
+            Log.control.notice("control channel open")
+            session.opened()
             status = .connected
-            disconnectNotification?.unregister()
-            disconnectNotification = device.register(forDisconnectNotification: self, selector: #selector(deviceDisconnected(_:device:)))
+            watchDisconnect(device)
             requestState()
             scheduleDevicesRefresh(after: [1])
             pollTimer?.invalidate()
@@ -494,25 +615,40 @@ final class BudsController: NSObject, ObservableObject {
                 MainActor.assumeIsolated { self?.requestState() }
             }
         case .failure(let error):
+            Log.control.notice("control channel not opened: \(error.description, privacy: .public)")
             self.connection = nil
-            if device.isConnected() {
-                enterAudioOnly(device, message: Self.failureMessage(error))
+            pendingActions = []
+            if device.isConnected(), Self.isRefusal(error) {
+                // Another device holds the one control channel. No retry:
+                // the next try is the user's, or the panel opening again.
+                session.refused()
+                status = .audioOnly
+                watchDisconnect(device)
+            } else if device.isConnected() {
+                session.refused()
+                status = .failed(Self.failureMessage(error))
+                watchDisconnect(device)
             } else {
+                linkEnded()
                 status = .failed(Self.failureMessage(error))
             }
-            // nil: no more automatic attempts; the menu's Connect button is next.
-            guard let delay = recovery.failed(), device.isConnected() else { return }
-            scheduleRetry(device, after: delay)
+        }
+        scheduleTick()
+    }
+
+    /// The earbuds turn the channel away while another device holds it; on
+    /// this Mac that arrives as a failed or unfinished open of the channel.
+    static func isRefusal(_ error: ConnectionError) -> Bool {
+        switch error {
+        case .openFailed(.channelStart, _), .openFailed(.channelOpen, _), .timedOut(.channelOpen): return true
+        default: return false
         }
     }
 
     /// The error under the device name; the menu shows the two reconnect
     /// buttons below it.
     private static func failureMessage(_ error: ConnectionError) -> String {
-        if case .timedOut(.channelOpen) = error {
-            return "\(error.description) Try Reconnect controls first. If the controls still do not connect, Reconnect earbuds."
-        }
-        return ([error.description] + error.hints.prefix(1)).joined(separator: " ")
+        ([error.description] + error.hints.prefix(1)).joined(separator: " ")
     }
 
     private func scheduleRetry(_ device: IOBluetoothDevice, after delay: TimeInterval) {
@@ -549,7 +685,10 @@ final class BudsController: NSObject, ObservableObject {
                 var next = multipoint
                 _ = next.apply(packet, isHost: { [weak self] in self?.isHost($0, name: $1) ?? false })
                 // Kept even when unchanged on screen: a first page waits for the rest.
-                if next != multipoint { multipoint = next }
+                if next != multipoint {
+                    multipoint = next
+                    noteOtherDevice()
+                }
             }
             return
         }
@@ -591,6 +730,15 @@ final class BudsController: NSObject, ObservableObject {
         reported = next
         reportedAt = Date()
         schedulePublish()
+        runPendingActions()
+    }
+
+    /// Remembers the one other connected device, for "controls on <name>".
+    private func noteOtherDevice() {
+        guard multipoint.hostKnown else { return }
+        let others = multipoint.devices.filter { $0.isConnected && !$0.isHost }
+        let name = others.count == 1 && !others[0].name.isEmpty ? others[0].name : nil
+        if name != otherDeviceName { otherDeviceName = name }
     }
 
     private func schedulePublish() {
@@ -627,14 +775,25 @@ final class BudsController: NSObject, ObservableObject {
     /// The channel closed: audio only while the Mac still has the earbuds'
     /// audio link, disconnected otherwise.
     private func channelEnded(_ device: IOBluetoothDevice) {
-        channelClosed()
-        if device.isConnected() { enterAudioOnly(device, message: Self.controlsLostMessage) }
+        Log.control.notice("control channel lost")
+        stopChannelWork()
+        connection = nil
+        pendingActions = []
+        guard device.isConnected() else {
+            linkEnded()
+            return
+        }
+        // Another device has the controls now, or the channel dropped: no reopen.
+        session.lost()
+        reported = nil
+        state = nil
+        status = .audioOnly
+        watchDisconnect(device)
+        scheduleTick()
     }
 
-    /// No live values and no controls; "Reconnect controls" is the way back.
-    /// Follows the link, so the menu shows Not connected once audio ends too.
-    private func enterAudioOnly(_ device: IOBluetoothDevice, message: String) {
-        status = .audioOnly(message)
+    /// Follows the link, so the menu shows Not connected once audio ends.
+    private func watchDisconnect(_ device: IOBluetoothDevice) {
         disconnectNotification?.unregister()
         disconnectNotification = device.register(forDisconnectNotification: self, selector: #selector(deviceDisconnected(_:device:)))
     }
@@ -666,7 +825,22 @@ final class BudsController: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    private func channelClosed() {
+    /// The audio link is down: no channel, nothing held, Not connected.
+    private func linkEnded() {
+        connection?.close()
+        stopChannelWork()
+        connection = nil
+        pendingActions = []
+        session.linkDown()
+        tickWork?.cancel()
+        tickWork = nil
+        reported = nil
+        status = .disconnected
+    }
+
+    /// Stops everything that runs only while the channel is open. The last
+    /// state read stays on screen while the earbuds are connected.
+    private func stopChannelWork() {
         livenessWork?.cancel()
         livenessWork = nil
         liveness.received()
@@ -684,22 +858,25 @@ final class BudsController: NSObject, ObservableObject {
         finding = nil
         findStarted = nil
         multipoint = MultipointState()
-        reported = nil
-        connection = nil
-        status = .disconnected
     }
 
     @objc private func deviceConnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         guard connection == nil, Earbuds.controlChannelID(device) != nil else { return }
         // Give the audio profiles a moment before opening the control channel.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            MainActor.assumeIsolated { self?.open(device) }
+            MainActor.assumeIsolated {
+                guard let self, device.isConnected() else { return }
+                self.watchDisconnect(device)
+                if self.status == .disconnected || self.status == .noEarbuds || self.status == .connecting {
+                    self.status = .connected
+                }
+                self.apply(self.session.linkUp(at: Self.now))
+            }
         }
     }
 
     @objc private func deviceDisconnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         notification.unregister()
-        connection?.close()
-        channelClosed()
+        linkEnded()
     }
 }

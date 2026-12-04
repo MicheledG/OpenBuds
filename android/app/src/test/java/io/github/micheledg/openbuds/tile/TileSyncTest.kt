@@ -7,6 +7,7 @@ import android.content.Context
 import android.service.quicksettings.Tile
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.micheledg.openbuds.R
 import io.github.micheledg.openbuds.protocol.Battery
 import io.github.micheledg.openbuds.protocol.BudsState
 import io.github.micheledg.openbuds.protocol.DeviceProfile
@@ -47,6 +48,19 @@ class TileSyncTest {
         // The next onStartListening starts from the current state, not a cached one.
         sync.start(flow) { TileLook.of(context, it) }
         assertEquals("Noise cancelling", shown.last())
+    }
+
+    @Test
+    fun audioOnlyIsACalmOutlineOfTheSameEarbuds() {
+        val look = TileLook.of(
+            context,
+            BudsSnapshot(LinkStatus.AudioOnly, profile = DeviceProfile.LibertyBuds2, audioBattery = 70, otherDevice = "MacBook Pro"),
+        )
+        assertEquals(R.drawable.ic_state_both_outline, look.icon)
+        assertEquals(Tile.STATE_INACTIVE, look.state)
+        assertEquals("Controls on MacBook Pro · 70%", look.subtitle)
+        val unknown = TileLook.of(context, BudsSnapshot(LinkStatus.AudioOnly, profile = DeviceProfile.LibertyBuds2))
+        assertEquals("Controls on another device", unknown.subtitle)
     }
 
     @Test

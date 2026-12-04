@@ -7,9 +7,10 @@ public enum DevicePresence: Equatable, Sendable {
     /// No control channel: the case is closed, the buds are away, or the Mac
     /// is not connected. Case closed and out of range look the same to us.
     case disconnected
-    /// The Mac's audio link to the earbuds is up but the control channel is
-    /// not: another device has the controls, or the channel dropped. No live
-    /// values. See adr/0018-controls-lost-shows-audio-only.md.
+    /// The Mac's audio link to the earbuds is up and another device holds
+    /// the controls: a good state, shown with the same earbuds symbol as full
+    /// control, dimmed. No live values.
+    /// See adr/0019-control-handover-between-devices.md.
     case audioOnly
     /// Connected, but neither bud reports a battery level: both sit in the
     /// (open) case. The open lid itself is not observable.
@@ -38,7 +39,7 @@ public enum DevicePresence: Equatable, Sendable {
     public var symbolName: String {
         switch self {
         case .disconnected: return "earbuds.case"
-        case .audioOnly: return "headphones"
+        case .audioOnly: return "earbuds"
         case .inCase: return "earbuds.case.fill"
         case .leftOnly: return "earbud.left"
         case .rightOnly: return "earbud.right"
@@ -52,7 +53,7 @@ public enum DevicePresence: Equatable, Sendable {
     public var summary: String {
         switch self {
         case .disconnected: return "Not connected"
-        case .audioOnly: return "Connected for audio only"
+        case .audioOnly: return "Connected · controls on another device"
         case .inCase: return "In the case"
         case .leftOnly: return "Left earbud in use"
         case .rightOnly: return "Right earbud in use"

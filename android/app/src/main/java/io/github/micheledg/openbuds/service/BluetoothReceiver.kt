@@ -21,7 +21,7 @@ class BluetoothReceiver : BroadcastReceiver() {
             BluetoothDevice.ACTION_ACL_CONNECTED -> {
                 if (!BudsController.hasBluetoothPermission(context) || Presence.isSetUp(context)) return
                 val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
-                if (Earbuds.looksSupported(device)) BudsController.connectOrRefresh(context, byUser = false)
+                if (Earbuds.looksSupported(device)) BudsController.linkUp(context)
             }
         }
     }

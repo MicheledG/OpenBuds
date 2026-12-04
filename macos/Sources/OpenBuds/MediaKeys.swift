@@ -15,6 +15,8 @@ enum Log {
     /// Every step of resuming from the case; read with
     /// `log show --predicate 'subsystem == "io.github.micheledg.openbuds"' --last 10m`.
     static let resume = Logger(subsystem: subsystem, category: "resume")
+    /// Taking and releasing the control channel; never carries identifiers.
+    static let control = Logger(subsystem: subsystem, category: "control")
 }
 
 @MainActor

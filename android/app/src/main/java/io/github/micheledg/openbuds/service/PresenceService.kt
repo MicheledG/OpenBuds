@@ -43,7 +43,7 @@ class PresenceService : CompanionDeviceService() {
 
     private fun connected() {
         BudsController.presenceBound = true
-        BudsController.connect()
+        BudsController.linkUp(this)
     }
 
     companion object {

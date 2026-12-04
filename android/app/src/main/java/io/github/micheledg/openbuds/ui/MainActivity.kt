@@ -66,14 +66,23 @@ class MainActivity : ComponentActivity() {
         isVisible = true
         // A user who returns from system settings may have changed Live Updates or presence.
         systemRevision++
-        BudsController.refreshIfStale()
-        BudsController.onAppOpened()
         // The only trigger of the automatic update check: the app screen opening.
         lifecycleScope.launch { Updates.checkIfDue(this@MainActivity) }
     }
 
     private fun openUrl(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // The controls stay on this phone while the app is on screen, and go a moment after.
+        BudsController.uiVisible(this, true)
+    }
+
+    override fun onStop() {
+        BudsController.uiVisible(this, false)
+        super.onStop()
     }
 
     override fun onPause() {

@@ -17,9 +17,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * [AudioOnly]: the earbuds' audio link is up but the control channel is not
- * (another device has the controls, or the channel dropped). [Connected] means
- * the channel is open; the controls count as live once the earbuds answer.
+ * [AudioOnly]: the earbuds' audio link is up and another device holds the
+ * control channel (the earbuds serve one at a time): a good state, not an
+ * error. [Connected]: the audio link is up and the controls are here or free;
+ * the channel is open only while something here uses it
+ * (adr/0019-control-handover-between-devices.md).
  */
 enum class LinkStatus { Disconnected, Connecting, Connected, AudioOnly, Failed }
 
@@ -39,6 +41,14 @@ data class BudsSnapshot(
      * battery indicator), whoever has the controls. Shown only in [LinkStatus.AudioOnly].
      */
     val audioBattery: Int? = null,
+    /** The other connected device from the last device list read here, when exactly one (in memory only). */
+    val otherDevice: String? = null,
+    /** The user's "Take control here" is running. */
+    val takingControl: Boolean = false,
+    /** The user asked and the earbuds still refused. */
+    val stillElsewhere: Boolean = false,
+    /** The control channel is open on this phone. */
+    val controlsHere: Boolean = false,
 )
 
 /** The latest earbud state, shared by the service, the tile, the widget and the app screen. */
@@ -61,6 +71,12 @@ object BudsRepository {
     fun setAudioBattery(percent: Int?) = _snapshot.update { it.copy(audioBattery = percent) }
 
     fun setFinding(target: FindTarget?) = _snapshot.update { it.copy(finding = target) }
+
+    fun setControl(otherDevice: String?, taking: Boolean, stillElsewhere: Boolean, here: Boolean) =
+        _snapshot.update { it.copy(otherDevice = otherDevice, takingControl = taking, stillElsewhere = stillElsewhere, controlsHere = here) }
+
+    /** Another device has the controls: no values from here are live. */
+    fun clearState() = _snapshot.update { it.copy(state = null, updatedAt = null) }
 
     /** Forgets the device list and the find sound when the link closes. */
     fun clearDevices() = _snapshot.update { it.copy(devices = MultipointState(), finding = null) }

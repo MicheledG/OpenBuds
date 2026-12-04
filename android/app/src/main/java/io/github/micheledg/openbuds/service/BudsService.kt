@@ -22,9 +22,9 @@ class BudsService : LifecycleService() {
         super.onCreate()
         BudsController.init(this)
         lifecycleScope.launch {
-            // Stop once the channel closes or fails; the first value is the state at start.
-            BudsRepository.snapshot.drop(1).collect { snapshot ->
-                if (snapshot.status == LinkStatus.Disconnected || snapshot.status == LinkStatus.Failed || snapshot.status == LinkStatus.AudioOnly) stop()
+            // Stop once the channel is let go, refused or closed; the first value is the state at start.
+            BudsRepository.snapshot.drop(1).collect {
+                if (!BudsController.isOpen && !BudsController.opening) stop()
             }
         }
     }
@@ -51,7 +51,7 @@ class BudsService : LifecycleService() {
     override fun onDestroy() {
         StatusNotifier.hostedByForegroundService = false
         // Without a host the channel must not stay open in the background.
-        if (!BudsController.presenceBound) BudsController.disconnect()
+        if (!BudsController.presenceBound) BudsController.hostGone()
         super.onDestroy()
     }
 

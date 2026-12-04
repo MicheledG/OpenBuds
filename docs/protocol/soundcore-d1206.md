@@ -268,10 +268,12 @@ connected" from the flag alone: a device whose flag is `00` reads
 "Remembered", the host running the app counts as connected, and so does the
 active source from `0b 02`.
 
-The earbuds may answer only one control channel at a time: on 2026-12-04 the
-Android app kept its channel open while the Mac controlled the earbuds, and
-nothing it sent was answered. Not confirmed; the apps now treat an
-unanswered request as "controls lost" either way.
+The earbuds serve only one control channel at a time (confirmed 2026-12-04):
+while the phone held the channel, every open from the Mac was refused within
+about a second (RFCOMM connect result `0x391` in the macOS Bluetooth log)
+while audio kept playing; once the phone let go, the Mac's next open
+succeeded. The holder gets no signal that another device wants the channel.
+The apps therefore hold it only while it is used (docs/design/control-handover.md).
 
 No command sets the active source: the vendor app's command service (as
 read by PairFree), OpenSCQ30 and Gadgetbridge know only `0b 81` to `0b 85`.
