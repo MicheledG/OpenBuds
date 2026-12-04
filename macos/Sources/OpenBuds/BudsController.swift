@@ -39,11 +39,9 @@ final class BudsController: NSObject, ObservableObject {
     private var disconnectNotification: IOBluetoothUserNotification?
     private var pollTimer: Timer?
     private var retryWork: DispatchWorkItem?
-    private var failedAttempts = 0
-    private var lastOpenTimedOut = false
-
-    /// Waits before reopening after a failed open: 2 s, 5 s, 15 s, then every 60 s.
-    private let retryDelays: [TimeInterval] = [2, 5, 15, 60]
+    /// Bounds what the app retries on its own after a failed open: one link
+    /// reset at most, a few plain retries, then it waits for the user.
+    private var recovery = LinkRecovery()
 
     /// The earbuds may not push changes on their own; read the state this often.
     private let pollInterval: TimeInterval = 60
@@ -142,8 +140,8 @@ final class BudsController: NSObject, ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: timeout)
             requestState()
         } else if connection == nil {
-            failedAttempts = 0
-            attachToConnectedEarbuds()
+            recovery.userRequested()
+            attachToConnectedEarbuds(byUser: true)
         }
     }
 
@@ -164,6 +162,7 @@ final class BudsController: NSObject, ObservableObject {
             refresh()
             return
         }
+        recovery.userRequested()
         status = .connecting
         if device.openConnection(self) != kIOReturnSuccess {
             status = .failed("Could not connect to the earbuds. Take them out of the case and try again.")
@@ -380,7 +379,7 @@ final class BudsController: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    private func attachToConnectedEarbuds() {
+    private func attachToConnectedEarbuds(byUser: Bool = false) {
         let candidates = Earbuds.pairedCandidates().filter { Earbuds.controlChannelID($0) != nil || $0.isConnected() }
         guard let device = candidates.first else {
             status = .noEarbuds
@@ -390,10 +389,12 @@ final class BudsController: NSObject, ObservableObject {
             status = .disconnected
             return
         }
-        open(device)
+        open(device, byUser: byUser)
     }
 
-    private func open(_ device: IOBluetoothDevice) {
+    /// `byUser`: the user pressed Connect or Refresh, so the open may reset a
+    /// stuck link even after the automatic reset was spent.
+    private func open(_ device: IOBluetoothDevice, byUser: Bool = false) {
         guard connection == nil else { return }
         deviceAddress = device.addressString
         retryWork?.cancel()
@@ -421,9 +422,9 @@ final class BudsController: NSObject, ObservableObject {
         connection.onClose = { [weak self] in
             MainActor.assumeIsolated { self?.channelClosed() }
         }
-        // A channel that never finishes opening is unstuck by reconnecting the link once.
-        let resetLink = lastOpenTimedOut
-        lastOpenTimedOut = false
+        // A channel that never finishes opening is unstuck by reconnecting the
+        // link, which drops audio: at most once on the app's own initiative.
+        let resetLink = recovery.beginOpen(byUser: byUser)
         connection.open(resetLink: resetLink) { [weak self] result in
             MainActor.assumeIsolated { self?.opened(connection, device: device, result: result) }
         }
@@ -433,7 +434,7 @@ final class BudsController: NSObject, ObservableObject {
         guard connection === self.connection else { return }
         switch result {
         case .success:
-            failedAttempts = 0
+            recovery.opened()
             status = .connected
             disconnectNotification = device.register(forDisconnectNotification: self, selector: #selector(deviceDisconnected(_:device:)))
             requestState()
@@ -447,11 +448,11 @@ final class BudsController: NSObject, ObservableObject {
             }
         case .failure(let error):
             self.connection = nil
-            if case .timedOut(.channelOpen) = error { lastOpenTimedOut = true }
+            var timedOut = false
+            if case .timedOut(.channelOpen) = error { timedOut = true }
             status = .failed(([error.description] + error.hints.prefix(1)).joined(separator: " "))
-            guard device.isConnected() else { return }
-            let delay = retryDelays[min(failedAttempts, retryDelays.count - 1)]
-            failedAttempts += 1
+            // nil: no more automatic attempts; the menu's Connect button is next.
+            guard let delay = recovery.failed(timedOut: timedOut), device.isConnected() else { return }
             scheduleRetry(device, after: delay)
         }
     }
