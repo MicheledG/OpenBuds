@@ -56,7 +56,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class ConnectSheetActivity : ComponentActivity() {
-    @OptIn(ExperimentalMaterial3Api::class)
     override fun onStart() {
         super.onStart()
         BudsController.uiVisible(this, true)
@@ -67,6 +66,7 @@ class ConnectSheetActivity : ComponentActivity() {
         super.onStop()
     }
 
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
