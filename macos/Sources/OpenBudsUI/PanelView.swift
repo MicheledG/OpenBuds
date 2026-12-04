@@ -23,7 +23,7 @@ public struct PanelView: View {
                 .padding(.bottom, 6)
                 .accessibilityAddTraits(.isHeader)
             deviceRow
-            if case .failed = model.connection {
+            if model.showsRecoveryActions {
                 recoveryActions
             }
             if let name = model.permissionNeeded {
@@ -105,7 +105,7 @@ public struct PanelView: View {
         case .connected:
             guard let date = model.lastUpdate else { return "Reading…" }
             return "Updated \(date.formatted(date: .omitted, time: .shortened))"
-        case .failed(let message): return message
+        case .failed(let message), .audioOnly(let message): return message
         case .noEarbuds: return "Pair the earbuds in Bluetooth settings first."
         case .disconnected, .connecting: return nil
         }
@@ -125,7 +125,7 @@ public struct PanelView: View {
             .disabled(model.isRefreshing)
             .help("Read the earbuds' state again")
             .accessibilityLabel("Refresh")
-        case .failed:
+        case .failed, .audioOnly:
             EmptyView()
         case .disconnected:
             Button("Connect", action: actions.connect)

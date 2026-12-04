@@ -290,7 +290,11 @@ class MultipointState private constructor(
             } else {
                 MultipointState(
                     collected.map {
-                        Entry(it.address, it.name, it.isConnected, it.isConnected && it.address.contentEquals(activeAddress), isHost(it.address, it.name))
+                        // The flag is not "link up" (a connected phone read as 00 while dual
+                        // connected): this host is connected by definition, the active source too.
+                        val host = isHost(it.address, it.name)
+                        val playing = it.address.contentEquals(activeAddress)
+                        Entry(it.address, it.name, it.isConnected || host || playing, playing, host)
                     },
                     activeAddress,
                     emptyList(),
@@ -300,7 +304,10 @@ class MultipointState private constructor(
         Multipoint.ACTIVE_SOURCE -> if (packet.body.size == 7) {
             val active = if (packet.body[0].toInt() != 0) packet.body.copyOfRange(1, 7) else null
             MultipointState(
-                devices.map { Entry(it.address, it.name, it.isConnected, it.isConnected && it.address.contentEquals(active), it.isHost) },
+                devices.map {
+                    val playing = it.address.contentEquals(active)
+                    Entry(it.address, it.name, it.isConnected || playing, playing, it.isHost)
+                },
                 active,
                 pending,
             )

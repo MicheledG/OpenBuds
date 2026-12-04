@@ -80,6 +80,7 @@ object Format {
     @DrawableRes
     fun presenceIcon(presence: DevicePresence): Int = when (presence) {
         DevicePresence.Disconnected, DevicePresence.Connecting -> R.drawable.ic_state_disconnected
+        DevicePresence.AudioOnly -> R.drawable.ic_link_off
         DevicePresence.InCase -> R.drawable.ic_state_case_open
         DevicePresence.LeftOnly -> R.drawable.ic_state_left
         DevicePresence.RightOnly -> R.drawable.ic_state_right
@@ -90,6 +91,7 @@ object Format {
     fun presenceLabel(presence: DevicePresence): Int = when (presence) {
         DevicePresence.Disconnected -> R.string.status_disconnected
         DevicePresence.Connecting -> R.string.status_connecting
+        DevicePresence.AudioOnly -> R.string.presence_audio_only
         DevicePresence.InCase -> R.string.presence_in_case
         DevicePresence.LeftOnly -> R.string.presence_left
         DevicePresence.RightOnly -> R.string.presence_right
@@ -109,6 +111,8 @@ object Format {
         LinkStatus.Connected -> batteryLine(context, snapshot) ?: context.getString(R.string.status_reading)
         LinkStatus.Connecting -> context.getString(R.string.status_connecting)
         LinkStatus.Disconnected -> context.getString(R.string.status_disconnected)
+        LinkStatus.AudioOnly -> snapshot.audioBattery?.let { context.getString(R.string.presence_audio_only_battery, it) }
+            ?: context.getString(R.string.presence_audio_only)
         LinkStatus.Failed -> snapshot.error ?: context.getString(R.string.error_connect)
     }
 }

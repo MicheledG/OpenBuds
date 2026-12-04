@@ -76,7 +76,7 @@ class ConnectSheetActivity : ComponentActivity() {
                     close()
                 }
                 LaunchedEffect(snapshot.status) {
-                    if (snapshot.status == LinkStatus.Disconnected || snapshot.status == LinkStatus.Failed) close()
+                    if (snapshot.status == LinkStatus.Disconnected || snapshot.status == LinkStatus.Failed || snapshot.status == LinkStatus.AudioOnly) close()
                 }
                 ModalBottomSheet(
                     onDismissRequest = { finish() },

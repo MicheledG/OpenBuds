@@ -16,7 +16,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class LinkStatus { Disconnected, Connecting, Connected, Failed }
+/**
+ * [AudioOnly]: the earbuds' audio link is up but the control channel is not
+ * (another device has the controls, or the channel dropped). [Connected] means
+ * the channel is open; the controls count as live once the earbuds answer.
+ */
+enum class LinkStatus { Disconnected, Connecting, Connected, AudioOnly, Failed }
 
 data class BudsSnapshot(
     val status: LinkStatus = LinkStatus.Disconnected,
@@ -29,6 +34,11 @@ data class BudsSnapshot(
     val devices: MultipointState = MultipointState(),
     /** The buds playing the find sound, while it plays. */
     val finding: FindTarget? = null,
+    /**
+     * The one overall level Android reads over standard Bluetooth (hands-free
+     * battery indicator), whoever has the controls. Shown only in [LinkStatus.AudioOnly].
+     */
+    val audioBattery: Int? = null,
 )
 
 /** The latest earbud state, shared by the service, the tile, the widget and the app screen. */
@@ -47,6 +57,8 @@ object BudsRepository {
 
     /** Tells this phone's own entry in the device list apart; set on connect. */
     @Volatile var isHost: (ByteArray, String) -> Boolean = { _, _ -> false }
+
+    fun setAudioBattery(percent: Int?) = _snapshot.update { it.copy(audioBattery = percent) }
 
     fun setFinding(target: FindTarget?) = _snapshot.update { it.copy(finding = target) }
 

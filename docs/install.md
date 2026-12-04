@@ -40,9 +40,10 @@ With a computer: `adb install -r OpenBuds-X.Y.Z.apk`.
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Keep the connection while the earbuds are connected, when background presence is not set up. |
 | `REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE`, `REQUEST_COMPANION_RUN_IN_BACKGROUND`, `REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND` | Background presence: Android starts OpenBuds when the earbuds connect, without a permanent notification. |
 | `RECEIVE_BOOT_COMPLETED` | Connect to earbuds that are already connected after the phone restarts. |
+| `INTERNET` | The update check: when you open the app (at most every six hours) or tap Check for updates, it reads the list of OpenBuds releases on GitHub. Nothing else goes online and nothing runs in the background. |
 
-No access to notifications, accessibility, SMS, contacts, location,
-microphone or the internet. Pausing media during calls uses audio focus and
+No access to notifications, accessibility, SMS, contacts, location or the
+microphone. The only network request is the update check above. Pausing media during calls uses audio focus and
 resuming uses the play media key; neither needs a permission.
 
 ### Android developer verification

@@ -50,13 +50,18 @@ import androidx.compose.ui.unit.dp
 import io.github.micheledg.openbuds.R
 import io.github.micheledg.openbuds.model.LiveUpdatePolicy
 import io.github.micheledg.openbuds.model.TileBehaviour
+import io.github.micheledg.openbuds.settings.CheckResult
 import io.github.micheledg.openbuds.settings.Settings
+import io.github.micheledg.openbuds.settings.UpdateState
 
 class SettingsActions(
     val back: () -> Unit = {},
     val setPresence: (Boolean) -> Unit = {},
     val change: ((Settings) -> Settings) -> Unit = {},
     val openLiveUpdateSettings: () -> Unit = {},
+    val checkForUpdates: () -> Unit = {},
+    /** Opens a URL in the browser: the update's APK download. */
+    val openUrl: (String) -> Unit = {},
 )
 
 /** What Settings shows that is not a stored preference. */
@@ -68,7 +73,13 @@ data class SystemStatus(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SettingsScreen(settings: Settings, system: SystemStatus, actions: SettingsActions, modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    settings: Settings,
+    system: SystemStatus,
+    actions: SettingsActions,
+    modifier: Modifier = Modifier,
+    updates: UpdateState = UpdateState(),
+) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -159,6 +170,38 @@ fun SettingsScreen(settings: Settings, system: SystemStatus, actions: SettingsAc
                         R.drawable.ic_play, R.string.setting_resume_from_case, R.string.setting_resume_from_case_summary,
                         checked = settings.resumeFromCase, enabled = true,
                     ) { on -> actions.change { it.copy(resumeFromCase = on) } }
+                }
+            }
+            item { UpdatesGroup(updates, actions) }
+        }
+    }
+}
+
+/** Installed and latest version, the last check's result, and the manual check. */
+@Composable
+private fun UpdatesGroup(updates: UpdateState, actions: SettingsActions) {
+    val latest = updates.latest
+    val result = when (updates.result) {
+        CheckResult.Checking -> stringResource(R.string.update_result_checking)
+        CheckResult.UpToDate -> stringResource(R.string.update_result_up_to_date, latest?.version ?: updates.installed)
+        CheckResult.Available -> stringResource(R.string.update_result_available, latest?.version.orEmpty())
+        CheckResult.RateLimited -> stringResource(R.string.update_result_rate_limited)
+        CheckResult.Offline -> stringResource(R.string.update_result_offline)
+        CheckResult.None -> latest?.let { stringResource(R.string.update_last_known, it.version) } ?: stringResource(R.string.update_result_none)
+    }
+    Group(R.string.settings_updates) {
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.update_installed, updates.installed.ifEmpty { "?" })) },
+            supportingContent = { Text(result) },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        )
+        Row(modifier = Modifier.padding(horizontal = 4.dp)) {
+            TextButton(onClick = actions.checkForUpdates, enabled = updates.result != CheckResult.Checking) {
+                Text(stringResource(R.string.update_check))
+            }
+            if (latest != null && updates.isAvailable) {
+                TextButton(onClick = { actions.openUrl(latest.downloadUrl) }) {
+                    Text(stringResource(R.string.update_download_version, latest.version))
                 }
             }
         }

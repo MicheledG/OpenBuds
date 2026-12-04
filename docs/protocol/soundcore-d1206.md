@@ -258,6 +258,21 @@ Bluetooth address in both byte orders; Android cannot read the phone's
 address, so it matches the adapter name and offers no disconnect when nothing
 matches.
 
+Open question (2026-12-04, firmware 03.61): with a phone and the Mac both
+connected for audio, `0b 01` read from the Mac listed the phone as **not
+connected** and the Mac as connected; the active source then went to the
+Mac, while Android showed the earbuds Active on the phone at the same time.
+So the flag does not mean "audio link up" (it may mark the hosts that hold a
+control channel; open question). The apps therefore never show "Not
+connected" from the flag alone: a device whose flag is `00` reads
+"Remembered", the host running the app counts as connected, and so does the
+active source from `0b 02`.
+
+The earbuds may answer only one control channel at a time: on 2026-12-04 the
+Android app kept its channel open while the Mac controlled the earbuds, and
+nothing it sent was answered. Not confirmed; the apps now treat an
+unanswered request as "controls lost" either way.
+
 No command sets the active source: the vendor app's command service (as
 read by PairFree), OpenSCQ30 and Gadgetbridge know only `0b 81` to `0b 85`.
 Moving the audio to the other device is a sequence of disconnects and

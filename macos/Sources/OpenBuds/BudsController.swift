@@ -17,6 +17,9 @@ final class BudsController: NSObject, ObservableObject {
         case connecting
         case connected
         case failed(String)
+        /// The audio link is up, the controls are not (another device has
+        /// them, or the channel dropped). See adr/0018-controls-lost-shows-audio-only.md.
+        case audioOnly(String)
     }
 
     @Published private(set) var status: Status = .noEarbuds
@@ -43,6 +46,11 @@ final class BudsController: NSObject, ObservableObject {
     /// reopens of the control channel only, then it waits for the user. The
     /// Bluetooth link is reset only by `reconnectEarbuds()`, from the user.
     private var recovery = ControlRecovery()
+    /// Every send must be answered; silence means the controls are lost.
+    private var liveness = ControlLiveness()
+    private var livenessWork: DispatchWorkItem?
+    private static let controlsLostMessage =
+        "The controls are on another device, or the control channel dropped. Audio keeps playing."
 
     /// The earbuds may not push changes on their own; read the state this often.
     private let pollInterval: TimeInterval = 60
@@ -60,17 +68,18 @@ final class BudsController: NSObject, ObservableObject {
     /// the menu updates once per burst.
     private var publishWork: DispatchWorkItem?
     private let coalesceDelay: TimeInterval = 0.25
-    /// A write the earbuds have not confirmed yet. The menu shows it right
-    /// away, and older state answers do not move the control back.
-    private var pendingWrite: (modes: SoundModes, until: Date)?
-    private let pendingWriteTimeout: TimeInterval = 3
+    // The menu shows only state read back from the earbuds, never a value
+    // the app wrote: a write shows once the earbuds report it.
 
     private var connectedModes: SoundModes? { status == .connected ? state?.soundModes : nil }
     var availability: MenuAvailability {
         MenuAvailability(connectedModes: connectedModes, profile: profile ?? .libertyBuds2, state: status == .connected ? state : nil)
     }
 
-    var presence: DevicePresence { DevicePresence(connected: status == .connected, state: state) }
+    var presence: DevicePresence {
+        if case .audioOnly = status { return .audioOnly }
+        return DevicePresence(connected: status == .connected, state: state)
+    }
 
     /// Called after the user picks a mode in the menu (not for automatic changes).
     var onUserModeChange: (() -> Void)?
@@ -90,6 +99,7 @@ final class BudsController: NSObject, ObservableObject {
         case .connecting: connection = .connecting
         case .connected: connection = .connected
         case .failed(let message): connection = .failed(message)
+        case .audioOnly(let message): connection = .audioOnly(message)
         }
         return PanelModel(deviceName: deviceName, connection: connection, state: state, lastUpdate: lastUpdate,
                           isRefreshing: isRefreshing, availability: availability)
@@ -315,6 +325,23 @@ final class BudsController: NSObject, ObservableObject {
         _ = device.closeConnection()
     }
 
+    private var devicesTimer: Timer?
+
+    /// The Devices pane is open: read the list now and every 60 s until it
+    /// closes. No device-list polling otherwise.
+    func startWatchingDevices() {
+        requestDevices()
+        devicesTimer?.invalidate()
+        devicesTimer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.requestDevices() }
+        }
+    }
+
+    func stopWatchingDevices() {
+        devicesTimer?.invalidate()
+        devicesTimer = nil
+    }
+
     func requestDevices() {
         guard status == .connected, profile?.support == .verified else { return }
         try? connection?.send(Packet(direction: .outbound, command: Multipoint.activeSourceCommand))
@@ -380,8 +407,6 @@ final class BudsController: NSObject, ObservableObject {
             status = .failed("\(error)")
             return
         }
-        pendingWrite = (modes, Date().addingTimeInterval(pendingWriteTimeout))
-        publish()
         // The earbuds push 06 01 on a mode change; read the state too, so a
         // level change shows even if they do not push it.
         scheduleRefresh(after: 1)
@@ -433,11 +458,21 @@ final class BudsController: NSObject, ObservableObject {
         connection.profile = detected
         profile = detected
         self.connection = connection
-        connection.onPacket = { [weak self] packet in
-            MainActor.assumeIsolated { self?.handle(packet) }
+        connection.onPacket = { [weak self, weak connection] packet in
+            MainActor.assumeIsolated {
+                guard let self, connection === self.connection else { return }
+                self.liveness.received()
+                self.handle(packet)
+            }
         }
-        connection.onClose = { [weak self] in
-            MainActor.assumeIsolated { self?.channelClosed() }
+        connection.onClose = { [weak self, weak connection] in
+            MainActor.assumeIsolated {
+                guard let self, connection === self.connection else { return }
+                self.channelEnded(device)
+            }
+        }
+        connection.onSent = { [weak self] in
+            MainActor.assumeIsolated { self?.watchAnswer(device) }
         }
         connection.open(resetLink: resetLink) { [weak self] result in
             MainActor.assumeIsolated { self?.opened(connection, device: device, result: result) }
@@ -450,19 +485,21 @@ final class BudsController: NSObject, ObservableObject {
         case .success:
             recovery.opened()
             status = .connected
+            disconnectNotification?.unregister()
             disconnectNotification = device.register(forDisconnectNotification: self, selector: #selector(deviceDisconnected(_:device:)))
             requestState()
             scheduleDevicesRefresh(after: [1])
             pollTimer?.invalidate()
             pollTimer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.requestState()
-                    self?.requestDevices()
-                }
+                MainActor.assumeIsolated { self?.requestState() }
             }
         case .failure(let error):
             self.connection = nil
-            status = .failed(Self.failureMessage(error))
+            if device.isConnected() {
+                enterAudioOnly(device, message: Self.failureMessage(error))
+            } else {
+                status = .failed(Self.failureMessage(error))
+            }
             // nil: no more automatic attempts; the menu's Connect button is next.
             guard let delay = recovery.failed(), device.isConnected() else { return }
             scheduleRetry(device, after: delay)
@@ -566,25 +603,12 @@ final class BudsController: NSObject, ObservableObject {
         }
         publishWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + coalesceDelay, execute: work)
-        // Re-check once the pending write expires, so a refused write shows.
-        DispatchQueue.main.asyncAfter(deadline: .now() + pendingWriteTimeout + 0.1) { [weak self] in
-            MainActor.assumeIsolated { self?.publish() }
-        }
     }
 
-    /// Shows the reported state with any unconfirmed write on top. Publishes
-    /// only real changes, so the menu does not redraw on every poll.
+    /// Shows the reported state. Publishes only real changes, so the menu
+    /// does not redraw on every poll.
     private func publish() {
-        guard var shown = reported else { return }
-        if let pending = pendingWrite {
-            if shown.soundModes == pending.modes || Date() > pending.until {
-                pendingWrite = nil
-            } else {
-                shown.soundModes = pending.modes
-                shown.listeningMode = pending.modes.mode
-                if let level = pending.modes.noiseCancelingLevel { shown.noiseCancelingLevel = level }
-            }
-        }
+        guard let shown = reported else { return }
         if shown != state { state = shown }
         if let reportedAt, lastUpdate.map({ !Calendar.current.isDate($0, equalTo: reportedAt, toGranularity: .minute) }) ?? true {
             lastUpdate = reportedAt
@@ -600,7 +624,52 @@ final class BudsController: NSObject, ObservableObject {
         connection?.profile = found
     }
 
+    /// The channel closed: audio only while the Mac still has the earbuds'
+    /// audio link, disconnected otherwise.
+    private func channelEnded(_ device: IOBluetoothDevice) {
+        channelClosed()
+        if device.isConnected() { enterAudioOnly(device, message: Self.controlsLostMessage) }
+    }
+
+    /// No live values and no controls; "Reconnect controls" is the way back.
+    /// Follows the link, so the menu shows Not connected once audio ends too.
+    private func enterAudioOnly(_ device: IOBluetoothDevice, message: String) {
+        status = .audioOnly(message)
+        disconnectNotification?.unregister()
+        disconnectNotification = device.register(forDisconnectNotification: self, selector: #selector(deviceDisconnected(_:device:)))
+    }
+
+    /// A packet went out: if nothing comes back in time, the controls are lost.
+    private func watchAnswer(_ device: IOBluetoothDevice) {
+        liveness.sent(at: Date().timeIntervalSinceReferenceDate)
+        guard livenessWork == nil else { return }
+        scheduleLivenessCheck(device)
+    }
+
+    private func scheduleLivenessCheck(_ device: IOBluetoothDevice) {
+        guard let since = liveness.waitingSince else { livenessWork = nil; return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.livenessWork = nil
+                if self.liveness.isLost(at: Date().timeIntervalSinceReferenceDate) {
+                    // No automatic reopen: another device may hold the controls.
+                    self.connection?.close()
+                    self.channelEnded(device)
+                } else {
+                    self.scheduleLivenessCheck(device)
+                }
+            }
+        }
+        livenessWork = work
+        let delay = max(0.05, since + liveness.timeout - Date().timeIntervalSinceReferenceDate)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
     private func channelClosed() {
+        livenessWork?.cancel()
+        livenessWork = nil
+        liveness.received()
         pollTimer?.invalidate()
         refreshWork?.cancel()
         refreshTimeout?.cancel()
@@ -608,7 +677,6 @@ final class BudsController: NSObject, ObservableObject {
         retryWork?.cancel()
         publishWork?.cancel()
         publishWork = nil
-        pendingWrite = nil
         devicesWork.forEach { $0.cancel() }
         devicesWork = []
         findTimer?.invalidate()

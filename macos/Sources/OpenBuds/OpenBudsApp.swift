@@ -591,6 +591,7 @@ struct EarbudControlsHost<Pane: View>: View {
             startFinding: { controller.startFinding($0) },
             stopFinding: { controller.stopFinding() }
         ))
-        .onAppear { controller.requestDevices() }
+        .onAppear { controller.startWatchingDevices() }
+        .onDisappear { controller.stopWatchingDevices() }
     }
 }

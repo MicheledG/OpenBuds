@@ -166,6 +166,8 @@ public final class RFCOMMConnection: NSObject, IOBluetoothRFCOMMChannelDelegate 
 
     public var onPacket: ((Packet) -> Void)?
     public var onClose: (() -> Void)?
+    /// Called after each packet goes out: the earbuds must answer it.
+    public var onSent: (() -> Void)?
     /// Progress lines for diagnostics; never carries identifiers.
     public var onLog: ((String) -> Void)?
 
@@ -313,6 +315,7 @@ public final class RFCOMMConnection: NSObject, IOBluetoothRFCOMMChannelDelegate 
             }
             guard status == kIOReturnSuccess else { throw ConnectionError.writeFailed(status) }
         }
+        onSent?()
     }
 
     public func rfcommChannelData(_ rfcommChannel: IOBluetoothRFCOMMChannel!, data dataPointer: UnsafeMutableRawPointer!, length dataLength: Int) {

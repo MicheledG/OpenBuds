@@ -24,7 +24,7 @@ class BudsService : LifecycleService() {
         lifecycleScope.launch {
             // Stop once the channel closes or fails; the first value is the state at start.
             BudsRepository.snapshot.drop(1).collect { snapshot ->
-                if (snapshot.status == LinkStatus.Disconnected || snapshot.status == LinkStatus.Failed) stop()
+                if (snapshot.status == LinkStatus.Disconnected || snapshot.status == LinkStatus.Failed || snapshot.status == LinkStatus.AudioOnly) stop()
             }
         }
     }

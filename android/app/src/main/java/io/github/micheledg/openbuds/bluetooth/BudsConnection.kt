@@ -63,6 +63,8 @@ class BudsConnection(
     private val profile: () -> DeviceProfile,
     private val onPacket: (Packet) -> Unit,
     private val onClosed: (IOException?) -> Unit,
+    /** Called after each packet goes out: the earbuds must answer it. */
+    private val onSent: () -> Unit = {},
 ) {
     private var socket: BluetoothSocket? = null
     @Volatile private var closing = false
@@ -108,6 +110,7 @@ class BudsConnection(
         val s = socket ?: throw IOException("not connected")
         s.outputStream.write(packet.bytes())
         s.outputStream.flush()
+        onSent()
     }
 
     fun close() {

@@ -483,6 +483,43 @@
           "host": true
         }
       ]
+    },
+    {
+      "name": "dual connected (field capture 2026-12-04, fake addresses): the earbuds send 00 for a connected phone; this host and the active source count as connected",
+      "host": "00:11:22:33:44:66",
+      "packets": [
+        {
+          "command": "0b01",
+          "body": "0101280000112233445550686f6e6500000000000000000000000000000000000000000000000000000028000011223344664c6170746f70000000000000000000000000000000000000000000000000000028000011223344775461626c65740000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "command": "0b02",
+          "body": "01001122334455"
+        }
+      ],
+      "expect": [
+        {
+          "address": "001122334455",
+          "name": "Phone",
+          "connected": true,
+          "playing": true,
+          "host": false
+        },
+        {
+          "address": "001122334466",
+          "name": "Laptop",
+          "connected": true,
+          "playing": false,
+          "host": true
+        },
+        {
+          "address": "001122334477",
+          "name": "Tablet",
+          "connected": false,
+          "playing": false,
+          "host": false
+        }
+      ]
     }
   ]
 }
