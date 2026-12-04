@@ -20,3 +20,7 @@ written by this item; amends criterion 10 of
 - ADR 0016 criteria 1–7 hold; `ControlRecoveryTests` / `ControlRecoveryTest`
   pass, and screenshots of the error state on both apps.
 - CI green; both releases published and the Homebrew cask bumped.
+
+---
+
+Shipped in pull request #34 (https://github.com/MicheledG/OpenBuds/pull/34) as macOS 0.5.2 and Android 0.6.1. The owning ADR 0016 stays Proposed until the owner accepts it.
