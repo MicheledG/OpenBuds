@@ -19,3 +19,7 @@ Owning ADR: [0020](../../adr/0020-one-click-updates.md), written by this item.
 - ADR 0020 criteria 1–10 hold; unit tests for the release parsing.
 - CI green; Android 0.11.0 and macOS 0.10.0 released, cask bumped.
 - Criterion 11 is its own field-check item for the owner.
+
+---
+
+Shipped in pull request #39 (https://github.com/MicheledG/OpenBuds/pull/39) as Android 0.11.0 and macOS 0.10.0, with the Homebrew cask quitting and reopening the app and declaring auto_updates. ADR 0020 stays Proposed until the owner accepts it; criterion 11 (tap counts on the Pixel) is field-check item 0020.
