@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.micheledg.openbuds.ui
 
+import io.github.micheledg.openbuds.settings.InstallPhase
+import io.github.micheledg.openbuds.settings.UpdateState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,11 +86,18 @@ class HomeActions(
     val openUrl: (String) -> Unit = {},
     /** Hides the update banner for this version. */
     val dismissUpdate: (String) -> Unit = {},
+    /** "Update now": download, verify and install in the app. */
+    val installUpdate: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun HomeScreen(snapshot: BudsSnapshot, actions: HomeActions, update: UpdateCheck.Latest? = null) {
+fun HomeScreen(
+    snapshot: BudsSnapshot,
+    actions: HomeActions,
+    update: UpdateCheck.Latest? = null,
+    updateState: UpdateState = UpdateState(),
+) {
     val presence = DevicePresence.of(snapshot)
     // One source of truth: every section below reads where the controls are from the snapshot.
     val control = ControlView.of(snapshot)
@@ -115,7 +124,7 @@ fun HomeScreen(snapshot: BudsSnapshot, actions: HomeActions, update: UpdateCheck
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            if (update != null) item { UpdateBanner(update, actions) }
+            if (update != null) item { UpdateBanner(update, updateState, actions) }
             item { Hero(snapshot, presence, actions) }
             val state = snapshot.state
             if (presence.isConnected && state != null) {
@@ -236,7 +245,7 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, actions: Home
 
 /** A newer release: version, short notes, download, and "Not now" for this version. */
 @Composable
-private fun UpdateBanner(update: UpdateCheck.Latest, actions: HomeActions) {
+private fun UpdateBanner(update: UpdateCheck.Latest, state: UpdateState, actions: HomeActions) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) {
             Text(
@@ -248,9 +257,20 @@ private fun UpdateBanner(update: UpdateCheck.Latest, actions: HomeActions) {
                 Spacer(Modifier.height(4.dp))
                 Text(update.notes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
+            updateProgress(state.install)?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = { actions.dismissUpdate(update.version) }) { Text(stringResource(R.string.update_not_now)) }
-                TextButton(onClick = { actions.openUrl(update.downloadUrl) }) { Text(stringResource(R.string.update_download)) }
+                TextButton(onClick = { actions.dismissUpdate(update.version) }, enabled = !state.installing) {
+                    Text(stringResource(R.string.update_not_now))
+                }
+                if (update.installable) {
+                    TextButton(onClick = actions.installUpdate, enabled = !state.installing) { Text(stringResource(R.string.update_now)) }
+                } else {
+                    // An older release without its checksum: the browser, as before.
+                    TextButton(onClick = { actions.openUrl(update.downloadUrl) }) { Text(stringResource(R.string.update_download)) }
+                }
             }
         }
     }
@@ -353,4 +373,24 @@ private fun HandedOffPanel(snapshot: BudsSnapshot, actions: HomeActions) {
     )
     Spacer(Modifier.height(16.dp))
     FilledTonalButton(onClick = actions.connect) { Text(stringResource(R.string.action_move_controls_here)) }
+}
+
+/** One line for an in-app update in progress or failed; null when idle. */
+@Composable
+fun updateProgress(phase: InstallPhase): String? = when (phase) {
+    InstallPhase.Idle -> null
+    is InstallPhase.Downloading -> phase.percent?.let { stringResource(R.string.update_downloading_percent, it) }
+        ?: stringResource(R.string.update_downloading)
+    InstallPhase.Verifying -> stringResource(R.string.update_verifying)
+    InstallPhase.Installing -> stringResource(R.string.update_installing)
+    InstallPhase.NeedsPermission -> stringResource(R.string.update_needs_permission)
+    is InstallPhase.Failed -> stringResource(
+        when (phase.reason) {
+            InstallPhase.Reason.Download -> R.string.update_failed_download
+            InstallPhase.Reason.Checksum -> R.string.update_failed_checksum
+            InstallPhase.Reason.NoChecksum -> R.string.update_failed_no_checksum
+            InstallPhase.Reason.Install -> R.string.update_failed_install
+            InstallPhase.Reason.Cancelled -> R.string.update_cancelled
+        },
+    )
 }

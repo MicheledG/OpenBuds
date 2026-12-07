@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.micheledg.openbuds.ui
 
+import io.github.micheledg.openbuds.settings.InstallPhase
+import io.github.micheledg.openbuds.settings.UpdateInstaller
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -65,8 +67,21 @@ class MainActivity : ComponentActivity() {
         isVisible = true
         // A user who returns from system settings may have changed Live Updates or presence.
         systemRevision++
-        // The only trigger of the automatic update check: the app screen opening.
-        lifecycleScope.launch { Updates.checkIfDue(this@MainActivity) }
+        // The only trigger of the automatic update check (and the automatic install, when on):
+        // the app screen opening.
+        lifecycleScope.launch {
+            Updates.resumeIfAllowed(this@MainActivity)
+            Updates.onAppOpened(this@MainActivity)
+        }
+    }
+
+    /** "Update now": in the app; the one-time permission screen first when Android needs it. */
+    private fun installUpdate() {
+        lifecycleScope.launch {
+            if (!Updates.installNow(this@MainActivity) && Updates.state.value.install == InstallPhase.NeedsPermission) {
+                runCatching { startActivity(UpdateInstaller.permissionIntent(this@MainActivity)) }
+            }
+        }
     }
 
     private fun openUrl(url: String) {
@@ -172,6 +187,8 @@ class MainActivity : ComponentActivity() {
                         },
                         change = { AppSettings.update(context, it) },
                         checkForUpdates = { lifecycleScope.launch { Updates.check(context) } },
+                        installUpdate = ::installUpdate,
+                        setAutoInstall = { Updates.setAutoInstall(context, it) },
                         openUrl = ::openUrl,
                         openLiveUpdateSettings = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
@@ -220,9 +237,11 @@ class MainActivity : ComponentActivity() {
                         openSettings = { onSettings = true },
                         openUrl = ::openUrl,
                         dismissUpdate = { Updates.dismiss(context, it) },
+                        installUpdate = ::installUpdate,
                         reconnectEarbuds = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) },
                     ),
                     update = updates.banner,
+                    updateState = updates,
                 )
             }
         }

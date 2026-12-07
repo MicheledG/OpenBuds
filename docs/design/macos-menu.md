@@ -121,9 +121,14 @@ Right-click or Control-click on the menu bar item opens a standard menu, as
 other menu bar apps do: Toggle Panel; About OpenBuds; Check for Updates…;
 Settings… ⌘,; Quit OpenBuds ⌘Q. Check for Updates reads the project's
 GitHub releases (only `macos-v*` tags, no drafts or prereleases) and either
-says the app is up to date or names the newer version with the
-`brew upgrade --cask openbuds` command and a button to copy it; if the list
-cannot be read, it offers the releases page.
+says the app is up to date or names the newer version with **Update Now**:
+the app downloads the release zip, checks its SHA-256 and that the new
+bundle meets this app's designated requirement, swaps the bundle and
+relaunches (the panel reopens if it was open). If the release has no zip, it
+offers the releases page and names the Homebrew command; if the list cannot
+be read, it offers the releases page. Whenever the bundle on disk changes
+(Homebrew, a manual copy), a file-system event makes the app relaunch into
+the new version, after the call if one is active.
 
 ### No flicker
 
@@ -172,8 +177,9 @@ depict Apple products.
 
 A window in the style of current System Settings panes, with toolbar tabs:
 
-- **General**: Open at Login (asked once on the first run), the version and
-  Check for Updates.
+- **General**: Open at Login (asked once on the first run), the version,
+  Check for Updates, and Install Updates Automatically (off by default; on
+  start and panel open, at most every six hours).
 - **Earbuds**: the model and firmware; the microphone behaviour below;
   Resume Playback when a bud goes into the case
   ([resume-from-case.md](resume-from-case.md)); the Accessibility permission

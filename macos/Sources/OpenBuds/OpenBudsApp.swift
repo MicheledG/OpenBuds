@@ -24,6 +24,10 @@ enum Defaults {
     static let pauseMediaDuringCalls = "pauseMediaDuringCalls"
     static let askedLaunchAtLogin = "askedLaunchAtLogin"
     static let resumeFromCase = "resumeFromCase"
+    static let autoInstallUpdates = "autoInstallUpdates"
+    static let lastUpdateCheck = "lastUpdateCheck"
+    /// The panel was open when the app relaunched into a new version.
+    static let reopenPanel = "reopenPanelAfterRelaunch"
 }
 
 /// The menu bar item and its panel. The panel is a borderless window placed
@@ -40,6 +44,10 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var outsideClickMonitor: Any?
     private var itemClickMonitor: Any?
     private let callMonitor = CallMonitor()
+    private let bundleWatcher = BundleWatcher()
+    /// A new version is on disk; relaunch once the call ends.
+    private var relaunchWhenIdle = false
+    private var updating = false
     private var calls = CallTransparency()
     private var caseResume = CaseResume()
     private var callActive = false
@@ -153,6 +161,19 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
 
         controller.start()
         askLaunchAtLoginOnce()
+
+        // Homebrew or a manual copy replaced the bundle: relaunch into it.
+        bundleWatcher.onNewVersion = { [weak self] version in
+            guard let self, !self.updating else { return }
+            Log.control.notice("OpenBuds \(version, privacy: .public) is on disk: relaunching")
+            self.relaunchSoon()
+        }
+        bundleWatcher.start()
+        if UserDefaults.standard.bool(forKey: Defaults.reopenPanel) {
+            UserDefaults.standard.removeObject(forKey: Defaults.reopenPanel)
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.showPanel() } }
+        }
+        autoUpdateIfDue()
     }
 
     // MARK: Status item
@@ -220,6 +241,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
         permissions.refresh()
         updateUIShown()
+        autoUpdateIfDue()
     }
 
     /// The panel or the Settings window is on screen: the controls stay on
@@ -335,32 +357,88 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
     }
 
-    /// Reads the project's releases and says whether a newer macOS version is out.
-    @objc private func checkForUpdates() {
-        closePanel()
+    /// Reads the project's releases: the newest version and, when attached,
+    /// the zip and its checksum the app can install itself.
+    private func fetchReleases() async -> (latest: String?, update: UpdateCheck.Update?) {
         let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
         var request = URLRequest(url: UpdateCheck.releasesAPI, timeoutInterval: 15)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("OpenBuds/\(current)", forHTTPHeaderField: "User-Agent")
+        guard let (data, _) = try? await URLSession.shared.data(for: request),
+              let releases = try? UpdateCheck.decode(data) else { return (nil, nil) }
+        return (UpdateCheck.latestVersion(in: releases), UpdateCheck.latestUpdate(in: releases))
+    }
+
+    private var currentVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
+    }
+
+    /// "Check for Updates…": says what it found and offers Update Now.
+    @objc private func checkForUpdates() {
+        closePanel()
         Task { @MainActor in
-            let latest: String?
-            do {
-                let (data, _) = try await URLSession.shared.data(for: request)
-                latest = UpdateCheck.latestVersion(in: try UpdateCheck.decode(data))
-            } catch {
-                latest = nil
-            }
-            self.showUpdateResult(current: current, latest: latest)
+            let (latest, update) = await self.fetchReleases()
+            UserDefaults.standard.set(Date(), forKey: Defaults.lastUpdateCheck)
+            self.showUpdateResult(current: self.currentVersion, latest: latest, update: update)
         }
     }
 
-    private func showUpdateResult(current: String, latest: String?) {
+    /// With "Install updates automatically" on: when the app starts or the
+    /// panel opens, at most every six hours. No timer, no background work.
+    private func autoUpdateIfDue() {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: Defaults.autoInstallUpdates), !updating,
+              UpdateCheck.isDue(now: Date(), lastCheck: defaults.object(forKey: Defaults.lastUpdateCheck) as? Date) else { return }
+        defaults.set(Date(), forKey: Defaults.lastUpdateCheck)
+        Task { @MainActor in
+            let (_, update) = await self.fetchReleases()
+            guard let update, UpdateCheck.isNewer(update.version, than: self.currentVersion) else { return }
+            await self.install(update, quietly: true)
+        }
+    }
+
+    private func install(_ update: UpdateCheck.Update, quietly: Bool) async {
+        guard !updating else { return }
+        updating = true
+        do {
+            try await SelfUpdater.install(update)
+            Log.control.notice("updated to \(update.version, privacy: .public)")
+            relaunchSoon()
+        } catch {
+            updating = false
+            Log.control.notice("update to \(update.version, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            guard !quietly else { return }
+            let alert = NSAlert()
+            alert.messageText = "OpenBuds could not update"
+            alert.informativeText = String(describing: error)
+            alert.addButton(withTitle: "Open Releases Page")
+            alert.addButton(withTitle: "Cancel")
+            NSApp.activate()
+            if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(UpdateCheck.releasesPage) }
+        }
+    }
+
+    /// Relaunch into the bundle now on disk, keeping the panel open if it was;
+    /// during a call, once the call has ended.
+    private func relaunchSoon() {
+        if callActive {
+            relaunchWhenIdle = true
+            return
+        }
+        relaunchWhenIdle = false
+        UserDefaults.standard.set(panel.isVisible, forKey: Defaults.reopenPanel)
+        SelfUpdater.relaunch()
+    }
+
+    private func showUpdateResult(current: String, latest: String?, update: UpdateCheck.Update?) {
         let alert = NSAlert()
+        let installable = update.map { UpdateCheck.isNewer($0.version, than: current) } ?? false
         if let latest, UpdateCheck.isNewer(latest, than: current) {
             alert.messageText = "OpenBuds \(latest) is available"
-            alert.informativeText = "You have \(current). If you installed OpenBuds with Homebrew, update it with:\n\nbrew upgrade --cask openbuds"
-            alert.addButton(withTitle: "Copy Command")
-            alert.addButton(withTitle: "Open Releases Page")
+            alert.informativeText = installable
+                ? "You have \(current). OpenBuds downloads the update, checks it, and reopens."
+                : "You have \(current). Update it with Homebrew: brew upgrade --cask openbuds"
+            alert.addButton(withTitle: installable ? "Update Now" : "Open Releases Page")
             alert.addButton(withTitle: "Later")
         } else if latest != nil {
             alert.messageText = "OpenBuds is up to date"
@@ -374,15 +452,11 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
         NSApp.activate()
         let response = alert.runModal()
-        let offersCopy = alert.buttons.first?.title == "Copy Command"
-        switch (response, offersCopy) {
-        case (.alertFirstButtonReturn, true):
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString("brew upgrade --cask openbuds", forType: .string)
-        case (.alertSecondButtonReturn, true), (.alertFirstButtonReturn, false) where latest == nil:
+        guard response == .alertFirstButtonReturn else { return }
+        if installable, let update, latest != nil {
+            Task { @MainActor in await self.install(update, quietly: false) }
+        } else if latest == nil || (latest.map { UpdateCheck.isNewer($0, than: current) } ?? false) {
             NSWorkspace.shared.open(UpdateCheck.releasesPage)
-        default:
-            break
         }
     }
 
@@ -475,6 +549,11 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     /// while the earbuds are in use, after the debounce.
     private func callChanged(_ active: Bool) {
         callActive = active
+        if !active, relaunchWhenIdle {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                MainActor.assumeIsolated { self?.relaunchSoon() }
+            }
+        }
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: Defaults.transparencyDuringCalls) { controller.callChanged(active: active) }
         let mode = controller.state?.listeningMode
@@ -607,12 +686,30 @@ struct SettingsHost<Pane: View>: View {
     @AppStorage(Defaults.transparencyDuringCalls) private var transparencyDuringCalls = true
     @AppStorage(Defaults.pauseMediaDuringCalls) private var pauseMediaDuringCalls = true
     @AppStorage(Defaults.resumeFromCase) private var resumeFromCase = true
+    @AppStorage(Defaults.autoInstallUpdates) private var autoInstallUpdates = false
     @ObservedObject private var permissions = PermissionState.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var error: String?
 
     var body: some View {
-        pane(SettingsValues(
+        pane(settingsValues)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                permissions.refresh()
+                launchAtLogin = SMAppService.mainApp.status == .enabled
+            }
+            .onChange(of: launchAtLogin) { _, enabled in
+                guard enabled != (SMAppService.mainApp.status == .enabled) else { return }
+                do {
+                    if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                    error = nil
+                } catch let failure {
+                    error = failure.localizedDescription
+                }
+            }
+    }
+
+    private var settingsValues: SettingsValues {
+        var values = SettingsValues(
             launchAtLogin: $launchAtLogin,
             launchAtLoginError: error,
             transparencyDuringCalls: $transparencyDuringCalls,
@@ -625,20 +722,9 @@ struct SettingsHost<Pane: View>: View {
             deviceName: controller.deviceName,
             state: controller.state,
             version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
-        ))
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            permissions.refresh()
-            launchAtLogin = SMAppService.mainApp.status == .enabled
-        }
-        .onChange(of: launchAtLogin) { _, enabled in
-            guard enabled != (SMAppService.mainApp.status == .enabled) else { return }
-            do {
-                if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                error = nil
-            } catch let failure {
-                error = failure.localizedDescription
-            }
-        }
+        )
+        values.autoInstallUpdates = $autoInstallUpdates
+        return values
     }
 }
 

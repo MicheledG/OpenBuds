@@ -26,7 +26,14 @@ profile to expire.
      small widget (mode and battery) and a medium one (all batteries and the
      modes).
 
-Updates install over the previous version.
+Updates install over the previous version. From 0.11.0 on, OpenBuds
+installs them itself: when a newer version is out, tap **Update now** in the
+banner or in Settings. It downloads the APK, checks it against the
+release's SHA-256 checksum and hands it to Android's installer. The first
+time, Android asks you to allow OpenBuds to install unknown apps and to
+confirm the update; after that one tap is enough. With **Install updates
+automatically** on, OpenBuds installs a newer version when you open it on
+Wi-Fi, with no tap at all. Nothing runs in the background.
 
 With a computer: `adb install -r OpenBuds-X.Y.Z.apk`.
 
@@ -40,10 +47,13 @@ With a computer: `adb install -r OpenBuds-X.Y.Z.apk`.
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Keep the connection while the earbuds are connected, when background presence is not set up. |
 | `REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE`, `REQUEST_COMPANION_RUN_IN_BACKGROUND`, `REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND` | Background presence: Android starts OpenBuds when the earbuds connect, without a permanent notification. |
 | `RECEIVE_BOOT_COMPLETED` | Connect to earbuds that are already connected after the phone restarts. |
-| `INTERNET` | The update check: when you open the app (at most every six hours) or tap Check for updates, it reads the list of OpenBuds releases on GitHub. Nothing else goes online and nothing runs in the background. |
+| `INTERNET` | The update check: when you open the app (at most every six hours) or tap Check for updates, it reads the list of OpenBuds releases on GitHub, and downloads an update when you ask for one. Nothing else goes online and nothing runs in the background. |
+| `REQUEST_INSTALL_PACKAGES` | Install an update you asked for, after checking its checksum. Android still asks you to allow it once. |
+| `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, `ENFORCE_UPDATE_OWNERSHIP` | Let later updates install without a second confirmation (Android 12 and 14 on). |
 
 No access to notifications, accessibility, SMS, contacts, location or the
-microphone. The only network request is the update check above. Pausing media during calls uses audio focus and
+microphone. The only network requests are the update check and the update
+download above. Pausing media during calls uses audio focus and
 resuming uses the play media key; neither needs a permission.
 
 ### Android developer verification
@@ -69,7 +79,17 @@ brew trust micheledg/tap
 brew install --cask openbuds
 ```
 
-Upgrade with `brew upgrade --cask openbuds`. The cask removes the quarantine
+From 0.10.0 on, OpenBuds updates itself: **Check for Updates…** offers
+**Update Now**, which downloads the release, checks its SHA-256 checksum and
+that it is signed with the same certificate, replaces the app and reopens
+it. Settings → General → **Install Updates Automatically** does this without
+asking when OpenBuds starts or its panel opens, never during a call.
+
+Because the app updates itself, the cask declares `auto_updates`, and
+Homebrew upgrades it only with `brew upgrade --greedy --cask openbuds`. The
+cask quits OpenBuds before upgrading and opens it again afterwards; if the
+app is replaced any other way, the running copy notices and reopens on the
+new version. The cask removes the quarantine
 flag after installing, so there is no Gatekeeper prompt; Homebrew has already
 checked the download against the checksum in the cask. That skips the
 system's own check of an app that is not notarized, which is the tradeoff of
