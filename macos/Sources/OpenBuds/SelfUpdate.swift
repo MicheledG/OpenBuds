@@ -111,7 +111,13 @@ enum SelfUpdater {
         let pid = ProcessInfo.processInfo.processIdentifier
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", "while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$0\"", path]
+        // Launch Services may not have registered a bundle that just landed:
+        // retry the open for a few seconds rather than staying closed.
+        process.arguments = ["-c", """
+            while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 0.2; done
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do /usr/bin/open "$0" && exit 0; /bin/sleep 1; done
+            exit 1
+            """, path]
         do { try process.run() } catch { return }
         NSApp.terminate(nil)
     }

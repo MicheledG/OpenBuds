@@ -104,8 +104,11 @@ no-background-work rule. On macOS, an app bundle replaced by anything else
 9. macOS: "Install Updates Automatically" (off by default) checks when the
    app starts or its panel opens, at most every six hours, and installs
    without asking.
-10. The Homebrew cask quits OpenBuds before an upgrade, reopens it after,
-    declares `auto_updates true`, and passes `brew audit --strict`.
+10. The Homebrew cask leaves a running OpenBuds alone during an upgrade
+    (no `uninstall quit:`, no reopen step); the running app relaunches
+    itself through criterion 7. Nothing in the cask's install steps can
+    fail the upgrade. It declares `auto_updates true` and passes
+    `brew audit --strict --online`.
 11. Field check on the owner's Pixel (Android 16): the number of taps for
     the first in-app update and for later ones is recorded, and whether the
     app reopens by itself after the update.
@@ -131,13 +134,23 @@ no-background-work rule. On macOS, an app bundle replaced by anything else
 - adr/0017-update-check-without-background-work.md
 - Android `PackageInstaller.SessionParams.setRequireUserAction`,
   `setRequestUpdateOwnership`.
-- Homebrew Cask Cookbook: `auto_updates`, `uninstall quit:`.
+- Homebrew Cask Cookbook: `auto_updates`, `postflight_steps`.
+
+### Why the cask does not reopen the app
+
+Homebrew 7 runs a cask's `postflight_steps` inside its sandbox. There
+`/usr/bin/open` cannot reach Launch Services (it fails with -10810 or
+-10827), and a failing step makes Homebrew revert the upgrade: macOS 0.10.0
+could not be installed over 0.9.0 for that reason. A cask cannot reopen a
+quit app reliably, so it does not quit it either; the running app sees its
+bundle replaced and relaunches itself, outside a call.
 
 ## Revision History
 
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-07 | r1 | claude (worker) | Initial draft. |
+| 2026-12-07 | r2 | claude (worker) | Criterion 10: the cask no longer quits or reopens the app, because Homebrew's sandboxed install steps cannot open it and the failure reverted the upgrade; the app relaunches itself. |
 
 ## Approvals
 
