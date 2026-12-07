@@ -17,3 +17,7 @@ Owning ADR: [0020](../../adr/0020-one-click-updates.md), criterion 10 (revised i
 
 - `brew audit --strict --online` clean; the upgrade from 0.9.0 and from
   0.10.0 completes; CI green; macOS 0.10.1 released.
+
+---
+
+Shipped in pull request #40 (https://github.com/MicheledG/OpenBuds/pull/40) as macOS 0.10.1, with homebrew-tap 9a4500e. ADR 0020 stays Proposed until the owner accepts it.
