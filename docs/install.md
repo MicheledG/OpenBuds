@@ -86,10 +86,11 @@ it. Settings → General → **Install Updates Automatically** does this without
 asking when OpenBuds starts or its panel opens, never during a call.
 
 Because the app updates itself, the cask declares `auto_updates`, and
-Homebrew upgrades it only with `brew upgrade --greedy --cask openbuds`. The
-cask quits OpenBuds before upgrading and opens it again afterwards; if the
-app is replaced any other way, the running copy notices and reopens on the
-new version. The cask removes the quarantine
+Homebrew upgrades it only with `brew upgrade --greedy --cask openbuds`. A
+running OpenBuds notices that Homebrew, or anything else, replaced it and
+reopens on the new version within a few seconds (after the call, if one is
+in progress). Updating from 0.9.0 or earlier, quit and reopen OpenBuds once
+after the upgrade; those versions do not reopen themselves. The cask removes the quarantine
 flag after installing, so there is no Gatekeeper prompt; Homebrew has already
 checked the download against the checksum in the cask. That skips the
 system's own check of an app that is not notarized, which is the tradeoff of
