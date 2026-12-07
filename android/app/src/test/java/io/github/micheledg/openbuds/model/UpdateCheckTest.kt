@@ -71,4 +71,23 @@ class UpdateCheckTest {
         assertEquals(UpdateCheck.NOTES_MAX, notes.length)
         assertTrue(notes.endsWith("…"))
     }
+
+    @Test
+    fun theChecksumAssetMakesTheApkInstallableInTheApp() {
+        val latest = UpdateCheck.latest(UpdateCheck.parse(json))!!
+        assertEquals("https://github.com/MicheledG/OpenBuds/releases/download/android-v0.6.10/OpenBuds-0.6.10.apk.sha256", latest.checksumUrl)
+        assertTrue(latest.installable)
+        val noChecksum = UpdateCheck.latest(listOf(UpdateCheck.Release("android-v1.0.0", assets = listOf(UpdateCheck.Asset("OpenBuds-1.0.0.apk", "https://x/OpenBuds-1.0.0.apk")))))!!
+        assertNull(noChecksum.checksumUrl)
+        assertFalse("no checksum, no in-app install", noChecksum.installable)
+    }
+
+    @Test
+    fun readsTheShasumLine() {
+        val hex = "d62edc7eae6551fa0fb6316f0569a44026947e9d95ae58fdfc9122af1cccda14"
+        assertEquals(hex, UpdateCheck.checksum("$hex  OpenBuds-0.10.0.apk\n"))
+        assertEquals(hex, UpdateCheck.checksum(hex.uppercase()))
+        assertNull(UpdateCheck.checksum("not a checksum"))
+        assertNull(UpdateCheck.checksum(""))
+    }
 }

@@ -24,7 +24,14 @@ data class UpdateState(
     val lastCheckMs: Long? = null,
     val dismissedVersion: String? = null,
     val result: CheckResult = CheckResult.None,
+    /** "Update now" in progress, or how it ended. */
+    val install: InstallPhase = InstallPhase.Idle,
+    /** Install updates automatically when the app opens on Wi-Fi. */
+    val autoInstall: Boolean = false,
 ) {
+    /** The newer version can be installed in the app (its APK and checksum are attached). */
+    val canInstallInApp: Boolean get() = isAvailable && latest?.installable == true
+    val installing: Boolean get() = install !is InstallPhase.Idle && install !is InstallPhase.Failed
     val isAvailable: Boolean get() = latest != null && UpdateCheck.isNewer(latest.version, installed)
     /** The home screen banner: a newer version the user has not dismissed. */
     val banner: UpdateCheck.Latest? get() = latest?.takeIf { isAvailable && it.version != dismissedVersion }
@@ -43,6 +50,10 @@ object Updates {
     private const val PAGE = "latest_page"
     private const val NOTES = "latest_notes"
     private const val DISMISSED = "dismissed_version"
+    private const val CHECKSUM = "latest_checksum"
+    private const val AUTO_INSTALL = "auto_install"
+    /** "Update now" waits for the permission; kept on disk because granting it can restart the app. */
+    private const val PENDING = "pending_install"
 
     private val _state = MutableStateFlow(UpdateState())
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -57,8 +68,15 @@ object Updates {
         _state.value = UpdateState(
             installed = installedVersion(context),
             latest = version?.let {
-                UpdateCheck.Latest(it, p.getString(DOWNLOAD, null) ?: UpdateCheck.RELEASES_PAGE, p.getString(PAGE, null) ?: UpdateCheck.RELEASES_PAGE, p.getString(NOTES, null).orEmpty())
+                UpdateCheck.Latest(
+                    it,
+                    p.getString(DOWNLOAD, null) ?: UpdateCheck.RELEASES_PAGE,
+                    p.getString(PAGE, null) ?: UpdateCheck.RELEASES_PAGE,
+                    p.getString(NOTES, null).orEmpty(),
+                    p.getString(CHECKSUM, null),
+                )
             },
+            autoInstall = p.getBoolean(AUTO_INSTALL, false),
             lastCheckMs = if (p.contains(LAST_CHECK)) p.getLong(LAST_CHECK, 0) else null,
             dismissedVersion = p.getString(DISMISSED, null),
         )
@@ -88,6 +106,7 @@ object Updates {
                             putString(DOWNLOAD, latest.downloadUrl)
                             putString(PAGE, latest.pageUrl)
                             putString(NOTES, latest.notes)
+                            putString(CHECKSUM, latest.checksumUrl)
                         }
                     }.apply()
                     val state = _state.value.copy(latest = latest ?: _state.value.latest, lastCheckMs = now)
@@ -105,6 +124,58 @@ object Updates {
         } finally {
             running.unlock()
         }
+    }
+
+    /**
+     * The app screen opened: check when due, then, with "Install updates automatically" on and
+     * the phone on Wi-Fi, install a newer version. Never runs in the background.
+     */
+    suspend fun onAppOpened(context: Context) {
+        checkIfDue(context)
+        val state = _state.value
+        if (state.autoInstall && state.canInstallInApp && !state.installing &&
+            UpdateInstaller.canInstall(context) && UpdateInstaller.onWifi(context)
+        ) {
+            installNow(context)
+        }
+    }
+
+    /**
+     * "Update now": download, verify and install. Without Android's "install unknown apps"
+     * permission it opens that switch first and goes on once the user is back ([resumeIfAllowed]).
+     */
+    suspend fun installNow(context: Context): Boolean {
+        init(context)
+        val latest = _state.value.latest?.takeIf { _state.value.canInstallInApp } ?: return false
+        if (_state.value.installing) return true
+        if (!UpdateInstaller.canInstall(context)) {
+            prefs!!.edit().putBoolean(PENDING, true).apply()
+            _state.value = _state.value.copy(install = InstallPhase.NeedsPermission)
+            return false
+        }
+        prefs!!.edit().putBoolean(PENDING, false).apply()
+        UpdateInstaller.install(context, latest) { phase -> _state.value = _state.value.copy(install = phase) }
+        return true
+    }
+
+    /** Back from the permission screen: go on with the update the user asked for. */
+    suspend fun resumeIfAllowed(context: Context) {
+        init(context)
+        val waiting = _state.value.install == InstallPhase.NeedsPermission || prefs!!.getBoolean(PENDING, false)
+        if (waiting && UpdateInstaller.canInstall(context)) {
+            _state.value = _state.value.copy(install = InstallPhase.Idle)
+            installNow(context)
+        }
+    }
+
+    internal fun installFinished(phase: InstallPhase) {
+        _state.value = _state.value.copy(install = phase)
+    }
+
+    fun setAutoInstall(context: Context, on: Boolean) {
+        init(context)
+        prefs!!.edit().putBoolean(AUTO_INSTALL, on).apply()
+        _state.value = _state.value.copy(autoInstall = on)
     }
 
     /** Hide the banner for this version; a newer one shows it again. */

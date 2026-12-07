@@ -62,6 +62,8 @@ class SettingsActions(
     val checkForUpdates: () -> Unit = {},
     /** Opens a URL in the browser: the update's APK download. */
     val openUrl: (String) -> Unit = {},
+    val installUpdate: () -> Unit = {},
+    val setAutoInstall: (Boolean) -> Unit = {},
 )
 
 /** What Settings shows that is not a stored preference. */
@@ -199,12 +201,30 @@ private fun UpdatesGroup(updates: UpdateState, actions: SettingsActions) {
             TextButton(onClick = actions.checkForUpdates, enabled = updates.result != CheckResult.Checking) {
                 Text(stringResource(R.string.update_check))
             }
-            if (latest != null && updates.isAvailable) {
+            if (latest != null && updates.canInstallInApp) {
+                TextButton(onClick = actions.installUpdate, enabled = !updates.installing) {
+                    Text(stringResource(R.string.update_now_version, latest.version))
+                }
+            } else if (latest != null && updates.isAvailable) {
                 TextButton(onClick = { actions.openUrl(latest.downloadUrl) }) {
                     Text(stringResource(R.string.update_download_version, latest.version))
                 }
             }
         }
+        updateProgress(updates.install)?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.update_auto_title)) },
+            supportingContent = { Text(stringResource(R.string.update_auto_summary)) },
+            trailingContent = { Switch(checked = updates.autoInstall, onCheckedChange = actions.setAutoInstall) },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        )
     }
 }
 

@@ -17,7 +17,12 @@ import io.github.micheledg.openbuds.bluetooth.Earbuds
 class BluetoothReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> Presence.observeAll(context)
+            Intent.ACTION_BOOT_COMPLETED -> Presence.observeAll(context)
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                Presence.observeAll(context)
+                // An update started with "Update now": back to the app.
+                io.github.micheledg.openbuds.settings.UpdateInstaller.reopenAfterUpdate(context)
+            }
             BluetoothDevice.ACTION_ACL_CONNECTED -> {
                 if (!BudsController.hasBluetoothPermission(context) || Presence.isSetUp(context)) return
                 val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return

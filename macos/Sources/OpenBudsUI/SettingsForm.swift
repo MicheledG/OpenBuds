@@ -21,6 +21,8 @@ public struct SettingsValues {
     public var permissionName: String
     public var allowMediaKeys: () -> Void
     public var checkForUpdates: () -> Void
+    /// Install a newer version when OpenBuds starts or its panel opens.
+    public var autoInstallUpdates: Binding<Bool> = .constant(false)
     public var deviceName: String
     public var state: BudsState?
     public var version: String
@@ -85,7 +87,11 @@ public struct GeneralSettingsPane: View {
                     Button("Check for Updates…", action: values.checkForUpdates)
                 } label: {
                     SettingsLabel("Version \(values.version)", symbol: "arrow.down.circle", color: .blue,
-                                  detail: "Updates install with Homebrew.")
+                                  detail: "OpenBuds updates itself and reopens. Homebrew works too.")
+                }
+                Toggle(isOn: values.autoInstallUpdates) {
+                    SettingsLabel("Install Updates Automatically", symbol: "arrow.triangle.2.circlepath", color: .green,
+                                  detail: "Checked when OpenBuds starts or its panel opens, at most every six hours. Never during a call.")
                 }
             }
         }

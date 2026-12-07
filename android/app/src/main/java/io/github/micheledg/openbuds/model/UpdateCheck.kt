@@ -32,7 +32,17 @@ object UpdateCheck {
     )
 
     /** The newest Android release: its version, where to download it, and short notes. */
-    data class Latest(val version: String, val downloadUrl: String, val pageUrl: String, val notes: String)
+    data class Latest(
+        val version: String,
+        val downloadUrl: String,
+        val pageUrl: String,
+        val notes: String,
+        /** The release's "<apk>.sha256" asset; without it the app does not install in place. */
+        val checksumUrl: String? = null,
+    ) {
+        /** The APK itself is attached (not just the release page): it can be installed in the app. */
+        val installable: Boolean get() = downloadUrl.endsWith(".apk") && checksumUrl != null
+    }
 
     fun parse(json: String): List<Release> {
         val array = JSONArray(json)
@@ -67,7 +77,17 @@ object UpdateCheck {
         val page = release.pageUrl.ifEmpty { "$RELEASES_PAGE/tag/${release.tag}" }
         // The signed APK; the release page when the asset is missing.
         val apk = release.assets.firstOrNull { it.name.endsWith(".apk") && it.url.startsWith("https://") }
-        return Latest(version(release.tag)!!, apk?.url ?: page, page, shortNotes(release.notes))
+        val checksum = apk?.let { a -> release.assets.firstOrNull { it.name == a.name + ".sha256" && it.url.startsWith("https://") } }
+        return Latest(version(release.tag)!!, apk?.url ?: page, page, shortNotes(release.notes), checksum?.url)
+    }
+
+    /**
+     * The SHA-256 in a `shasum -a 256` line ("<64 hex>  OpenBuds-0.11.0.apk"), lower case, or null
+     * when the text holds none.
+     */
+    fun checksum(text: String): String? {
+        val token = text.trim().split(Regex("\\s+")).firstOrNull()?.lowercase() ?: return null
+        return token.takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
     }
 
     /** Whether [candidate] is newer than [current], numerically per component. */

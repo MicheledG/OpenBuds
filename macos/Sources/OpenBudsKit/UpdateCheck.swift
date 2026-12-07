@@ -47,16 +47,75 @@ public enum UpdateCheck {
         public let tagName: String
         public let draft: Bool
         public let prerelease: Bool
+        public let assets: [Asset]
 
-        public init(tagName: String, draft: Bool = false, prerelease: Bool = false) {
+        public init(tagName: String, draft: Bool = false, prerelease: Bool = false, assets: [Asset] = []) {
             self.tagName = tagName
             self.draft = draft
             self.prerelease = prerelease
+            self.assets = assets
         }
 
         enum CodingKeys: String, CodingKey {
-            case tagName = "tag_name", draft, prerelease
+            case tagName = "tag_name", draft, prerelease, assets
         }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            tagName = try c.decode(String.self, forKey: .tagName)
+            draft = try c.decodeIfPresent(Bool.self, forKey: .draft) ?? false
+            prerelease = try c.decodeIfPresent(Bool.self, forKey: .prerelease) ?? false
+            assets = try c.decodeIfPresent([Asset].self, forKey: .assets) ?? []
+        }
+    }
+
+    public struct Asset: Decodable, Equatable, Sendable {
+        public let name: String
+        public let url: URL
+
+        public init(name: String, url: URL) {
+            self.name = name
+            self.url = url
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case name, url = "browser_download_url"
+        }
+    }
+
+    /// A newer release the app can install itself: the zip and its checksum.
+    public struct Update: Equatable, Sendable {
+        public let version: String
+        public let zip: URL
+        public let checksum: URL
+    }
+
+    /// The newest macOS release with "OpenBuds-macOS-<version>.zip" and its
+    /// ".sha256" attached over HTTPS, or nil.
+    public static func latestUpdate(in releases: [Release]) -> Update? {
+        guard let version = latestVersion(in: releases),
+              let release = releases.first(where: { $0.tagName == tagPrefix + version }) else { return nil }
+        let name = "OpenBuds-macOS-\(version).zip"
+        guard let zip = release.assets.first(where: { $0.name == name })?.url,
+              let sum = release.assets.first(where: { $0.name == name + ".sha256" })?.url,
+              zip.scheme == "https", sum.scheme == "https" else { return nil }
+        return Update(version: version, zip: zip, checksum: sum)
+    }
+
+    /// The SHA-256 in a `shasum -a 256` line, lower case, or nil.
+    public static func checksum(in text: String) -> String? {
+        guard let token = text.split(whereSeparator: { $0.isWhitespace }).first?.lowercased(),
+              token.count == 64, token.allSatisfy({ $0.isHexDigit }) else { return nil }
+        return token
+    }
+
+    /// The automatic check (with "Install updates automatically" on) runs at
+    /// most this often, and only when the app starts or its panel opens.
+    public static let minimumInterval: TimeInterval = 6 * 60 * 60
+
+    public static func isDue(now: Date, lastCheck: Date?) -> Bool {
+        guard let lastCheck else { return true }
+        return now.timeIntervalSince(lastCheck) >= minimumInterval || now < lastCheck
     }
 
     public static func decode(_ data: Data) throws -> [Release] {

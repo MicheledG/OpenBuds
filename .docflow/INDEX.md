@@ -23,3 +23,4 @@ Generated from each ADR's metadata block — do not edit by hand.
 | [0017](adr/0017-update-check-without-background-work.md) | Update check on Android without background work | Proposed | 2026-12-04 | 0003, 0005, 0010 |
 | [0018](adr/0018-controls-lost-shows-audio-only.md) | Controls lost shows audio only, and only read-back state is shown | Proposed | 2026-12-04 | 0003, 0004, 0016 |
 | [0019](adr/0019-control-handover-between-devices.md) | Control hand-over between devices — hold the control channel only while used here | Proposed | 2026-12-04 | 0003, 0004, 0018 |
+| [0020](adr/0020-one-click-updates.md) | One-click updates — the apps install their own updates | Proposed | 2026-12-07 | 0005, 0006, 0010, 0017 |

@@ -22,6 +22,7 @@ import io.github.micheledg.openbuds.service.BudsSnapshot
 import io.github.micheledg.openbuds.model.UpdateCheck
 import io.github.micheledg.openbuds.settings.CheckResult
 import io.github.micheledg.openbuds.settings.Settings
+import io.github.micheledg.openbuds.settings.InstallPhase
 import io.github.micheledg.openbuds.settings.UpdateState
 import io.github.micheledg.openbuds.ui.theme.OpenBudsTheme
 import io.github.micheledg.openbuds.widget.MediumBudsWidget
@@ -67,18 +68,36 @@ class ScreenshotTest {
     @Test fun homeDevices() = shoot("app_devices") { HomeScreen(Samples.withDevices, HomeActions(canChangeSettings = true)) }
     @Test fun homeAudioOnlyStillThere() = shoot("app_audio_only_still_there") { HomeScreen(Samples.audioOnlyStillThere, HomeActions()) }
 
+    private val installable = UpdateCheck.Latest(
+        "0.11.0", "https://example.invalid/OpenBuds-0.11.0.apk", "https://example.invalid",
+        "Update now installs inside the app.", checksumUrl = "https://example.invalid/OpenBuds-0.11.0.apk.sha256",
+    )
+
     @Test fun homeUpdateAvailable() = shoot("app_update_available") {
+        HomeScreen(Samples.both, HomeActions(), update = installable, updateState = UpdateState(installed = "0.10.0", latest = installable))
+    }
+
+    @Test fun homeUpdateDownloading() = shoot("app_update_downloading") {
         HomeScreen(
-            Samples.both,
-            HomeActions(),
-            update = UpdateCheck.Latest("0.7.0", "https://example.invalid/OpenBuds-0.7.0.apk", "https://example.invalid", "Check for updates in Settings. Audio-only state when another device has the controls."),
+            Samples.both, HomeActions(), update = installable,
+            updateState = UpdateState(installed = "0.10.0", latest = installable, install = InstallPhase.Downloading(42)),
         )
     }
 
+    @Test fun homeUpdateWithoutChecksum() = shoot("app_update_download_only") {
+        HomeScreen(
+            Samples.both,
+            HomeActions(),
+            update = UpdateCheck.Latest("0.7.0", "https://example.invalid/OpenBuds-0.7.0.apk", "https://example.invalid", "An older release without a checksum opens the download."),
+        )
+    }
+
+    // Tall, so the Updates group at the end of the list is in the picture.
+    @Config(qualifiers = "w412dp-h2400dp-xxhdpi")
     @Test fun settingsUpdates() = shoot("settings_updates") {
         SettingsScreen(
             Settings(), SystemStatus(presenceSetUp = true), SettingsActions(),
-            updates = UpdateState(installed = "0.6.1", latest = UpdateCheck.Latest("0.7.0", "", "", ""), result = CheckResult.Available),
+            updates = UpdateState(installed = "0.10.0", latest = installable, result = CheckResult.Available, autoInstall = true),
         )
     }
 
