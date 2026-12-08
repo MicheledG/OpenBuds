@@ -15,7 +15,10 @@ import android.service.quicksettings.TileService
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
@@ -101,8 +104,12 @@ import io.github.micheledg.openbuds.ui.theme.OpenBudsTheme
 
 class QuickViewActivity : ComponentActivity() {
     /** Whether Android blurs behind windows now; it changes with battery saver and the setting. */
-    private var blurEnabled by mutableStateOf(false)
-    private val blurListener = Consumer<Boolean> { blurEnabled = it }
+    private var blurEnabled = false
+    private val blurListener = Consumer<Boolean> {
+        blurEnabled = it
+        applyBackdrop(backdropProgress)
+    }
+    private var backdropProgress = 0f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -121,18 +128,12 @@ class QuickViewActivity : ComponentActivity() {
                 val snapshot by BudsRepository.snapshot.collectAsStateWithLifecycle()
                 val shown = remember { MutableTransitionState(false).apply { targetState = true } }
                 val close = { shown.targetState = false }
-                // The window's blur and dim follow the panel in and out.
-                val progress by animateFloatAsState(
-                    if (shown.targetState) 1f else 0f,
-                    tween(if (shown.targetState) ENTER_MS else EXIT_MS),
-                    label = "backdrop",
-                )
-                LaunchedEffect(progress, blurEnabled) { applyBackdrop(progress) }
-                // Gone once the exit motion has played.
+                // Gone once the exit motion, panel and backdrop, has played.
                 LaunchedEffect(shown.isIdle, shown.currentState) {
                     if (shown.isIdle && !shown.currentState) finish()
                 }
-                BackHandler(enabled = shown.targetState) { close() }
+                // While it closes, Back does nothing more than close it.
+                BackHandler { close() }
                 QuickViewScreen(
                     snapshot,
                     QuickViewActions(
@@ -147,6 +148,7 @@ class QuickViewActivity : ComponentActivity() {
                         close = close,
                     ),
                     shown,
+                    onBackdrop = ::applyBackdrop,
                 )
             }
         }
@@ -155,6 +157,7 @@ class QuickViewActivity : ComponentActivity() {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         blurEnabled = windowManager.isCrossWindowBlurEnabled
+        applyBackdrop(backdropProgress)
         windowManager.addCrossWindowBlurEnabledListener(blurListener)
     }
 
@@ -164,6 +167,7 @@ class QuickViewActivity : ComponentActivity() {
     }
 
     private fun applyBackdrop(progress: Float) {
+        backdropProgress = progress
         val backdrop = QuickViewBackdrop.of(blurEnabled, resources.displayMetrics.density, progress)
         window.attributes = window.attributes.apply {
             dimAmount = backdrop.dimAmount
@@ -220,8 +224,18 @@ fun QuickViewScreen(
     actions: QuickViewActions,
     shown: MutableTransitionState<Boolean> = remember { MutableTransitionState(true) },
     scrim: Color = Color.Transparent,
+    onBackdrop: (Float) -> Unit = {},
 ) {
     val closeLabel = stringResource(R.string.sheet_done)
+    // One transition for the panel and the backdrop, so the window closes only when both are done.
+    val transition = rememberTransition(shown, label = "quick view")
+    val backdrop = transition.animateFloat(
+        transitionSpec = { tween(if (targetState) QuickViewActivity.ENTER_MS else QuickViewActivity.EXIT_MS) },
+        label = "backdrop",
+    ) { if (it) 1f else 0f }
+    // Read per frame outside composition: the panel does not recompose while it moves.
+    LaunchedEffect(transition) { snapshotFlow { backdrop.value }.collect(onBackdrop) }
+    val closing = !shown.targetState
     Box(
         Modifier
             .fillMaxSize()
@@ -233,8 +247,8 @@ fun QuickViewScreen(
             .padding(16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedVisibility(
-            shown,
+        transition.AnimatedVisibility(
+            visible = { it },
             enter = fadeIn(tween(QuickViewActivity.ENTER_MS)) +
                 slideInVertically(tween(QuickViewActivity.ENTER_MS, easing = EmphasizedDecelerate)) { -it / 5 } +
                 scaleIn(tween(QuickViewActivity.ENTER_MS, easing = EmphasizedDecelerate), initialScale = 0.94f, transformOrigin = TransformOrigin(0.5f, 0f)),
@@ -250,7 +264,14 @@ fun QuickViewScreen(
                     .widthIn(max = 412.dp)
                     .fillMaxWidth()
                     // Taps on the panel stay on the panel, without making it a button.
-                    .pointerInput(Unit) { detectTapGestures { } },
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    // Nothing on the panel acts once it is closing.
+                    .pointerInput(closing) {
+                        if (!closing) return@pointerInput
+                        awaitPointerEventScope {
+                            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        }
+                    },
             ) {
                 QuickViewContent(snapshot, actions)
             }
