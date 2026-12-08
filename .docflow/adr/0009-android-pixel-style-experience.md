@@ -1,7 +1,7 @@
 ---
 adr: 0009
 title: Pixel-style Android experience — presence, connect sheet, Live Updates, expressive surfaces
-status: Proposed
+status: Accepted
 date: 2026-12-02
 owner: Michele Di Girolamo
 supersedes:
@@ -100,8 +100,10 @@ right only, both).
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-02 | r1 | claude (worker) | Initial draft. |
+| 2026-12-08 | r2 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |

@@ -1,7 +1,7 @@
 ---
 adr: 0010
 title: Negligible battery impact on Android
-status: Proposed
+status: Accepted
 date: 2026-12-02
 owner: Michele Di Girolamo
 supersedes:
@@ -83,8 +83,10 @@ connected.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-02 | r1 | claude (worker) | Initial draft from the owner's battery requirement. |
+| 2026-12-08 | r2 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |

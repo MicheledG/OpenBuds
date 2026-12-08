@@ -1,7 +1,7 @@
 ---
 adr: 0007
 title: Device profiles for soundcore earbuds, verified and unverified
-status: Proposed
+status: Accepted
 date: 2026-12-02
 owner: Michele Di Girolamo
 supersedes:
@@ -114,8 +114,10 @@ command, and never any firmware update, is sent.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-02 | r1 | claude (worker) | Initial draft. |
+| 2026-12-08 | r2 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |

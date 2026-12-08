@@ -1,7 +1,7 @@
 ---
 adr: 0003
 title: Android quick controls — Quick Settings tile, widget and notification
-status: Proposed
+status: Accepted
 date: 2026-12-02
 owner: Michele Di Girolamo
 supersedes:
@@ -71,8 +71,10 @@ pairing choice.
 |------|----------|--------|--------|
 | 2026-12-02 | r1 | claude (worker) | Initial draft. |
 | 2026-12-08 | r2 | claude (worker) | Criterion 2 is met by reading the earbuds each time the shade opens (adr/0021-tile-reads-the-earbuds-when-the-shade-opens.md); the long press opens a quick view (adr/0022-tile-long-press-opens-a-quick-view.md). |
+| 2026-12-08 | r3 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |

@@ -1,7 +1,7 @@
 ---
 adr: 0017
 title: Update check on Android without background work
-status: Proposed
+status: Accepted
 date: 2026-12-04
 owner: Michele Di Girolamo
 supersedes:
@@ -78,8 +78,10 @@ APK. The APK opens in the browser; the app does not install packages itself.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-04 | r1 | claude (worker) | Initial draft. |
+| 2026-12-08 | r2 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |
