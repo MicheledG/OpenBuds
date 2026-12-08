@@ -6,7 +6,7 @@ owner can run this, on the Pixel with the Liberty Buds 2.
 
 ## Steps
 
-1. With Android 0.12.0, earbuds connected, no music playing, wait a minute
+1. With Android 0.13.0, earbuds connected, no music playing, wait a minute
    (the controls are let go). Change the mode with a long press on a bud,
    then pull the shade: the tile shows the new mode within a couple of
    seconds.
@@ -14,7 +14,8 @@ owner can run this, on the Pixel with the Liberty Buds 2.
    shade, compare the tile with the app screen.
 3. With the Mac's panel open (controls on the Mac), pull the shade: the
    tile shows audio only and the Mac keeps the controls.
-4. Long-press the tile: the quick view opens over the current screen;
+4. Long-press the tile: the quick view drops in over the blurred screen
+   (dimmed only with battery saver on) and lifts away on Done or Back;
    change mode, level, Pause when removed and game mode; Open OpenBuds
    opens the main screen; a tap outside closes it.
 5. A quick look at the shade does not bring up the connect sheet; the sheet

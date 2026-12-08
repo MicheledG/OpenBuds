@@ -5,12 +5,28 @@
 // mode, noise-cancelling level and the earbuds' quick toggles, all editable,
 // and a way into the full app. Android lets only system tiles draw over the
 // shade, so the shade collapses and the panel draws over the screen below.
-// See adr/0022-tile-long-press-opens-a-quick-view.md.
+// See adr/0022-tile-long-press-opens-a-quick-view.md; it looks like a system
+// layer per adr/0023-quick-view-looks-like-a-system-layer.md.
 package io.github.micheledg.openbuds.ui
 
 import android.content.Intent
 import android.os.Bundle
 import android.service.quicksettings.TileService
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.TransformOrigin
+import io.github.micheledg.openbuds.model.QuickViewBackdrop
+import java.util.function.Consumer
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -84,6 +100,10 @@ import io.github.micheledg.openbuds.ui.components.ModeButtonGroup
 import io.github.micheledg.openbuds.ui.theme.OpenBudsTheme
 
 class QuickViewActivity : ComponentActivity() {
+    /** Whether Android blurs behind windows now; it changes with battery saver and the setting. */
+    private var blurEnabled by mutableStateOf(false)
+    private val blurListener = Consumer<Boolean> { blurEnabled = it }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Exported only for the tile's long press: other launches would take the controls.
@@ -92,10 +112,27 @@ class QuickViewActivity : ComponentActivity() {
             return
         }
         enableEdgeToEdge()
+        // A system-style layer: the window manager blurs and dims the screen behind.
+        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        applyBackdrop(0f)
         BudsController.init(this)
         setContent {
             OpenBudsTheme {
                 val snapshot by BudsRepository.snapshot.collectAsStateWithLifecycle()
+                val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+                val close = { shown.targetState = false }
+                // The window's blur and dim follow the panel in and out.
+                val progress by animateFloatAsState(
+                    if (shown.targetState) 1f else 0f,
+                    tween(if (shown.targetState) ENTER_MS else EXIT_MS),
+                    label = "backdrop",
+                )
+                LaunchedEffect(progress, blurEnabled) { applyBackdrop(progress) }
+                // Gone once the exit motion has played.
+                LaunchedEffect(shown.isIdle, shown.currentState) {
+                    if (shown.isIdle && !shown.currentState) finish()
+                }
+                BackHandler(enabled = shown.targetState) { close() }
                 QuickViewScreen(
                     snapshot,
                     QuickViewActions(
@@ -107,10 +144,30 @@ class QuickViewActivity : ComponentActivity() {
                         connect = { if (BudsController.hasBluetoothPermission(this)) BudsController.connectOrRefresh(this) else openApp() },
                         canChangeSettings = BudsController.canChangeSettings(snapshot),
                         openApp = ::openApp,
-                        close = ::finish,
+                        close = close,
                     ),
+                    shown,
                 )
             }
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        blurEnabled = windowManager.isCrossWindowBlurEnabled
+        windowManager.addCrossWindowBlurEnabledListener(blurListener)
+    }
+
+    override fun onDetachedFromWindow() {
+        windowManager.removeCrossWindowBlurEnabledListener(blurListener)
+        super.onDetachedFromWindow()
+    }
+
+    private fun applyBackdrop(progress: Float) {
+        val backdrop = QuickViewBackdrop.of(blurEnabled, resources.displayMetrics.density, progress)
+        window.attributes = window.attributes.apply {
+            dimAmount = backdrop.dimAmount
+            blurBehindRadius = backdrop.blurRadiusPx
         }
     }
 
@@ -132,6 +189,12 @@ class QuickViewActivity : ComponentActivity() {
         // A quick view is a glance: it does not wait in the background.
         if (!isChangingConfigurations) finish()
     }
+
+    companion object {
+        /** Like the shade: a short emphasized entrance, a quicker exit. */
+        const val ENTER_MS = 350
+        const val EXIT_MS = 200
+    }
 }
 
 class QuickViewActions(
@@ -147,15 +210,22 @@ class QuickViewActions(
     val close: () -> Unit = {},
 )
 
-/** The dimmed screen and the panel in the middle; a tap outside the panel closes it. */
+/**
+ * The panel over the blurred screen; a tap outside it closes it. It drops in from above like the
+ * shade and lifts away on close. [scrim] stands in for the window's dim in screenshots.
+ */
 @Composable
-fun QuickViewScreen(snapshot: BudsSnapshot, actions: QuickViewActions, animate: Boolean = true) {
-    val shown = remember { MutableTransitionState(!animate).apply { targetState = true } }
+fun QuickViewScreen(
+    snapshot: BudsSnapshot,
+    actions: QuickViewActions,
+    shown: MutableTransitionState<Boolean> = remember { MutableTransitionState(true) },
+    scrim: Color = Color.Transparent,
+) {
     val closeLabel = stringResource(R.string.sheet_done)
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.4f))
+            .background(scrim)
             // A tap outside the panel closes it, with TalkBack too.
             .pointerInput(Unit) { detectTapGestures { actions.close() } }
             .semantics { onClick(label = closeLabel) { actions.close(); true } }
@@ -163,12 +233,21 @@ fun QuickViewScreen(snapshot: BudsSnapshot, actions: QuickViewActions, animate: 
             .padding(16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedVisibility(shown, enter = fadeIn() + scaleIn(initialScale = 0.92f)) {
+        AnimatedVisibility(
+            shown,
+            enter = fadeIn(tween(QuickViewActivity.ENTER_MS)) +
+                slideInVertically(tween(QuickViewActivity.ENTER_MS, easing = EmphasizedDecelerate)) { -it / 5 } +
+                scaleIn(tween(QuickViewActivity.ENTER_MS, easing = EmphasizedDecelerate), initialScale = 0.94f, transformOrigin = TransformOrigin(0.5f, 0f)),
+            exit = fadeOut(tween(QuickViewActivity.EXIT_MS)) +
+                slideOutVertically(tween(QuickViewActivity.EXIT_MS, easing = EmphasizedAccelerate)) { -it / 8 } +
+                scaleOut(tween(QuickViewActivity.EXIT_MS, easing = EmphasizedAccelerate), targetScale = 0.96f, transformOrigin = TransformOrigin(0.5f, 0f)),
+        ) {
+            // The system's own popups: 28 dp corners, at most 412 dp wide, the dialog surface colour.
             Surface(
-                shape = RoundedCornerShape(32.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
-                    .widthIn(max = 420.dp)
+                    .widthIn(max = 412.dp)
                     .fillMaxWidth()
                     // Taps on the panel stay on the panel, without making it a button.
                     .pointerInput(Unit) { detectTapGestures { } },
@@ -178,6 +257,10 @@ fun QuickViewScreen(snapshot: BudsSnapshot, actions: QuickViewActions, animate: 
         }
     }
 }
+
+/** Material 3 emphasized easing, as the system's own panels use. */
+private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
