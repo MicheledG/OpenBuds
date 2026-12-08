@@ -15,7 +15,7 @@ Owning ADRs: [0021](../../adr/0021-tile-reads-the-earbuds-when-the-shade-opens.m
 
 ## Exit criteria
 
-- ADR 0021 criteria 1–6 and ADR 0022 criteria 1–5 hold; CI green.
+- ADR 0021 criteria 1–7 and ADR 0022 criteria 1–6 hold; CI green.
 - Android released with the change.
 - The owner's check on the Pixel is its own field-check item.
 

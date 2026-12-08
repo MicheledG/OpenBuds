@@ -47,9 +47,10 @@ no polling, no timers while nobody looks.
 
 The tile stays a normal tile and keeps no value of its own. Each time the
 shade opens, which is when the system starts the tile listening, the tile
-counts as a visible screen of the app: the controls are taken when they are
-free and the audio link is up (once, no retries, never after the user gave
-them away), the state is read from the earbuds, every change is rendered
+counts as a visible screen of the app: it asks for the controls when the
+audio link is up (once, no retries, never after the user gave them away;
+while another device holds them the earbuds refuse and nothing changes),
+the state is read from the earbuds, every change is rendered
 while the shade stays open, and the controls are let go 15 s after the
 shade closes. The tile shows only state read from the earbuds, never a value
 the app set.
@@ -71,13 +72,18 @@ the app set.
    interval and the channel is here), and renders every change until
    `onStopListening`.
 3. `onStopListening` (or the service being destroyed) ends the hold; the
-   channel goes 15 s later unless something else uses it. The controls are
-   not taken back after the user gave them away.
-4. A tap renders the state as it is; a new mode shows once the earbuds
+   channel goes 15 s later unless something else uses it (a call, playback
+   and its minute after). The controls are not taken back after the user
+   gave them away.
+4. A claim that a closed shade turns into a background service start that
+   Android refuses ends at once, keeping what it knows about calls and
+   playback; it never blocks later claims.
+5. A tap renders the state as it is; a new mode shows once the earbuds
    report it.
-5. The connect sheet does not slide up while the shade or another screen of
-   the app is open.
-6. No background work is added: nothing runs while the shade is closed.
+6. The connect sheet slides up only when the earbuds' audio link has just
+   come up, never for a later reopen of the controls such as a look at the
+   shade, and not while the shade or another screen of the app is open.
+7. No background work is added: nothing runs while the shade is closed.
 
 ## Out of scope
 
@@ -87,7 +93,11 @@ the app set.
 
 ## Open questions
 
-- None.
+- Without the companion association and without the foreground service,
+  the process that holds the channel after the shade closes is not kept
+  running, and Android may freeze it before the 15 s release. This was
+  already so for the app screen; the owner's phone has the association.
+  The field check confirms the release on the Pixel.
 
 ## References
 

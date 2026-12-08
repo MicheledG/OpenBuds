@@ -75,7 +75,8 @@ object BudsController {
     private var screenReceiver: BroadcastReceiver? = null
     private var refreshJob: Job? = null
     private var callJob: Job? = null
-    private var sheetShown = false
+    /** The earbuds' audio link just came up here: the connect sheet shows with the first state read. */
+    private var sheetDue = false
     private val calls = CallTransparency()
     private var audioListener: AudioManager.OnModeChangedListener? = null
     private const val RESUME_TAG = "OpenBuds/resume"
@@ -177,7 +178,10 @@ object BudsController {
 
     private fun linkChanged(linked: BluetoothDevice, change: LinkChange) {
         when (change) {
-            LinkChange.Up -> apply(session.linkUp(now()))
+            LinkChange.Up -> {
+                sheetDue = true
+                apply(session.linkUp(now()))
+            }
             LinkChange.Down -> {
                 AudioLink.init(app)
                 // One profile can drop while the other stays; the channel's own close covers an open channel.
@@ -189,7 +193,10 @@ object BudsController {
     /** The earbuds' audio link came up here: take the controls for a moment to read the state. */
     fun linkUp(context: Context) {
         init(context)
-        scope.launch { apply(session.linkUp(now())) }
+        scope.launch {
+            sheetDue = true
+            apply(session.linkUp(now()))
+        }
     }
 
     /**
@@ -288,7 +295,13 @@ object BudsController {
             }
             when {
                 presenceBound || uiCount > 0 -> connect()
-                else -> BudsService.start(app)
+                // Refused from the background (the screen closed meanwhile): no claim is left
+                // hanging, and calls and playback stay known; the next trigger tries again.
+                !BudsService.start(app) -> {
+                    session.notStarted()
+                    pendingActions.clear()
+                    publishControl()
+                }
             }
         }
     }
@@ -368,7 +381,6 @@ object BudsController {
             BudsRepository.setStatus(LinkStatus.Connecting)
         }
         BudsRepository.setProfile(Earbuds.profile(device))
-        sheetShown = false
         lateinit var conn: BudsConnection
         conn = BudsConnection(
             device,
@@ -900,11 +912,12 @@ object BudsController {
         }
     }
 
-    // The connect sheet: once per connection, when the first state arrives.
+    // The connect sheet: once per connection of the earbuds, when the first state arrives.
 
     private fun maybeShowConnectSheet(snapshot: BudsSnapshot) {
-        if (sheetShown || !DevicePresence.of(snapshot).isConnected) return
-        sheetShown = true
+        // Only for a connection of the earbuds, never for a later reopen of the controls (a look at the shade).
+        if (!sheetDue || !DevicePresence.of(snapshot).isConnected) return
+        sheetDue = false
         // Not over a screen of ours (the app, the quick view, the open shade): it shows the same.
         if (!AppSettings.settings.value.connectSheet || uiCount > 0) return
         // Only a companion app may start an activity from the background; without the

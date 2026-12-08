@@ -58,14 +58,15 @@ class BudsService : LifecycleService() {
     companion object {
         private const val TAG = "OpenBuds"
 
-        fun start(context: Context) {
-            try {
-                ContextCompat.startForegroundService(context, Intent(context, BudsService::class.java))
-            } catch (e: Exception) {
-                // Android refuses a foreground service started from the background without
-                // a companion association.
-                Log.w(TAG, "could not start the service", e)
-            }
+        /** Returns false when Android refused the start. */
+        fun start(context: Context): Boolean = try {
+            ContextCompat.startForegroundService(context, Intent(context, BudsService::class.java))
+            true
+        } catch (e: Exception) {
+            // Android refuses a foreground service started from the background without
+            // a companion association.
+            Log.w(TAG, "could not start the service", e)
+            false
         }
     }
 }

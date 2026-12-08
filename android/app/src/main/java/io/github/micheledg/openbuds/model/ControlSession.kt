@@ -140,6 +140,12 @@ class ControlSession {
         playbackUntil = 0
     }
 
+    /** The open could not start (Android refused the hosting service): nothing is claimed; the next trigger tries again. */
+    fun notStarted() {
+        if (control == Control.Claiming) control = claimedFrom
+        userClaim = false
+    }
+
     /** Lets the channel go once nothing here uses it. */
     fun tick(now: Long): Effect? {
         if (control != Control.Held || wants(now)) return null
