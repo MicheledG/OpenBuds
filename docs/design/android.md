@@ -104,11 +104,23 @@ default policy simply shows nothing.
   transparency, inactive for off or when disconnected.
 - Tap: cycles noise cancelling → transparency → off (default), or toggles
   noise cancelling and transparency (Settings). Disconnected: connects.
-- Long press: the main activity declares `ACTION_QS_TILE_PREFERENCES`, so a
-  long press opens OpenBuds on its settings screen instead of App info.
-- Freshness: while listening the tile collects the shared state and renders
-  every change, so a push or a state read that lands with the shade open
-  shows at once. It keeps no value of its own.
+- Long press: the quick view. `QuickViewActivity` declares
+  `ACTION_QS_TILE_PREFERENCES`, so a long press opens it instead of App
+  info. Only system tiles may draw a dialog over the shade, so the shade
+  collapses and a dialog-style panel draws over the screen below (dimmed):
+  batteries, mode buttons, noise-cancelling level, Pause when removed and
+  game mode, Take control here when the controls are elsewhere, Open
+  OpenBuds (main screen) and Done. A tap outside closes it. It holds the
+  controls while visible, like the app screen; the connect sheet does not
+  open over it or over the open shade.
+- Freshness: a normal tile on purpose. The system starts it listening each
+  time the shade opens, and that counts as a visible screen of the app: the
+  control channel is taken when free, the state read from the earbuds,
+  every change rendered while the shade stays open, and the channel let go
+  15 s after it closes. An active tile was rejected: SystemUI does not
+  call `onStartListening` for it when the shade opens, only after the
+  app's `requestListeningState`, so it could not read on a look. It keeps
+  no value of its own.
 
 ## Devices card
 

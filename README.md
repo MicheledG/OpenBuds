@@ -71,7 +71,8 @@ Step-by-step instructions, updates and building from source:
 - **Connect sheet** that slides up when the earbuds connect, like Fast
   Pair: batteries and listening mode at a glance.
 - **Quick Settings tile**: tap to cycle noise cancelling → transparency →
-  off; long press opens settings.
+  off; long press opens a quick view over the screen with batteries,
+  modes, level and quick toggles.
 - **Widgets**: a small one (mode and battery) and a medium one (all
   batteries and the modes).
 - **Live Update** while the case charges or a bud runs low, on Android 16.

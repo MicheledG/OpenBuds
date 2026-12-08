@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as SystemSettings
-import android.service.quicksettings.TileService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,24 +46,15 @@ import io.github.micheledg.openbuds.ui.theme.OpenBudsTheme
 import kotlin.coroutines.cancellation.CancellationException
 
 class MainActivity : ComponentActivity() {
-    private var startOnSettings by mutableStateOf(false)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         BudsController.init(this)
-        startOnSettings = intent.isTilePreferences()
         setContent { OpenBudsTheme { App() } }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        if (intent.isTilePreferences()) startOnSettings = true
     }
 
     override fun onResume() {
         super.onResume()
-        isVisible = true
         // A user who returns from system settings may have changed Live Updates or presence.
         systemRevision++
         // The only trigger of the automatic update check (and the automatic install, when on):
@@ -99,13 +89,6 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    override fun onPause() {
-        isVisible = false
-        super.onPause()
-    }
-
-    private fun Intent.isTilePreferences() = action == TileService.ACTION_QS_TILE_PREFERENCES
-
     private var systemRevision by mutableIntStateOf(0)
 
     @Composable
@@ -116,10 +99,6 @@ class MainActivity : ComponentActivity() {
         Updates.init(context)
         val updates by Updates.state.collectAsStateWithLifecycle()
         var onSettings by remember { mutableStateOf(false) }
-        if (startOnSettings) {
-            onSettings = true
-            startOnSettings = false
-        }
         val system = remember(systemRevision) {
             SystemStatus(
                 presenceSupported = Presence.isSupported(context),
@@ -245,11 +224,5 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-    }
-
-    companion object {
-        /** The connect sheet is not shown over the app itself. */
-        @Volatile var isVisible = false
-            private set
     }
 }

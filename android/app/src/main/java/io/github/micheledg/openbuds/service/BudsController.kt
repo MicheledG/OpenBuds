@@ -11,7 +11,6 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -23,7 +22,6 @@ import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.service.quicksettings.TileService
 import android.util.Log
 import androidx.core.content.ContextCompat
 import io.github.micheledg.openbuds.R
@@ -54,9 +52,7 @@ import io.github.micheledg.openbuds.protocol.SupportStatus
 import io.github.micheledg.openbuds.protocol.wearingDetectionPacket
 import io.github.micheledg.openbuds.protocol.wearingDetectionQueryPacket
 import io.github.micheledg.openbuds.settings.AppSettings
-import io.github.micheledg.openbuds.tile.ListeningModeTileService
 import io.github.micheledg.openbuds.ui.ConnectSheetActivity
-import io.github.micheledg.openbuds.ui.MainActivity
 import io.github.micheledg.openbuds.widget.BudsWidgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -125,7 +121,6 @@ object BudsController {
             BudsRepository.snapshot.collect { snapshot ->
                 StatusNotifier.update(app, previous, snapshot)
                 previous = snapshot
-                TileService.requestListeningState(app, ComponentName(app, ListeningModeTileService::class.java))
                 BudsWidgets.refreshAll(app)
                 snapshot.state?.listeningMode?.let(calls::onModeReported)
                 presenceChanged(DevicePresence.of(snapshot))
@@ -147,6 +142,21 @@ object BudsController {
             }
         }
     }
+
+    /**
+     * The tile is listening: the shade is open (a normal tile listens only then; an active tile
+     * would not hear the shade open at all). Someone looks at the earbuds, so the tile counts as
+     * a visible screen: the controls are taken when free and the state is read from the earbuds
+     * (adr/0021-tile-reads-the-earbuds-when-the-shade-opens.md).
+     */
+    fun tileLookStarted(context: Context) {
+        Log.i(TAG, "shade open: reading the earbuds")
+        uiVisible(context, true)
+        refreshIfStale()
+    }
+
+    /** The shade closed after [tileLookStarted]. */
+    fun tileLookEnded(context: Context) = uiVisible(context, false)
 
     fun hasBluetoothPermission(context: Context) =
         ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
@@ -895,7 +905,8 @@ object BudsController {
     private fun maybeShowConnectSheet(snapshot: BudsSnapshot) {
         if (sheetShown || !DevicePresence.of(snapshot).isConnected) return
         sheetShown = true
-        if (!AppSettings.settings.value.connectSheet || MainActivity.isVisible) return
+        // Not over a screen of ours (the app, the quick view, the open shade): it shows the same.
+        if (!AppSettings.settings.value.connectSheet || uiCount > 0) return
         // Only a companion app may start an activity from the background; without the
         // association Android blocks this launch and the sheet is simply skipped.
         if (!presenceBound) return

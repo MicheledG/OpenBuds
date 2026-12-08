@@ -31,7 +31,7 @@ the fastest place on each platform.
   `micheledg/tap` tap) or from a release zip.
 - **Android** (12+, Kotlin, Jetpack Compose, Material 3 Expressive): app
   screen, connect sheet that slides up when the earbuds connect, Quick
-  Settings tile (tap cycles modes, long press opens settings), small and
+  Settings tile (tap cycles modes, long press opens a quick view), small and
   medium Glance widgets, a Live Update while the case charges or the
   battery is low, background presence through the Companion Device Manager
   (no permanent notification). Installed from the signed APK on GitHub
