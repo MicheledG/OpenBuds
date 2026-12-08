@@ -25,3 +25,10 @@ owner's report.
 8. On Android, with the earbuds in the closed case, open the case and tap
    Connect once: the app ends on Connected without a second tap.
 9. Report anything that loops, flickers or reads as an error.
+
+## Results
+
+- 2026-12-08, macOS 0.10.1: step 6 (Give controls to <phone> and Move
+  controls here) and step 7 (menu bar icon click opens the panel, and the
+  highlight follows it) verified by the owner. Steps 1–5, 8 and 9 still
+  need the owner's report.

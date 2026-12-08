@@ -1,7 +1,7 @@
 ---
 adr: 0020
 title: One-click updates — the apps install their own updates
-status: Proposed
+status: Accepted
 date: 2026-12-07
 owner: Michele Di Girolamo
 supersedes:
@@ -151,8 +151,10 @@ bundle replaced and relaunches itself, outside a call.
 |------|----------|--------|--------|
 | 2026-12-07 | r1 | claude (worker) | Initial draft. |
 | 2026-12-07 | r2 | claude (worker) | Criterion 10: the cask no longer quits or reopens the app, because Homebrew's sandboxed install steps cannot open it and the failure reverted the upgrade; the app relaunches itself. |
+| 2026-12-08 | r3 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |

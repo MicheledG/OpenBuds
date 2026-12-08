@@ -1,7 +1,7 @@
 ---
 adr: 0004
 title: macOS menu bar app for listening mode and battery
-status: Proposed
+status: Accepted
 date: 2026-12-02
 owner: Michele Di Girolamo
 supersedes:
@@ -99,8 +99,10 @@ expose "set listening mode" and "battery" to Shortcuts.
 | 2026-12-04 | r5 | claude (worker) | Criterion 10 defers to ADR 0016: no automatic link reset at all; two reconnect buttons. |
 | 2026-12-04 | r6 | claude (worker) | 0.7.0 feedback: criterion 10 follows ADR 0019; highlight tied to the panel (11); a click always opens the panel, dimmed but clickable when not connected (12). |
 | 2026-12-04 | r7 | claude (worker) | 0.8.0 feedback: the button's click tracking no longer touches the highlight (11); the link reset only under Troubleshooting (10). |
+| 2026-12-08 | r8 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |
