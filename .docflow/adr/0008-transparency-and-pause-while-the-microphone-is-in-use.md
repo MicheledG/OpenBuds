@@ -1,7 +1,7 @@
 ---
 adr: 0008
 title: Transparency and media pause while the microphone is in use
-status: Proposed
+status: Accepted
 date: 2026-12-02
 owner: Michele Di Girolamo
 supersedes:
@@ -92,8 +92,10 @@ Settings. Detection never reads audio and needs no microphone permission.
 | 2026-12-02 | r2 | claude (worker) | Android implementation: criterion 7, Android moved out of Out of scope. |
 | 2026-12-03 | r3 | claude (worker) | Android pauses with audio focus only; notification access dropped because Play Protect blocks sideloaded apps that declare a notification listener (criterion 7). |
 | 2026-12-04 | r4 | claude (worker) | macOS detection event-driven (criterion 5) after a CPU check during calls. |
+| 2026-12-08 | r5 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |

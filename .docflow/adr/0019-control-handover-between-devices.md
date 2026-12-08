@@ -1,7 +1,7 @@
 ---
 adr: 0019
 title: Control hand-over between devices — hold the control channel only while used here
-status: Proposed
+status: Accepted
 date: 2026-12-04
 owner: Michele Di Girolamo
 supersedes: [0016]
@@ -180,8 +180,10 @@ state matrix, with the text, icon and allowed retries per cell, is in
 | 2026-12-04 | r1 | claude (worker) | Initial draft, after the one-channel field test. |
 | 2026-12-04 | r2 | claude (worker) | 0.7.0/0.8.0 feedback: move controls without disconnecting (11), screens follow the audio link (12), only actions that act (13). |
 | 2026-12-04 | r3 | claude (worker) | 0.8.0/0.9.0 feedback: one source of truth, controls disabled when not here (14); link reset only for a stuck link, under Troubleshooting (15); criteria 6 and 13 narrowed. |
+| 2026-12-08 | r4 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |

@@ -11,3 +11,9 @@ Needs the owner's Mac, Pixel and Liberty Buds 2. Steps are in
 
 - The owner reports pass or fail for each step, with the app versions and the
   `resume` log lines of any failed attempt.
+
+## Results
+
+- 2026-12-08, macOS 0.10.1: the menu bar icon click verified by the owner
+  (step 7 of `0016-field-check-control-handover.md`). The resume-from-case
+  steps still need the owner's report.
