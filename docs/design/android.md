@@ -106,8 +106,12 @@ default policy simply shows nothing.
   noise cancelling and transparency (Settings). Disconnected: connects.
 - Long press: the quick view. `QuickViewActivity` declares
   `ACTION_QS_TILE_PREFERENCES`, so a long press opens it instead of App
-  info. Only system tiles may draw a dialog over the shade, so the shade
-  collapses and a dialog-style panel draws over the screen below (dimmed):
+  info. Only system tiles may draw a dialog over the shade (a tile's
+  `showDialog` collapses the shade too), so the shade collapses and a
+  panel draws over the screen below, styled as a system layer: the screen
+  blurred (32 dp) and dimmed 0.3, or dimmed 0.6 when Android has blur off;
+  the panel drops in from above (350 ms, emphasized decelerate) and lifts
+  away on close (200 ms); 28 dp corners, at most 412 dp wide. It shows
   batteries, mode buttons, noise-cancelling level, Pause when removed and
   game mode, Take control here when the controls are elsewhere, Open
   OpenBuds (main screen) and Done. A tap outside closes it. It holds the

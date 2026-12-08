@@ -107,17 +107,20 @@ class ScreenshotTest {
         state = Samples.both.state!!.copy(wearingDetection = true, settings = io.github.micheledg.openbuds.protocol.EarbudSettings(gameMode = false)),
     )
 
+    /** The window's dim, which a JVM render cannot show (nor the blur). */
+    private val ScreenshotScrim = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.3f)
+
     @Test fun quickView() = shoot("quick_view") {
-        QuickViewScreen(withToggles, QuickViewActions(canChangeSettings = true), animate = false)
+        QuickViewScreen(withToggles, QuickViewActions(canChangeSettings = true), scrim = ScreenshotScrim)
     }
 
     @Test fun quickViewLastKnown() = shoot("quick_view_last_known") {
-        QuickViewScreen(withToggles.copy(controlsHere = false), QuickViewActions(canChangeSettings = true), animate = false)
+        QuickViewScreen(withToggles.copy(controlsHere = false), QuickViewActions(canChangeSettings = true), scrim = ScreenshotScrim)
     }
 
-    @Test fun quickViewAudioOnly() = shoot("quick_view_audio_only") { QuickViewScreen(Samples.audioOnly, QuickViewActions(), animate = false) }
+    @Test fun quickViewAudioOnly() = shoot("quick_view_audio_only") { QuickViewScreen(Samples.audioOnly, QuickViewActions(), scrim = ScreenshotScrim) }
 
-    @Test fun quickViewDisconnected() = shoot("quick_view_disconnected") { QuickViewScreen(Samples.disconnected, QuickViewActions(), animate = false) }
+    @Test fun quickViewDisconnected() = shoot("quick_view_disconnected") { QuickViewScreen(Samples.disconnected, QuickViewActions(), scrim = ScreenshotScrim) }
 
     @Test fun connectSheet() = shoot("connect_sheet") { ConnectSheetContent(Samples.both, {}, {}, {}) }
 
