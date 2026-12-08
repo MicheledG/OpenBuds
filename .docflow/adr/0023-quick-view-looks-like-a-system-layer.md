@@ -3,7 +3,7 @@ adr: 0023
 title: The quick view looks like a system layer — blurred backdrop, shade-like motion
 status: Accepted
 date: 2026-12-08
-owner: claude (worker)
+owner: Michele Di Girolamo
 supersedes:
 superseded-by:
 depends-on: [0010, 0022]
