@@ -21,3 +21,7 @@ Owning ADR: [0023](../../adr/0023-quick-view-looks-like-a-system-layer.md), writ
 - Claimed by: claude (worker), 2026-12-08, branch `MicheledG/quick-view-system-layer`
 - Blockers:
 - Stopped:
+
+---
+
+Shipped in pull request #44 (https://github.com/MicheledG/OpenBuds/pull/44) as Android 0.13.0; macOS unchanged (its menu bar panel is already a system popover). ADR 0023 stays Proposed until the owner accepts it; the look on the Pixel is part of field-check item 0023.
