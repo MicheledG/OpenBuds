@@ -1,7 +1,7 @@
 ---
 adr: 0018
 title: Controls lost shows audio only, and only read-back state is shown
-status: Proposed
+status: Accepted
 date: 2026-12-04
 owner: Michele Di Girolamo
 supersedes:
@@ -92,8 +92,10 @@ only show state read back from the earbuds.
 |------|----------|--------|--------|
 | 2026-12-04 | r1 | claude (worker) | Initial draft, after the Android stale-control report. |
 | 2026-12-04 | r2 | claude (worker) | Open question answered: the earbuds serve one control channel at a time. Criteria 3 and 5 (audio-only wording, icon, Reconnect controls) now follow adr/0019-control-handover-between-devices.md. |
+| 2026-12-08 | r3 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |

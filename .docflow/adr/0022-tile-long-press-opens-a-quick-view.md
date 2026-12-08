@@ -1,7 +1,7 @@
 ---
 adr: 0022
 title: A long press on the Quick Settings tile opens a quick view
-status: Proposed
+status: Accepted
 date: 2026-12-08
 owner: claude (worker)
 supersedes:
@@ -89,8 +89,10 @@ screen. It holds the controls while visible, like the app screen.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-08 | r1 | claude (worker) | Initial draft from the owner's field feedback on Android 0.11.0. |
+| 2026-12-08 | r2 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |

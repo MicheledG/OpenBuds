@@ -1,7 +1,7 @@
 ---
 adr: 0021
 title: The Quick Settings tile reads the earbuds when the shade opens
-status: Proposed
+status: Accepted
 date: 2026-12-08
 owner: claude (worker)
 supersedes:
@@ -111,8 +111,10 @@ the app set.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-08 | r1 | claude (worker) | Initial draft from the owner's field feedback on Android 0.11.0. |
+| 2026-12-08 | r2 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |

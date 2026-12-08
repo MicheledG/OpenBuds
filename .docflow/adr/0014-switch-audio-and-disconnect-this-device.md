@@ -1,7 +1,7 @@
 ---
 adr: 0014
 title: Switch audio to the other device, and disconnect this device
-status: Proposed
+status: Accepted
 date: 2026-12-03
 owner: Michele Di Girolamo
 supersedes:
@@ -87,8 +87,10 @@ another device would take over the audio.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-03 | r1 | claude (worker) | Initial draft with the probe's switch field test. |
+| 2026-12-08 | r2 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |

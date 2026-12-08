@@ -1,7 +1,7 @@
 ---
 adr: 0011
 title: Resume playback when the removed bud goes into the case
-status: Proposed
+status: Accepted
 date: 2026-12-03
 owner: Michele Di Girolamo
 supersedes:
@@ -88,8 +88,10 @@ are in docs/design/resume-from-case.md.
 | 2026-12-03 | r1 | claude (worker) | Initial draft from the owner's field finding. |
 | 2026-12-03 | r2 | claude (worker) | 0.2.2 field check: the permission was off. Arm on the bud signal while playing, accept a late pause (criteria 1–2), permission notice (criterion 6), logging (criterion 8). |
 | 2026-12-03 | r3 | claude (worker) | Android resumes with the play media key instead of a media session (criterion 5): notification access dropped for Play Protect. |
+| 2026-12-08 | r4 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |
