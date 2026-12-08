@@ -20,8 +20,8 @@ profile to expire.
    and the connect sheet slides up.
 5. Add the controls:
    - Quick Settings: swipe down twice, tap the pencil, drag **Liberty Buds
-     2** into the active tiles. Tap switches mode; long-press opens the
-     settings.
+     2** into the active tiles. Tap switches mode; long-press opens a
+     quick view with batteries, modes, level and quick toggles.
    - Home screen: long-press the wallpaper → Widgets → OpenBuds. There is a
      small widget (mode and battery) and a medium one (all batteries and the
      modes).

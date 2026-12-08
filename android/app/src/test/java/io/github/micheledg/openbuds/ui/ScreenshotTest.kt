@@ -103,6 +103,22 @@ class ScreenshotTest {
 
     @Test fun settings() = shoot("settings") { SettingsScreen(Settings(), SystemStatus(presenceSetUp = true), SettingsActions()) }
 
+    private val withToggles = Samples.both.copy(
+        state = Samples.both.state!!.copy(wearingDetection = true, settings = io.github.micheledg.openbuds.protocol.EarbudSettings(gameMode = false)),
+    )
+
+    @Test fun quickView() = shoot("quick_view") {
+        QuickViewScreen(withToggles, QuickViewActions(canChangeSettings = true), animate = false)
+    }
+
+    @Test fun quickViewLastKnown() = shoot("quick_view_last_known") {
+        QuickViewScreen(withToggles.copy(controlsHere = false), QuickViewActions(canChangeSettings = true), animate = false)
+    }
+
+    @Test fun quickViewAudioOnly() = shoot("quick_view_audio_only") { QuickViewScreen(Samples.audioOnly, QuickViewActions(), animate = false) }
+
+    @Test fun quickViewDisconnected() = shoot("quick_view_disconnected") { QuickViewScreen(Samples.disconnected, QuickViewActions(), animate = false) }
+
     @Test fun connectSheet() = shoot("connect_sheet") { ConnectSheetContent(Samples.both, {}, {}, {}) }
 
     @Test fun smallWidget() = widget("widget_small", SmallBudsWidget(), DpSize(180.dp, 64.dp))

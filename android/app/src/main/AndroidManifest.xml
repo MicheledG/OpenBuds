@@ -41,7 +41,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Long press on the Quick Settings tile opens the settings. -->
+        </activity>
+
+        <!-- Long press on the Quick Settings tile opens the quick view over the current screen. -->
+        <activity
+            android:name=".ui.QuickViewActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@style/Theme.OpenBuds.Sheet">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
             </intent-filter>

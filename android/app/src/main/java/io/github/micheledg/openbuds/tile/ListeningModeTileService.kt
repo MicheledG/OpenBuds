@@ -26,32 +26,48 @@ import kotlinx.coroutines.launch
  * Quick Settings tile. The label is the listening mode, the subtitle the
  * battery, the icon the mode. A tap cycles the mode (or toggles noise
  * cancelling and transparency, per Settings); when the earbuds are not
- * connected it connects. A long press opens the app's settings (the activity
+ * connected it connects. A long press opens the quick view (the activity
  * declares ACTION_QS_TILE_PREFERENCES).
  *
- * While the tile is listening it follows the shared state, so a push or a
- * state read that lands while the shade is open shows at once; it keeps no
+ * A normal tile, on purpose: the system starts it listening each time the
+ * shade opens, which is when someone looks at the earbuds. Then it reads them
+ * (taking the controls when free, as the app screen does) and renders every
+ * change while the shade stays open. An active tile would update with the
+ * shade closed, which nobody sees, but would not hear the shade open.
+ * See adr/0021-tile-reads-the-earbuds-when-the-shade-opens.md. It keeps no
  * value of its own.
  */
 class ListeningModeTileService : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val sync = TileSync(scope) { render(it) }
+    private var looking = false
 
     override fun onStartListening() {
         super.onStartListening()
         BudsController.init(this)
         sync.start(BudsRepository.snapshot) { TileLook.of(this, it) }
-        BudsController.refreshIfStale()
+        if (!looking) {
+            looking = true
+            BudsController.tileLookStarted(this)
+        }
     }
 
     override fun onStopListening() {
         sync.stop()
+        endLook()
         super.onStopListening()
     }
 
     override fun onDestroy() {
+        endLook()
         scope.cancel()
         super.onDestroy()
+    }
+
+    private fun endLook() {
+        if (!looking) return
+        looking = false
+        BudsController.tileLookEnded(this)
     }
 
     override fun onClick() {

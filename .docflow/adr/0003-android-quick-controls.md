@@ -70,6 +70,7 @@ pairing choice.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-02 | r1 | claude (worker) | Initial draft. |
+| 2026-12-08 | r2 | claude (worker) | Criterion 2 is met by reading the earbuds each time the shade opens (adr/0021-tile-reads-the-earbuds-when-the-shade-opens.md); the long press opens a quick view (adr/0022-tile-long-press-opens-a-quick-view.md). |
 
 ## Approvals
 

@@ -19,7 +19,7 @@ On a Pixel with Android 16, the released APK and the Liberty Buds 2:
    and the mode, dismisses cleanly.
 3. Live Update: appears while the case charges and on low battery, updates
    on pushes, disappears when charging stops.
-4. Quick Settings tile: tap cycles the modes, long press opens settings;
+4. Quick Settings tile: tap cycles the modes, long press opens the quick view;
    widgets (small and medium) follow the mode and battery.
 5. Calls and recordings: transparency switches on when the microphone
    opens and the previous mode comes back after; media pauses and resumes
