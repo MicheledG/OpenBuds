@@ -218,8 +218,10 @@ Never print, commit or paste any value.
    **0012 switch audio, disconnect this device, custom equalizer, tile** —
    all need the owner's Mac, Pixel and earbuds; probe plan steps 6 and 7
    decide whether switch audio and the custom equalizer write get turned
-   on. **0023 tile and quick view** (Android 0.12.0) needs the same.
-6. All ADRs are `Accepted` (the last ones in pull request #43).
+   on. **0023 tile and quick view** (Android 0.13.0) needs the same.
+6. Every ADR that is not `Implemented` or `Superseded` is `Accepted` (the
+   last ones in pull request #43), except 0023, `Proposed` until the owner
+   accepts it.
    On macOS 0.10.1 the owner verified the menu bar icon
    click and Give controls / Move controls here (0016 steps 6 and 7).
 7. Android developer verification (from 2026-09-30 in some countries,
