@@ -3,7 +3,7 @@ adr: 0022
 title: A long press on the Quick Settings tile opens a quick view
 status: Accepted
 date: 2026-12-08
-owner: claude (worker)
+owner: Michele Di Girolamo
 supersedes:
 superseded-by:
 depends-on: [0003, 0019]

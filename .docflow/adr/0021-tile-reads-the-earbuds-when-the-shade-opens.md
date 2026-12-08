@@ -3,7 +3,7 @@ adr: 0021
 title: The Quick Settings tile reads the earbuds when the shade opens
 status: Accepted
 date: 2026-12-08
-owner: claude (worker)
+owner: Michele Di Girolamo
 supersedes:
 superseded-by:
 depends-on: [0003, 0010, 0019]
