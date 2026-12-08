@@ -10,6 +10,7 @@ package io.github.micheledg.openbuds.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.service.quicksettings.TileService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,7 +20,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,9 +56,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -82,6 +86,11 @@ import io.github.micheledg.openbuds.ui.theme.OpenBudsTheme
 class QuickViewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Exported only for the tile's long press: other launches would take the controls.
+        if (intent?.action != TileService.ACTION_QS_TILE_PREFERENCES) {
+            finish()
+            return
+        }
         enableEdgeToEdge()
         BudsController.init(this)
         setContent {
@@ -142,11 +151,14 @@ class QuickViewActions(
 @Composable
 fun QuickViewScreen(snapshot: BudsSnapshot, actions: QuickViewActions, animate: Boolean = true) {
     val shown = remember { MutableTransitionState(!animate).apply { targetState = true } }
+    val closeLabel = stringResource(R.string.sheet_done)
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.4f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = actions.close)
+            // A tap outside the panel closes it, with TalkBack too.
+            .pointerInput(Unit) { detectTapGestures { actions.close() } }
+            .semantics { onClick(label = closeLabel) { actions.close(); true } }
             .safeDrawingPadding()
             .padding(16.dp),
         contentAlignment = Alignment.Center,
@@ -158,8 +170,8 @@ fun QuickViewScreen(snapshot: BudsSnapshot, actions: QuickViewActions, animate: 
                 modifier = Modifier
                     .widthIn(max = 420.dp)
                     .fillMaxWidth()
-                    // Touches on the panel stay on the panel.
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+                    // Taps on the panel stay on the panel, without making it a button.
+                    .pointerInput(Unit) { detectTapGestures { } },
             ) {
                 QuickViewContent(snapshot, actions)
             }

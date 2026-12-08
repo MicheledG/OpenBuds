@@ -63,6 +63,11 @@ screen. It holds the controls while visible, like the app screen.
 4. "Open OpenBuds" opens the main screen; a tap outside, Back or Done
    closes the quick view, and it does not stay in the background.
 5. It holds the controls while visible and adds no background work.
+6. It is exported only for the tile's long press: a launch without the
+   tile-preferences action closes at once and takes no controls. (Android
+   cannot tell the system's launch apart from an app that sends the same
+   action on purpose; the worst such an app gets is the controls for as
+   long as the quick view is open.)
 
 ## Out of scope
 

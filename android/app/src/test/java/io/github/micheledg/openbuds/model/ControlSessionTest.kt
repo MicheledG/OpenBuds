@@ -94,6 +94,19 @@ class ControlSessionTest {
     }
 
     @Test
+    fun aClaimThatCouldNotStartBlocksNothing() {
+        val s = ControlSession()
+        s.playbackChanged(true, 0)
+        assertEquals(Effect.Open, s.uiOpened(0))
+        s.uiClosed(1 * S)
+        s.notStarted()
+        assertEquals(Control.Released, s.control)
+        assertEquals("the next look tries again", Effect.Open, s.uiOpened(2 * S))
+        s.opened()
+        assertNull("playback still holds the controls", s.tick(1000 * S))
+    }
+
+    @Test
     fun callsAndPlaybackKeepTheChannel() {
         val s = ControlSession()
         s.linkUp(0)
