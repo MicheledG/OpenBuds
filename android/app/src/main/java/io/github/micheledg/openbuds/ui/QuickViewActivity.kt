@@ -111,6 +111,8 @@ class QuickViewActivity : ComponentActivity() {
     }
     private var backdropProgress = 0f
     private var appliedBackdrop: QuickViewBackdrop? = null
+    /** Shown or closing; it starts hidden so the panel drops in. */
+    private val shown = MutableTransitionState(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -123,12 +125,14 @@ class QuickViewActivity : ComponentActivity() {
         // A system-style layer: the window manager blurs and dims the screen behind.
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
         applyBackdrop(0f)
+        shown.targetState = true
         BudsController.init(this)
         setContent {
             OpenBudsTheme {
                 val snapshot by BudsRepository.snapshot.collectAsStateWithLifecycle()
-                val shown = remember { MutableTransitionState(false).apply { targetState = true } }
                 val close = { shown.targetState = false }
+                // Once it is closing, nothing more reaches the earbuds.
+                val open = { shown.targetState }
                 // Gone once the exit motion, panel and backdrop, has played.
                 LaunchedEffect(shown.isIdle, shown.currentState) {
                     if (shown.isIdle && !shown.currentState) finish()
@@ -138,10 +142,10 @@ class QuickViewActivity : ComponentActivity() {
                 QuickViewScreen(
                     snapshot,
                     QuickViewActions(
-                        setMode = BudsController::setMode,
-                        setLevel = BudsController::setLevel,
-                        setWearing = BudsController::setWearingDetection,
-                        apply = BudsController::apply,
+                        setMode = { if (open()) BudsController.setMode(it) },
+                        setLevel = { if (open()) BudsController.setLevel(it) },
+                        setWearing = { if (open()) BudsController.setWearingDetection(it) },
+                        apply = { if (open()) BudsController.apply(it) },
                         // Without the Bluetooth permission the app screen asks for it first.
                         connect = { if (BudsController.hasBluetoothPermission(this)) BudsController.connectOrRefresh(this) else openApp() },
                         canChangeSettings = BudsController.canChangeSettings(snapshot),
@@ -153,6 +157,12 @@ class QuickViewActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    // A long press while it closes brings it back instead of being lost.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == TileService.ACTION_QS_TILE_PREFERENCES) shown.targetState = true
     }
 
     override fun onAttachedToWindow() {
@@ -234,7 +244,10 @@ fun QuickViewScreen(
     // One transition for the panel and the backdrop, so the window closes only when both are done.
     val transition = rememberTransition(shown, label = "quick view")
     val backdrop = transition.animateFloat(
-        transitionSpec = { tween(if (targetState) QuickViewActivity.ENTER_MS else QuickViewActivity.EXIT_MS) },
+        transitionSpec = {
+            if (targetState) tween(QuickViewActivity.ENTER_MS, easing = EmphasizedDecelerate)
+            else tween(QuickViewActivity.EXIT_MS, easing = EmphasizedAccelerate)
+        },
         label = "backdrop",
     ) { if (it) 1f else 0f }
     // Read per frame outside composition: the panel does not recompose while it moves.
