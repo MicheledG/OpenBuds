@@ -19,8 +19,6 @@ Owning ADRs: [0021](../../adr/0021-tile-reads-the-earbuds-when-the-shade-opens.m
 - Android released with the change.
 - The owner's check on the Pixel is its own field-check item.
 
-## Status
+---
 
-- Claimed by: claude (worker), 2026-12-08, branch `MicheledG/android-field-feedback-fixes`
-- Blockers:
-- Stopped:
+Shipped in pull request #42 (https://github.com/MicheledG/OpenBuds/pull/42) as Android 0.12.0; macOS unchanged (the menu bar panel already is the quick view and reads the state when it opens). ADRs 0021 and 0022 stay Proposed until the owner accepts them; the check with real earbuds on the Pixel is field-check item 0023.
