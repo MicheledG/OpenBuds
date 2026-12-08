@@ -14,8 +14,9 @@ owner can run this, on the Pixel with the Liberty Buds 2.
    shade, compare the tile with the app screen.
 3. With the Mac's panel open (controls on the Mac), pull the shade: the
    tile shows audio only and the Mac keeps the controls.
-4. Long-press the tile: the quick view drops in over the blurred screen
-   (dimmed only with battery saver on) and lifts away on Done or Back;
+4. Long-press the tile: the quick view drops in over the blurred, lightly
+   dimmed screen (a stronger dim without blur, e.g. with battery saver on)
+   and lifts away on Done or Back;
    change mode, level, Pause when removed and game mode; Open OpenBuds
    opens the main screen; a tap outside closes it.
 5. A quick look at the shade does not bring up the connect sheet; the sheet
