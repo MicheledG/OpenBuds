@@ -108,7 +108,8 @@ class ScreenshotTest {
     )
 
     /** The window's dim, which a JVM render cannot show (nor the blur). */
-    private val ScreenshotScrim = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.3f)
+    // The test render has no blur, so it shows the dim a phone without blur shows.
+    private val ScreenshotScrim = androidx.compose.ui.graphics.Color.Black.copy(alpha = io.github.micheledg.openbuds.model.QuickViewBackdrop.DIM_WITHOUT_BLUR)
 
     @Test fun quickView() = shoot("quick_view") {
         QuickViewScreen(withToggles, QuickViewActions(canChangeSettings = true), scrim = ScreenshotScrim)
