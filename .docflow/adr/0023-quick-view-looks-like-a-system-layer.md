@@ -1,7 +1,7 @@
 ---
 adr: 0023
 title: The quick view looks like a system layer — blurred backdrop, shade-like motion
-status: Proposed
+status: Accepted
 date: 2026-12-08
 owner: claude (worker)
 supersedes:
@@ -87,8 +87,10 @@ edges, on the dialog surface colour.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-08 | r1 | claude (worker) | Initial draft from the owner's choice after Android 0.12.0. |
+| 2026-12-08 | r2 | claude (worker) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-08 | Accepted (relayed by the coordinator) |
