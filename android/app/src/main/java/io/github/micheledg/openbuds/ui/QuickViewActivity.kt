@@ -17,7 +17,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
@@ -25,8 +27,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.TransformOrigin
 import io.github.micheledg.openbuds.model.QuickViewBackdrop
 import java.util.function.Consumer
@@ -110,6 +110,7 @@ class QuickViewActivity : ComponentActivity() {
         applyBackdrop(backdropProgress)
     }
     private var backdropProgress = 0f
+    private var appliedBackdrop: QuickViewBackdrop? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -169,6 +170,9 @@ class QuickViewActivity : ComponentActivity() {
     private fun applyBackdrop(progress: Float) {
         backdropProgress = progress
         val backdrop = QuickViewBackdrop.of(blurEnabled, resources.displayMetrics.density, progress)
+        // Each change is a round trip to the window manager: skip frames that change nothing.
+        if (backdrop == appliedBackdrop) return
+        appliedBackdrop = backdrop
         window.attributes = window.attributes.apply {
             dimAmount = backdrop.dimAmount
             blurBehindRadius = backdrop.blurRadiusPx
@@ -234,7 +238,8 @@ fun QuickViewScreen(
         label = "backdrop",
     ) { if (it) 1f else 0f }
     // Read per frame outside composition: the panel does not recompose while it moves.
-    LaunchedEffect(transition) { snapshotFlow { backdrop.value }.collect(onBackdrop) }
+    val currentOnBackdrop by rememberUpdatedState(onBackdrop)
+    LaunchedEffect(transition) { snapshotFlow { backdrop.value }.collect { currentOnBackdrop(it) } }
     val closing = !shown.targetState
     Box(
         Modifier
@@ -265,7 +270,8 @@ fun QuickViewScreen(
                     .fillMaxWidth()
                     // Taps on the panel stay on the panel, without making it a button.
                     .pointerInput(Unit) { detectTapGestures { } }
-                    // Nothing on the panel acts once it is closing.
+                    // Nothing on the panel acts once it is closing, by touch or TalkBack.
+                    .then(if (closing) Modifier.clearAndSetSemantics { } else Modifier)
                     .pointerInput(closing) {
                         if (!closing) return@pointerInput
                         awaitPointerEventScope {
