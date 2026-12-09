@@ -79,7 +79,7 @@ the fastest place on each platform.
 | `protocol/test-vectors/` | Shared JSON packet vectors (`d1206.json`, `profiles/profiles.json`) both platforms test against. |
 | `docs/protocol/` | `soundcore-d1206.md` (the protocol, with confidence per fact), `soundcore-models.md` (what differs between models). |
 | `docs/research/` | Prior art, feature inventory, distribution options, `probe-plan.md` (the field-test log, steps 1–3). |
-| `docs/design/` | Design notes: `macos-menu.md`, `android.md`, `android-power.md`; `screenshots/` and `icon/`. |
+| `docs/design/` | Design notes: `macos-menu.md`, `android.md`, `android-power.md`, `control-handover.md`, `resume-from-case.md`; `screenshots/`, `icon/` and `reference/`. |
 | `docs/install.md` | User install guide and the maintainer's release-key notes. |
 | `.docflow/` | ADRs (`adr/`), `INDEX.md`, `CONVENTIONS.md`, plan queue (`plan/todo`, `plan/done`). |
 | `.github/workflows/` | `ci.yml` (PRs and main), `android-release.yml`, `macos-release.yml`. |
