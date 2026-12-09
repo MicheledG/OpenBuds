@@ -187,6 +187,9 @@ contain device addresses.
 
 Issues and pull requests are welcome. Read [`AGENTS.md`](AGENTS.md) first:
 it has the project's rules, which apply to people and coding agents alike.
+To take over development, start from
+[`docs/HANDOFF.md`](docs/HANDOFF.md): the current state, how to build and
+release, open work and how to test on a phone.
 The most important one: this repository is public, so never commit
 Bluetooth captures, device addresses, serial numbers or anything else that
 identifies a person or a device. New commands to the earbuds are added only
