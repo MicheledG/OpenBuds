@@ -140,7 +140,7 @@ fun ConnectSheetContent(snapshot: BudsSnapshot, onMode: (ListeningMode) -> Unit,
         Text(stringResource(R.string.sheet_title, Format.deviceName(context, snapshot.profile)), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         BudsIllustration(
             presence,
-            description = context.getString(Format.presenceLabel(presence)),
+            description = stringResource(Format.presenceLabel(presence)),
             modifier = Modifier.width(200.dp),
         )
         if (state != null) {

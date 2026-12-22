@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -120,14 +121,14 @@ private fun Card(title: Int, summary: Int? = null, content: @Composable () -> Un
             Text(
                 stringResource(title),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 20.dp).semantics { heading() },
+                modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() },
             )
             summary?.let {
                 Text(
                     stringResource(it),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
             content()
@@ -207,7 +208,7 @@ private fun DevicesCard(snapshot: BudsSnapshot, live: Boolean, actions: EarbudCo
             FilledTonalButton(
                 onClick = { actions.switchAudio(target) },
                 enabled = live,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Text(stringResource(R.string.switch_audio_to, target.name.ifEmpty { stringResource(R.string.device_unnamed) }))
             }
@@ -217,7 +218,7 @@ private fun DevicesCard(snapshot: BudsSnapshot, live: Boolean, actions: EarbudCo
                 stringResource(if (snapshot.handedOff) R.string.devices_controls_given else R.string.devices_controls_summary, otherName),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
         if (devices.devices.isNotEmpty() && !devices.hostKnown) {
@@ -225,9 +226,9 @@ private fun DevicesCard(snapshot: BudsSnapshot, live: Boolean, actions: EarbudCo
                 stringResource(R.string.device_host_unknown),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
-            TextButton(onClick = actions.disconnectThisPhone, modifier = Modifier.padding(horizontal = 12.dp)) {
+            TextButton(onClick = actions.disconnectThisPhone, modifier = Modifier.padding(horizontal = 4.dp)) {
                 Text(stringResource(R.string.disconnect_in_settings))
             }
         }
@@ -313,7 +314,7 @@ private fun SettingsCard(s: EarbudSettings, actions: EarbudControlActions) {
 private fun CustomEqualizerBands(gains: List<Float>, enabled: Boolean, write: (List<Float>) -> Unit) {
     var editing by remember(gains) { mutableStateOf<List<Float>?>(null) }
     val shown = editing ?: gains
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
         Equalizer.CUSTOM_BANDS.forEachIndexed { i, hz ->
             val label = if (hz >= 1000f) "${(hz / 1000f).let { if (it % 1f == 0f) it.toInt().toString() else it.toString() }} kHz" else "${hz.toInt()} Hz"
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -341,7 +342,7 @@ private fun CustomEqualizerBands(gains: List<Float>, enabled: Boolean, write: (L
 }
 
 @Composable
-private fun eqLabel(id: Int): String = Equalizer.preset(id)?.title ?: stringResource(R.string.equalizer_custom)
+private fun eqLabel(id: Int): String = stringResource(Labels.equalizer(id))
 
 @Composable
 private fun minutesLabel(minutes: Int?): String =
@@ -361,8 +362,8 @@ private fun TouchCard(s: EarbudSettings, actions: EarbudControlActions) {
                     val known = SettingsWrite.TOUCH_ACTIONS.map { it.first }
                     val options = if (action.bothBuds in known) known else known + action.bothBuds
                     MenuItem(
-                        stringResource(R.string.touch_side_gesture, side.title, gesture.title),
-                        action.bothBuds, options, label = { SettingsWrite.touchActionTitle(it) },
+                        stringResource(R.string.touch_side_gesture, stringResource(Labels.side(side)), stringResource(Labels.gesture(gesture))),
+                        action.bothBuds, options, label = { stringResource(Labels.touchAction(it)) },
                     ) { actions.apply(SettingsWrite.Touch(side, gesture, it, action.oneBud)) }
                 }
             }
@@ -405,7 +406,8 @@ private fun <T> MenuItem(title: String, current: T, options: List<T>, label: @Co
 private fun FindCard(finding: FindTarget?, actions: EarbudControlActions) {
     var confirm by remember { mutableStateOf<FindTarget?>(null) }
     Card(R.string.find_title, if (finding == null) null else R.string.find_playing) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        // A button that does not fit goes to the next line rather than breaking its word.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             if (finding != null) {
                 FilledTonalButton(onClick = actions.stopFinding) { Text(stringResource(R.string.find_stop)) }
             } else {

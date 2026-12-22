@@ -15,12 +15,15 @@ import io.github.micheledg.openbuds.protocol.ListeningMode
 
 /** Labels and icons shared by the app, tile, widgets and notifications. */
 object Format {
-    /** "soundcore <product>" for a known model, a generic name otherwise. */
+    /**
+     * The model's own name, without the brand, so it stays on one line in titles
+     * (see adr/0009-android-pixel-style-experience.md); a generic name when the model is not known.
+     */
     fun deviceName(context: Context, profile: DeviceProfile?): String =
         if (profile == null || profile.support == SupportStatus.Unknown) {
             context.getString(R.string.device_name)
         } else {
-            context.getString(R.string.device_name_model, profile.displayName)
+            profile.displayName
         }
 
     fun battery(b: Battery?): String = b?.let { "${it.percent}%" } ?: "–"
