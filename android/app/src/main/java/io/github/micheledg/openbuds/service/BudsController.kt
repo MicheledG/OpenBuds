@@ -71,6 +71,12 @@ object BudsController {
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var connection: BudsConnection? = null
+
+    /** Counts channel opens; a [disconnect] makes the one still running stale. */
+    private var attempt = 0
+
+    /** One writer, so packets leave in the order they were asked for, a last one before the close. */
+    private val writer = Dispatchers.IO.limitedParallelism(1)
     private val freshness = RefreshGate()
     private var screenReceiver: BroadcastReceiver? = null
     private var refreshJob: Job? = null
@@ -348,14 +354,20 @@ object BudsController {
     private fun release() {
         if (connection == null) return
         Log.i(TAG, "releasing the control channel")
+        closeAfterFindStop()
+    }
+
+    /** Closes the channel, letting a find sound's stop be written first. */
+    private fun closeAfterFindStop() {
+        val finding = BudsRepository.snapshot.value.finding != null
         stopFinding()
-        closeChannel()
+        closeChannel(afterWrites = finding)
     }
 
     /** The service that hosted the channel went away: close it without blaming another device. */
     fun hostGone() {
         if (connection == null) return
-        closeChannel()
+        closeAfterFindStop()
         session.linkDown()
         publishControl()
     }
@@ -381,13 +393,16 @@ object BudsController {
             BudsRepository.setStatus(LinkStatus.Connecting)
         }
         BudsRepository.setProfile(Earbuds.profile(device))
+        val mine = ++attempt
         lateinit var conn: BudsConnection
         conn = BudsConnection(
             device,
             profile = ::connectedProfile,
             onPacket = { packet ->
                 scope.launch {
-                    if (connection === conn) liveness.received()
+                    // Read before the channel closed: it must not bring the state back.
+                    if (connection !== conn) return@launch
+                    liveness.received()
                     if (packet.command == Command.WearUpdate || packet.command == Command.TwsUpdate) {
                         val body = packet.body.joinToString(" ") { "%02x".format(it.toInt() and 0xff) }
                         caseResume.budSignal(SystemClock.elapsedRealtime(), "${packet.command} [$body]")
@@ -398,7 +413,7 @@ object BudsController {
                     if (packet.command.group == 0x0B && (packet.body.isEmpty() || packet.command.isWrite)) scheduleDevicesRefresh(1_000)
                     if (!BudsRepository.apply(packet)) scheduleRefresh()
                     if (packet.command.group == 0x0B) noteOtherDevice()
-                    if (packet.command == Command.RequestState && connection === conn) {
+                    if (packet.command == Command.RequestState) {
                         freshState = true
                         askWearingDetectionIfMissing()
                         runPendingActions()
@@ -414,6 +429,8 @@ object BudsController {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { conn.open() }
+                // The link dropped while this ran: the channel is nobody's.
+                if (mine != attempt) return@launch conn.close()
                 Log.i(TAG, "control channel open")
                 liveness.received()
                 connection = conn
@@ -432,6 +449,7 @@ object BudsController {
                 // Given away while the open ran: let go at once.
                 givenAway?.let(::apply)
             } catch (e: Exception) {
+                if (mine != attempt) return@launch conn.close()
                 opening = false
                 Log.i(TAG, "control channel not opened: ${e.message}")
                 pendingActions.clear()
@@ -484,7 +502,7 @@ object BudsController {
     }
 
     /** Stops everything that runs only while the channel is open; the link-level watchers stay. */
-    private fun closeChannel() {
+    private fun closeChannel(afterWrites: Boolean = false) {
         livenessJob?.cancel()
         liveness.received()
         refreshJob?.cancel()
@@ -492,7 +510,18 @@ object BudsController {
         findJob?.cancel()
         BudsRepository.setFinding(null)
         watchScreen(false)
-        connection?.close()
+        connection?.let { old ->
+            if (afterWrites) {
+                scope.launch(writer) { old.close() }
+                // A write that hangs must not keep the channel.
+                scope.launch(Dispatchers.IO) {
+                    delay(1_000)
+                    old.close()
+                }
+            } else {
+                old.close()
+            }
+        }
         connection = null
         freshState = false
         publishControl()
@@ -521,6 +550,7 @@ object BudsController {
         claimJob?.cancel()
         tickJob?.cancel()
         opening = false
+        attempt++
         closeChannel()
         BudsRepository.clearDevices()
         session.linkDown()
@@ -563,7 +593,7 @@ object BudsController {
         val conn = connection ?: return
         val state = BudsRepository.snapshot.value.state
         if (!WritePolicy.canSetWearingDetection(state) || state?.wearingDetection == enabled) return
-        scope.launch(Dispatchers.IO) {
+        scope.launch(writer) {
             try {
                 conn.send(WritePolicy.wearingDetectionPacket(enabled))
             } catch (e: Exception) {
@@ -578,7 +608,7 @@ object BudsController {
         val conn = connection ?: return
         val snapshot = BudsRepository.snapshot.value
         if (snapshot.profile?.support != SupportStatus.Verified || snapshot.state == null || snapshot.state.wearingDetection != null) return
-        scope.launch(Dispatchers.IO) {
+        scope.launch(writer) {
             try {
                 conn.send(WritePolicy.wearingDetectionQueryPacket())
             } catch (e: Exception) {
@@ -618,7 +648,7 @@ object BudsController {
 
     private fun send(packet: Packet, what: String) {
         val conn = connection ?: return
-        scope.launch(Dispatchers.IO) {
+        scope.launch(writer) {
             try {
                 conn.send(packet)
             } catch (e: Exception) {
@@ -759,7 +789,7 @@ object BudsController {
     private fun requestState() {
         val conn = connection ?: return
         freshness.requested(SystemClock.elapsedRealtime())
-        scope.launch(Dispatchers.IO) {
+        scope.launch(writer) {
             try {
                 conn.send(Packet(Direction.Outbound, Command.RequestState))
             } catch (e: Exception) {
@@ -782,7 +812,7 @@ object BudsController {
         val current = BudsRepository.snapshot.value.state?.soundModes ?: return
         val target = change(current)
         if (!WritePolicy.allowsChange(current, target, connectedProfile())) return
-        scope.launch(Dispatchers.IO) {
+        scope.launch(writer) {
             try {
                 conn.send(target.setPacket())
             } catch (e: Exception) {
