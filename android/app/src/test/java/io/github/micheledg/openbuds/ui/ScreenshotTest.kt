@@ -50,6 +50,29 @@ class ScreenshotTest {
         }
     }
 
+    /** The same screen at the two large font sizes. */
+    private fun shootLarge(name: String, content: @Composable () -> Unit) {
+        for (scale in listOf(1.3f, 2f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            shoot("${name}_font${(scale * 10).toInt()}", content)
+        }
+    }
+
+    @Test fun homeConnectedLargeText() = shootLarge("app_connected") { HomeScreen(Samples.both, HomeActions()) }
+
+    @Test fun homeDisconnectedLargeText() = shootLarge("app_disconnected") { HomeScreen(Samples.disconnected, HomeActions()) }
+
+    @Test fun quickViewLargeText() = shootLarge("quick_view") {
+        QuickViewScreen(withToggles, QuickViewActions(canChangeSettings = true), scrim = ScreenshotScrim)
+    }
+
+    @Test fun connectSheetLargeText() = shootLarge("connect_sheet") { ConnectSheetContent(Samples.both, {}, {}, {}) }
+
+    @Config(qualifiers = "w412dp-h2400dp-xxhdpi")
+    @Test fun settingsLargeText() = shootLarge("settings") {
+        SettingsScreen(Settings(), SystemStatus(presenceSetUp = true), SettingsActions(), updates = UpdateState(installed = "0.13.0"))
+    }
+
     @Test fun homeConnected() = shoot("app_connected") { HomeScreen(Samples.both, HomeActions()) }
 
     @Test fun homeLeftOnly() = shoot("app_left_only") { HomeScreen(Samples.leftOnlyLow, HomeActions()) }
@@ -101,7 +124,9 @@ class ScreenshotTest {
         )
     }
 
-    @Test fun settings() = shoot("settings") { SettingsScreen(Settings(), SystemStatus(presenceSetUp = true), SettingsActions()) }
+    @Test fun settings() = shoot("settings") {
+        SettingsScreen(Settings(), SystemStatus(presenceSetUp = true), SettingsActions(), updates = UpdateState(installed = "0.13.0"))
+    }
 
     private val withToggles = Samples.both.copy(
         state = Samples.both.state!!.copy(wearingDetection = true, settings = io.github.micheledg.openbuds.protocol.EarbudSettings(gameMode = false)),

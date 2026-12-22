@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.micheledg.openbuds.ui
 
+import androidx.compose.foundation.clickable
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -110,21 +111,21 @@ fun SettingsScreen(
                     )
                     SwitchRow(
                         R.drawable.ic_earbuds, R.string.setting_sheet,
-                        if (system.presenceSetUp) R.string.setting_sheet_summary else R.string.setting_sheet_needs_presence,
+                        if (system.presenceSetUp) null else R.string.setting_sheet_needs_presence,
                         checked = settings.connectSheet, enabled = true,
                     ) { on -> actions.change { it.copy(connectSheet = on) } }
                 }
             }
             item {
-                Group(R.string.settings_notification, icon = R.drawable.ic_notifications) {
+                Group(R.string.settings_notification) {
                     Column(Modifier.selectableGroup()) {
                         RadioRow(R.string.live_off, R.string.live_off_summary, settings.liveUpdates == LiveUpdatePolicy.Off) {
                             actions.change { it.copy(liveUpdates = LiveUpdatePolicy.Off) }
                         }
-                        RadioRow(R.string.live_charging, R.string.live_charging_summary, settings.liveUpdates == LiveUpdatePolicy.WhileCharging) {
+                        RadioRow(R.string.live_charging, null, settings.liveUpdates == LiveUpdatePolicy.WhileCharging) {
                             actions.change { it.copy(liveUpdates = LiveUpdatePolicy.WhileCharging) }
                         }
-                        RadioRow(R.string.live_connected, R.string.live_connected_summary, settings.liveUpdates == LiveUpdatePolicy.WhileConnected) {
+                        RadioRow(R.string.live_connected, null, settings.liveUpdates == LiveUpdatePolicy.WhileConnected) {
                             actions.change { it.copy(liveUpdates = LiveUpdatePolicy.WhileConnected) }
                         }
                     }
@@ -142,13 +143,13 @@ fun SettingsScreen(
                 }
             }
             item {
-                Group(R.string.settings_tile, icon = R.drawable.ic_tile) {
+                Group(R.string.settings_tile) {
                     Column(Modifier.selectableGroup()) {
-                        RadioRow(R.string.tile_cycle, R.string.tile_cycle_summary, settings.tileBehaviour == TileBehaviour.CycleAll) {
+                        RadioRow(R.string.tile_cycle, null, settings.tileBehaviour == TileBehaviour.CycleAll) {
                             actions.change { it.copy(tileBehaviour = TileBehaviour.CycleAll) }
                         }
                         RadioRow(
-                            R.string.tile_toggle, R.string.tile_toggle_summary,
+                            R.string.tile_toggle, null,
                             settings.tileBehaviour == TileBehaviour.ToggleNoiseCancelingTransparency,
                         ) { actions.change { it.copy(tileBehaviour = TileBehaviour.ToggleNoiseCancelingTransparency) } }
                     }
@@ -161,7 +162,7 @@ fun SettingsScreen(
                         checked = settings.transparencyDuringCalls, enabled = true,
                     ) { on -> actions.change { it.copy(transparencyDuringCalls = on) } }
                     SwitchRow(
-                        R.drawable.ic_pause, R.string.setting_pause_media, R.string.setting_pause_media_summary,
+                        R.drawable.ic_pause, R.string.setting_pause_media, null,
                         checked = settings.pauseMediaOnMic, enabled = settings.transparencyDuringCalls,
                     ) { on -> actions.change { it.copy(pauseMediaOnMic = on) } }
                 }
@@ -175,6 +176,7 @@ fun SettingsScreen(
                 }
             }
             item { UpdatesGroup(updates, actions) }
+            item { AboutGroup(updates.installed, actions) }
         }
     }
 }
@@ -193,8 +195,7 @@ private fun UpdatesGroup(updates: UpdateState, actions: SettingsActions) {
     }
     Group(R.string.settings_updates) {
         ListItem(
-            headlineContent = { Text(stringResource(R.string.update_installed, updates.installed.ifEmpty { "?" })) },
-            supportingContent = { Text(result) },
+            headlineContent = { Text(result) },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         )
         Row(modifier = Modifier.padding(horizontal = 4.dp)) {
@@ -228,18 +229,35 @@ private fun UpdatesGroup(updates: UpdateState, actions: SettingsActions) {
     }
 }
 
+/** Version, source code and the non-affiliation note. */
+@Composable
+private fun AboutGroup(version: String, actions: SettingsActions) {
+    val colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    Group(R.string.settings_about) {
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.about_version)) },
+            supportingContent = { Text(version.ifEmpty { "?" }) },
+            colors = colors,
+        )
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.about_source)) },
+            supportingContent = { Text(stringResource(R.string.disclaimer)) },
+            colors = colors,
+            modifier = Modifier.clickable(role = Role.Button) { actions.openUrl(SOURCE_URL) },
+        )
+    }
+}
+
+private const val SOURCE_URL = "https://github.com/MicheledG/OpenBuds"
+
 /**
  * A titled group in the Android 16 Settings style: the header in the primary
- * colour (with an optional icon), then the rows on a rounded surface.
+ * colour, then the rows on a rounded surface.
  */
 @Composable
-private fun Group(@StringRes title: Int, @DrawableRes icon: Int? = null, content: @Composable () -> Unit) {
+private fun Group(@StringRes title: Int, content: @Composable () -> Unit) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp, top = 8.dp)) {
-            if (icon != null) {
-                Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-            }
             Text(
                 stringResource(title),
                 style = MaterialTheme.typography.titleSmall,
@@ -274,14 +292,14 @@ private fun RowIcon(@DrawableRes icon: Int, enabled: Boolean = true, shape: Shap
 private fun SwitchRow(
     @DrawableRes icon: Int,
     @StringRes title: Int,
-    @StringRes summary: Int,
+    @StringRes summary: Int?,
     checked: Boolean,
     enabled: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
     ListItem(
         headlineContent = { Text(stringResource(title)) },
-        supportingContent = { Text(stringResource(summary)) },
+        supportingContent = summary?.let { { Text(stringResource(it)) } },
         leadingContent = { RowIcon(icon, enabled) },
         trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -290,10 +308,10 @@ private fun SwitchRow(
 }
 
 @Composable
-private fun RadioRow(@StringRes title: Int, @StringRes summary: Int, selected: Boolean, onSelect: () -> Unit) {
+private fun RadioRow(@StringRes title: Int, @StringRes summary: Int?, selected: Boolean, onSelect: () -> Unit) {
     ListItem(
         headlineContent = { Text(stringResource(title)) },
-        supportingContent = { Text(stringResource(summary)) },
+        supportingContent = summary?.let { { Text(stringResource(it)) } },
         leadingContent = { RadioButton(selected = selected, onClick = null) },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),

@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.micheledg.openbuds.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import io.github.micheledg.openbuds.settings.InstallPhase
 import io.github.micheledg.openbuds.settings.UpdateState
 import androidx.compose.foundation.background
@@ -13,9 +22,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -107,7 +117,15 @@ fun HomeScreen(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text(Format.deviceName(LocalContext.current, snapshot.profile)) },
+                // One line: a long model name shrinks before it is cut, never wraps.
+                title = {
+                    Text(
+                        Format.deviceName(LocalContext.current, snapshot.profile),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = LocalTextStyle.current.fontSize),
+                    )
+                },
                 // Says where the controls are, as the card below does.
                 subtitle = { Text(Format.header(LocalContext.current, snapshot, presence)) },
                 actions = {
@@ -125,30 +143,27 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             if (update != null) item { UpdateBanner(update, updateState, actions) }
-            item { Hero(snapshot, presence, actions) }
+            item { Hero(snapshot, presence, live, actions) }
             val state = snapshot.state
             if (presence.isConnected && state != null) {
                 item {
-                    Section(R.string.battery) {
-                        BatteryRow(
-                            left = BatteryReading.bud(state.left, presence),
-                            right = BatteryReading.bud(state.right, presence),
-                            case = BatteryReading.case(state.case),
-                        )
-                        // Not here: the values are the last ones read, and the controls below wait.
-                        if (!live) Hint(R.string.last_known_hint)
-                    }
-                }
-                item {
-                    Section(R.string.listening_mode) {
-                        ModeButtonGroup(state.listeningMode, live && WritePolicy.canSetMode(state), actions.setMode, modes = Format.modesOf(snapshot.profile))
-                    }
-                }
-                state.noiseCancelingLevel?.let { level ->
-                    item {
-                        Section(R.string.anc_level_title) {
-                            LevelSlider(level, live && WritePolicy.canSetLevel(state), actions.setLevel)
-                            if (state.listeningMode != ListeningMode.NoiseCanceling) Hint(R.string.anc_level_hint)
+                    Column {
+                        Section(R.string.listening_mode) {
+                            ModeButtonGroup(state.listeningMode, live && WritePolicy.canSetMode(state), actions.setMode, modes = Format.modesOf(snapshot.profile))
+                        }
+                        // The level only exists in noise cancelling: the other modes do not show it.
+                        state.noiseCancelingLevel?.let { level ->
+                            AnimatedVisibility(
+                                visible = state.listeningMode == ListeningMode.NoiseCanceling,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut(),
+                            ) {
+                                Box(Modifier.padding(top = 12.dp)) {
+                                    Section(R.string.anc_level_title) {
+                                        LevelSlider(level, live && WritePolicy.canSetLevel(state), actions.setLevel)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -160,7 +175,6 @@ fun HomeScreen(
                     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                         ListItem(
                             headlineContent = { Text(stringResource(R.string.wearing_title)) },
-                            supportingContent = { Text(stringResource(R.string.wearing_summary)) },
                             trailingContent = { Switch(checked = wearing, onCheckedChange = actions.setWearing, enabled = live) },
                             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                             modifier = Modifier.padding(vertical = 4.dp),
@@ -174,28 +188,20 @@ fun HomeScreen(
                     Section(R.string.settings_model) { UntestedControlsSetting(snapshot.profile) }
                 }
             }
-            item {
-                Text(
-                    stringResource(R.string.disclaimer),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                )
-            }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, actions: HomeActions) {
+private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, live: Boolean, actions: HomeActions) {
     val context = LocalContext.current
     Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
                 Box(
                     Modifier
-                        .size(220.dp)
+                        .size(132.dp)
                         .background(
                             if (presence.isConnected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                             MaterialShapes.Cookie9Sided.toShape(),
@@ -204,8 +210,23 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, actions: Home
                 BudsIllustration(
                     presence,
                     description = context.getString(Format.presenceLabel(presence)),
-                    modifier = Modifier.widthIn(max = 240.dp).fillMaxWidth(0.8f),
+                    modifier = Modifier.width(116.dp),
                 )
+            }
+            val state = snapshot.state
+            if (presence.isConnected && state != null) {
+                Spacer(Modifier.height(12.dp))
+                BatteryRow(
+                    left = BatteryReading.bud(state.left, presence),
+                    right = BatteryReading.bud(state.right, presence),
+                    case = BatteryReading.case(state.case),
+                    ringSize = 64,
+                )
+                // Not here: the values are the last ones read, and the controls below wait.
+                if (!live) {
+                    Spacer(Modifier.height(8.dp))
+                    Hint(R.string.last_known_hint)
+                }
             }
             when (snapshot.status) {
                 LinkStatus.Connecting -> {
@@ -228,7 +249,7 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, actions: Home
                     Spacer(Modifier.height(16.dp))
                     // Only actions that do something here: Connect, or Try again after an error.
                     val retry = StatusAction.TryAgain in StatusAction.of(snapshot)
-                    Button(onClick = actions.connect, contentPadding = ButtonDefaults.MediumContentPadding, modifier = Modifier.height(56.dp)) {
+                    Button(onClick = actions.connect, contentPadding = ButtonDefaults.MediumContentPadding, modifier = Modifier.heightIn(min = 56.dp)) {
                         Icon(painterResource(R.drawable.ic_bluetooth), null, Modifier.size(20.dp))
                         Spacer(Modifier.size(8.dp))
                         Text(

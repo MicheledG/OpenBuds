@@ -36,10 +36,10 @@ public struct PanelView: View {
                     PanelDivider()
                     modeSection(state)
                 }
-                if let level = state.noiseCancelingLevel, let levels = model.availability.levelRange {
+                if state.listeningMode == .noiseCanceling, let level = state.noiseCancelingLevel, let levels = model.availability.levelRange {
                     PanelDivider()
                     LevelSection(level: level, levels: levels, enabled: model.controlsLive && model.availability.canSetLevel,
-                                 hint: model.availability.levelHint, setLevel: actions.setLevel)
+                                 setLevel: actions.setLevel)
                 }
                 if let wearing = state.wearingDetection, model.availability.canSetWearingDetection {
                     PanelDivider()
@@ -91,6 +91,14 @@ public struct PanelView: View {
                         .font(PanelFont.secondary)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+                // Under the text: beside it, the button squeezed it to a few words per line.
+                if case .noEarbuds = model.connection {
+                    Button("Bluetooth…", action: actions.openBluetoothSettings)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .buttonBorderShape(.capsule)
+                        .padding(.top, 4)
                 }
             }
             Spacer(minLength: 8)
@@ -151,10 +159,7 @@ public struct PanelView: View {
         case .connecting:
             ProgressView().controlSize(.small)
         case .noEarbuds:
-            Button("Bluetooth…", action: actions.openBluetoothSettings)
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .buttonBorderShape(.capsule)
+            EmptyView()
         }
     }
 
@@ -324,7 +329,6 @@ struct LevelSection: View {
     let level: Int
     let levels: ClosedRange<Int>
     let enabled: Bool
-    let hint: String?
     let setLevel: (Int) -> Void
     @State private var dragging: Int?
 
@@ -345,12 +349,6 @@ struct LevelSection: View {
             }
             .padding(.horizontal, PanelMetrics.inset)
             .accessibilityLabel("Noise cancellation level")
-            if let hint {
-                Text(hint)
-                    .font(PanelFont.secondary)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, PanelMetrics.inset)
-            }
         }
         .padding(.bottom, 4)
     }

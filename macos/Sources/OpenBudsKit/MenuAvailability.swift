@@ -56,12 +56,4 @@ public struct MenuAvailability: Equatable, Sendable {
         case .unknown: return "This model is not supported yet: OpenBuds only shows what it reads."
         }
     }
-
-    /// Why the level control is disabled, nil when it is enabled.
-    public var levelHint: String? {
-        guard !canSetLevel, connectedModes != nil else { return nil }
-        if !WritePolicy.profileAllowsWrites(profile) { return nil }
-        if connectedModes?.mode != .noiseCanceling { return "The level applies in noise cancelling mode." }
-        return nil
-    }
 }

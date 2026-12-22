@@ -70,26 +70,23 @@ public struct EarbudSettingsSection: View {
             Section {
                 if s.tapTone != nil {
                     Toggle(isOn: controls.binding(s.tapTone) { .tone(.tap, on: $0) }) {
-                        SettingsLabel("Tap Sound", symbol: "hand.tap.fill", color: .pink,
-                                      detail: "Play a sound when you tap a bud.")
+                        SettingsLabel("Tap Sound", symbol: "hand.tap.fill", color: .pink)
                     }
                 }
                 if s.lowBatteryTone != nil {
                     Toggle(isOn: controls.binding(s.lowBatteryTone) { .tone(.lowBattery, on: $0) }) {
-                        SettingsLabel("Low Battery Alert", symbol: "battery.25percent", color: .red,
-                                      detail: "Play an alert when the buds run low.")
+                        SettingsLabel("Low Battery Alert", symbol: "battery.25percent", color: .red)
                     }
                 }
                 if s.wearingTone != nil {
                     Toggle(isOn: controls.binding(s.wearingTone) { .tone(.wearing, on: $0) }) {
-                        SettingsLabel("In-Ear Sound", symbol: "ear.fill", color: .teal,
-                                      detail: "Play a sound when you put a bud in your ear.")
+                        SettingsLabel("In-Ear Sound", symbol: "ear.fill", color: .teal)
                     }
                 }
                 if s.gameMode != nil {
                     Toggle(isOn: controls.binding(s.gameMode) { .featureSwitch(.game, on: $0) }) {
                         SettingsLabel("Game Mode", symbol: "gamecontroller.fill", color: .purple,
-                                      detail: "Lower audio delay. The earbuds may reconnect for a moment when you change this.")
+                                      detail: "The earbuds may reconnect for a moment when you change this.")
                     }
                 }
                 if s.autoPowerOffEnabled != nil {
@@ -97,8 +94,7 @@ public struct EarbudSettingsSection: View {
                         ForEach(SettingsWrite.autoPowerOffMinutes, id: \.self) { Text("After \($0) Minutes").tag($0) }
                         Text("Never").tag(0)
                     } label: {
-                        SettingsLabel("Auto Power Off", symbol: "powersleep", color: .gray,
-                                      detail: "Turn the buds off after they have been idle and disconnected for a while.")
+                        SettingsLabel("Auto Power Off", symbol: "powersleep", color: .gray)
                     }
                 }
             } header: {
@@ -114,15 +110,13 @@ public struct EarbudSettingsSection: View {
                             Text("Custom").tag(Equalizer.customPosition)
                             if Equalizer.preset(id: position) == nil && position != Equalizer.customPosition { Text("Other").tag(position) }
                         } label: {
-                            SettingsLabel("Equalizer", symbol: "slider.vertical.3", color: .indigo,
-                                          detail: "The earbuds' own sound presets.")
+                            SettingsLabel("Equalizer", symbol: "slider.vertical.3", color: .indigo)
                         }
                     } else {
                         LabeledContent {
                             Text(Equalizer.preset(id: position)?.title ?? "Custom").foregroundStyle(.secondary)
                         } label: {
-                            SettingsLabel("Equalizer", symbol: "slider.vertical.3", color: .indigo,
-                                          detail: "The earbuds' own sound presets.")
+                            SettingsLabel("Equalizer", symbol: "slider.vertical.3", color: .indigo)
                         }
                     }
                     if position == Equalizer.customPosition {
@@ -364,8 +358,7 @@ public struct DevicesSettingsPane: View {
                             Button("Both") { confirmFind = FindEarbuds(left: true, right: true) }
                         }
                     } label: {
-                        SettingsLabel("Find Earbuds", symbol: "speaker.wave.3.fill", color: .orange,
-                                      detail: "Play a loud sound on a bud to find it.")
+                        SettingsLabel("Find Earbuds", symbol: "speaker.wave.3.fill", color: .orange)
                     }
                 }
             }

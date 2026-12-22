@@ -55,7 +55,7 @@ public struct SettingsValues {
 /// The text that explains the missing media key permission, in the panel and Settings.
 public enum PermissionCopy {
     public static func detail(_ name: String) -> String {
-        "Turn on OpenBuds in Privacy & Security › \(name). Without it OpenBuds cannot pause media during calls or resume playback from the case."
+        "Turn it on in Privacy & Security › \(name) to pause and resume media."
     }
 }
 
@@ -75,8 +75,7 @@ public struct GeneralSettingsPane: View {
         SettingsPane {
             Section {
                 Toggle(isOn: values.launchAtLogin) {
-                    SettingsLabel("Open at Login", symbol: "power", color: .gray,
-                                  detail: "Start OpenBuds in the menu bar when you log in.")
+                    SettingsLabel("Open at Login", symbol: "power", color: .gray)
                 }
                 if let error = values.launchAtLoginError {
                     Text(error).font(PanelFont.secondary).foregroundStyle(.red)
@@ -87,11 +86,11 @@ public struct GeneralSettingsPane: View {
                     Button("Check for Updates…", action: values.checkForUpdates)
                 } label: {
                     SettingsLabel("Version \(values.version)", symbol: "arrow.down.circle", color: .blue,
-                                  detail: "OpenBuds updates itself and reopens. Homebrew works too.")
+                                  detail: "OpenBuds reopens after updating.")
                 }
                 Toggle(isOn: values.autoInstallUpdates) {
                     SettingsLabel("Install Updates Automatically", symbol: "arrow.triangle.2.circlepath", color: .green,
-                                  detail: "Checked when OpenBuds starts or its panel opens, at most every six hours. Never during a call.")
+                                  detail: "Never during a call.")
                 }
             }
         }
@@ -132,11 +131,10 @@ public struct EarbudsSettingsPane<Extra: View>: View {
             Section {
                 Toggle(isOn: values.transparencyDuringCalls) {
                     SettingsLabel("Switch to Transparency", symbol: "person.wave.2.fill", color: .blue,
-                                  detail: "Hear your own voice during calls, dictation and recordings. The previous mode comes back afterwards, unless you changed it.")
+                                  detail: "The previous mode comes back afterwards.")
                 }
                 Toggle(isOn: values.pauseMediaDuringCalls) {
-                    SettingsLabel("Pause Media", symbol: "pause.fill", color: .orange,
-                                  detail: "Pause music or video while the microphone is in use, and resume only what OpenBuds paused.")
+                    SettingsLabel("Pause Media", symbol: "pause.fill", color: .orange)
                 }
             } header: {
                 Text("When the Microphone Is in Use")
@@ -145,7 +143,7 @@ public struct EarbudsSettingsPane<Extra: View>: View {
             Section {
                 Toggle(isOn: values.resumeFromCase) {
                     SettingsLabel("Resume Playback", symbol: "play.fill", color: .green,
-                                  detail: "If taking a bud out paused playback, resume it when you put that bud in the case and keep wearing the other one.")
+                                  detail: "Only if taking it out had paused it.")
                 }
             } header: {
                 Text("When You Put a Bud in the Case")

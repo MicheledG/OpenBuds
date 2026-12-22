@@ -9,6 +9,8 @@
 // layer per adr/0023-quick-view-looks-like-a-system-layer.md.
 package io.github.micheledg.openbuds.ui
 
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import android.content.Intent
 import android.os.Bundle
 import android.service.quicksettings.TileService
@@ -83,6 +85,9 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.micheledg.openbuds.R
 import io.github.micheledg.openbuds.model.BatteryReading
@@ -332,7 +337,15 @@ fun QuickViewContent(snapshot: BudsSnapshot, actions: QuickViewActions) {
             }
             Spacer(Modifier.size(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(Format.deviceName(context, snapshot.profile), style = MaterialTheme.typography.titleLarge)
+                // One line, shrunk as on the app screen: no orphaned model number.
+                val titleStyle = MaterialTheme.typography.titleLarge
+                Text(
+                    Format.deviceName(context, snapshot.profile),
+                    style = titleStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = titleStyle.fontSize),
+                )
                 Text(
                     Format.header(context, snapshot, presence),
                     style = MaterialTheme.typography.bodyMedium,
@@ -375,13 +388,19 @@ fun QuickViewContent(snapshot: BudsSnapshot, actions: QuickViewActions) {
                 )
                 ModeButtonGroup(state.listeningMode, live && WritePolicy.canSetMode(state), actions.setMode, modes = Format.modesOf(snapshot.profile))
                 state.noiseCancelingLevel?.let { level ->
-                    Column {
-                        Text(
-                            stringResource(R.string.anc_level_title),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        LevelSlider(level, live && WritePolicy.canSetLevel(state) && state.listeningMode == ListeningMode.NoiseCanceling, actions.setLevel)
+                    AnimatedVisibility(
+                        visible = state.listeningMode == ListeningMode.NoiseCanceling,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        Column {
+                            Text(
+                                stringResource(R.string.anc_level_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            LevelSlider(level, live && WritePolicy.canSetLevel(state), actions.setLevel)
+                        }
                     }
                 }
                 val toggles = buildList<@Composable () -> Unit> {
