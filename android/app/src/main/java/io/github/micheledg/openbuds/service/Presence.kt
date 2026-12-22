@@ -15,14 +15,19 @@ import android.content.IntentSender
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import androidx.annotation.ChecksSdkIntAtLeast
+import androidx.annotation.RequiresApi
 import io.github.micheledg.openbuds.bluetooth.Earbuds
 import java.util.regex.Pattern
 
 object Presence {
     private const val TAG = "OpenBuds"
 
+    /** Android 13 or later: the association is read and removed with calls that Android 12 lacks. */
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
     fun isSupported(context: Context): Boolean =
-        context.packageManager.hasSystemFeature(PackageManager.FEATURE_COMPANION_DEVICE_SETUP)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_COMPANION_DEVICE_SETUP)
 
     fun associations(context: Context): List<AssociationInfo> =
         if (isSupported(context)) context.getSystemService(CompanionDeviceManager::class.java).myAssociations else emptyList()
@@ -67,10 +72,12 @@ object Presence {
 
     /** Re-arms presence for every association; the system keeps it across reboots, this is a safety net. */
     fun observeAll(context: Context) {
+        if (!isSupported(context)) return
         associations(context).forEach { observe(context, it) }
     }
 
     @SuppressLint("MissingPermission")
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun observe(context: Context, info: AssociationInfo): Boolean = try {
         val cdm = context.getSystemService(CompanionDeviceManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
@@ -86,6 +93,7 @@ object Presence {
     }
 
     fun remove(context: Context) {
+        if (!isSupported(context)) return
         val cdm = context.getSystemService(CompanionDeviceManager::class.java)
         associations(context).forEach { cdm.disassociate(it.id) }
     }
