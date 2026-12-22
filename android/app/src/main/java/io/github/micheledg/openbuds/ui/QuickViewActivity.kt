@@ -356,7 +356,6 @@ fun QuickViewContent(snapshot: BudsSnapshot, actions: QuickViewActions) {
         when {
             snapshot.status == LinkStatus.Connecting -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoadingIndicator() }
             snapshot.status == LinkStatus.AudioOnly -> TakeControl(
-                Format.audioOnlyTitle(context, snapshot),
                 snapshot.audioBattery?.let { stringResource(R.string.audio_battery, it) },
                 busy = snapshot.takingControl,
                 actions.connect,
@@ -419,7 +418,7 @@ fun QuickViewContent(snapshot: BudsSnapshot, actions: QuickViewActions) {
                     }
                 }
                 when (control) {
-                    ControlView.GivenAway -> TakeControl(null, null, busy = snapshot.takingControl, actions.connect)
+                    ControlView.GivenAway -> TakeControl(null, busy = snapshot.takingControl, actions.connect)
                     ControlView.NotHereYet -> Hint(R.string.last_known_hint)
                     else -> Unit
                 }
@@ -444,9 +443,8 @@ private fun Toggle(title: Int, checked: Boolean, enabled: Boolean, onChange: (Bo
 }
 
 @Composable
-private fun TakeControl(title: String?, detail: String?, busy: Boolean, onClick: () -> Unit) {
+private fun TakeControl(detail: String?, busy: Boolean, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-        title?.let { Text(it, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
         detail?.let {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
