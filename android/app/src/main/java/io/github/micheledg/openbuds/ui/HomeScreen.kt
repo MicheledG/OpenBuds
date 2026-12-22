@@ -323,13 +323,7 @@ private fun Hint(text: Int) {
  */
 @Composable
 private fun AudioOnlyPanel(snapshot: BudsSnapshot, actions: HomeActions) {
-    val context = LocalContext.current
     Spacer(Modifier.height(12.dp))
-    Text(
-        Format.audioOnlyTitle(context, snapshot),
-        style = MaterialTheme.typography.titleMedium,
-        textAlign = TextAlign.Center,
-    )
     snapshot.audioBattery?.let {
         Spacer(Modifier.height(4.dp))
         Text(
