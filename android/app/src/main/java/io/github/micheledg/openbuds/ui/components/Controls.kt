@@ -3,6 +3,7 @@ package io.github.micheledg.openbuds.ui.components
 
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -86,16 +87,25 @@ fun BatteryRing(@StringRes part: Int, reading: BatteryReading, modifier: Modifie
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(stringResource(part), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+        // At large font sizes the three names would run into each other; each stays in its third.
+        val labelStyle = MaterialTheme.typography.labelLarge
+        Text(
+            stringResource(part),
+            style = labelStyle,
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = labelStyle.fontSize),
+        )
     }
 }
 
 @Composable
 fun BatteryRow(left: BatteryReading, right: BatteryReading, case: BatteryReading, modifier: Modifier = Modifier, ringSize: Int = 72) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        BatteryRing(R.string.left, left, size = ringSize)
-        BatteryRing(R.string.right, right, size = ringSize)
-        BatteryRing(R.string.case_label, case, size = ringSize)
+    Row(modifier.fillMaxWidth()) {
+        val third = Modifier.weight(1f).padding(horizontal = 4.dp)
+        BatteryRing(R.string.left, left, third, size = ringSize)
+        BatteryRing(R.string.right, right, third, size = ringSize)
+        BatteryRing(R.string.case_label, case, third, size = ringSize)
     }
 }
 

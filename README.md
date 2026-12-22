@@ -68,7 +68,7 @@ Step-by-step instructions, updates and building from source:
 
 ### Android
 
-- **Connect sheet** that slides up when the earbuds connect, like Fast
+- A sheet (**Show when connected**) that slides up when the earbuds connect, like Fast
   Pair: batteries and listening mode at a glance.
 - **Quick Settings tile**: tap to cycle noise cancelling → transparency →
   off; long press opens a quick view over the screen with batteries,
@@ -80,10 +80,11 @@ Step-by-step instructions, updates and building from source:
   listening mode and noise-cancelling level, plus the same earbud settings
   and device list as on the Mac (equalizer, touch controls, find earbuds,
   connect and disconnect devices).
-- **Background presence** through the Companion Device Manager: connects
+- **Stay connected in the background** through the Companion Device Manager: connects
   when the earbuds do, with no permanent notification and no polling.
 - **Calls and recordings**: transparency and media pause while the
   microphone is in use; resume from the case.
+- **English and Italian**, also as Android's per-app language.
 - **Few permissions**: Bluetooth and notifications, plus the internet for
   the update check only (it reads the GitHub releases when you open the
   app). No access to other apps' notifications, accessibility, location or

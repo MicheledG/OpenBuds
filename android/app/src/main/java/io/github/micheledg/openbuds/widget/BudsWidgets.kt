@@ -187,11 +187,14 @@ fun MediumContent(snapshot: BudsSnapshot) {
                 Format.deviceName(context, snapshot.profile), maxLines = 1,
                 style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = GlanceTheme.colors.onSurface),
             )
-            Spacer(GlanceModifier.width(6.dp))
-            Text(
-                context.getString(Format.presenceLabel(presence)), maxLines = 1,
-                style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurfaceVariant),
-            )
+            // Without batteries the line below says the status; twice would cut it off here.
+            if (presence.isConnected && state != null) {
+                Spacer(GlanceModifier.width(6.dp))
+                Text(
+                    context.getString(Format.presenceLabel(presence)), maxLines = 1,
+                    style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurfaceVariant),
+                )
+            }
         }
         Spacer(GlanceModifier.height(8.dp))
         if (!presence.isConnected || state == null) {

@@ -179,4 +179,78 @@ class ScreenshotTest {
             view.captureRoboImage("build/outputs/roborazzi/${name}_${if (dark) "dark" else "light"}.png")
         }
     }
+
+    // Italian, the longer of the two languages, on a narrow phone and at the large font size.
+    @Config(qualifiers = IT)
+    @Test fun itHome() = shoot("it_app_connected") { HomeScreen(Samples.both, HomeActions()) }
+
+    @Config(qualifiers = IT)
+    @Test fun itHomeLargeText() = shootLarge("it_app_connected") { HomeScreen(Samples.both, HomeActions()) }
+
+    @Config(qualifiers = IT_TALL)
+    @Test fun itDevices() = shoot("it_app_devices") { HomeScreen(Samples.withDevices, HomeActions(canChangeSettings = true)) }
+
+    @Config(qualifiers = IT_TALL)
+    @Test fun itEarbudSettings() = shoot("it_app_earbud_settings") {
+        HomeScreen(withEarbudSettings, HomeActions(canChangeSettings = true))
+    }
+
+    @Config(qualifiers = IT)
+    @Test fun itAudioOnly() = shoot("it_app_audio_only") { HomeScreen(Samples.audioOnlyStillThere, HomeActions()) }
+
+    @Config(qualifiers = IT_TALL)
+    @Test fun itSettings() = shoot("it_settings") {
+        SettingsScreen(Settings(), SystemStatus(presenceSetUp = false), SettingsActions(), updates = UpdateState(installed = "0.13.0"))
+    }
+
+    @Config(qualifiers = IT_TALL)
+    @Test fun itSettingsLargeText() = shootLarge("it_settings") {
+        SettingsScreen(Settings(), SystemStatus(presenceSetUp = false), SettingsActions(), updates = UpdateState(installed = "0.13.0"))
+    }
+
+    @Config(qualifiers = IT)
+    @Test fun itQuickView() = shoot("it_quick_view") {
+        QuickViewScreen(withToggles, QuickViewActions(canChangeSettings = true), scrim = ScreenshotScrim)
+    }
+
+    @Config(qualifiers = IT)
+    @Test fun itQuickViewLargeText() = shootLarge("it_quick_view") {
+        QuickViewScreen(withToggles, QuickViewActions(canChangeSettings = true), scrim = ScreenshotScrim)
+    }
+
+    @Config(qualifiers = IT)
+    @Test fun itConnectSheet() = shoot("it_connect_sheet") { ConnectSheetContent(Samples.both, {}, {}, {}) }
+
+    @Config(qualifiers = IT)
+    @Test fun itConnectSheetLargeText() = shootLarge("it_connect_sheet") { ConnectSheetContent(Samples.both, {}, {}, {}) }
+
+    @Config(qualifiers = IT)
+    @Test fun itSmallWidget() = widget("it_widget_small", SmallBudsWidget(), DpSize(180.dp, 64.dp))
+
+    @Config(qualifiers = IT)
+    @Test fun itMediumWidget() = widget("it_widget_medium", MediumBudsWidget(), DpSize(250.dp, 200.dp))
+
+    @Config(qualifiers = IT)
+    @Test fun itMediumWidgetDisconnected() = widget("it_widget_medium_disconnected", MediumBudsWidget(), DpSize(250.dp, 120.dp), BudsSnapshot())
+
+    private val withEarbudSettings get() = Samples.withDevices.copy(
+        state = Samples.both.state!!.copy(
+            wearingDetection = true,
+            settings = io.github.micheledg.openbuds.protocol.EarbudSettings(
+                tapTone = true, lowBatteryTone = true, wearingTone = false, gameMode = false,
+                autoPowerOffEnabled = true, autoPowerOffMinutes = 30, touchSensitivity = 1, equalizerPosition = 1,
+                touch = mapOf(
+                    (io.github.micheledg.openbuds.protocol.BudSide.Left to io.github.micheledg.openbuds.protocol.Gesture.Double) to
+                        io.github.micheledg.openbuds.protocol.TouchAction(0x04, 0x04),
+                    (io.github.micheledg.openbuds.protocol.BudSide.Right to io.github.micheledg.openbuds.protocol.Gesture.Long) to
+                        io.github.micheledg.openbuds.protocol.TouchAction(0x03, 0x03),
+                ),
+            ),
+        ),
+    )
+
+    private companion object {
+        const val IT = "it-rIT-w360dp-h800dp-xxhdpi"
+        const val IT_TALL = "it-rIT-w360dp-h2600dp-xxhdpi"
+    }
 }

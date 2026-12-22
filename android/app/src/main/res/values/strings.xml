@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">OpenBuds</string>
+    <string name="app_name" translatable="false">OpenBuds</string>
     <string name="device_name">soundcore earbuds</string>
-    <string name="device_name_model">soundcore %1$s</string>
     <string name="left">Left</string>
     <string name="right">Right</string>
     <string name="left_bud">Left earbud</string>
@@ -119,10 +118,10 @@
     <string name="sheet_done">Done</string>
 
     <string name="settings_connection">Connection</string>
-    <string name="setting_presence">Background presence</string>
+    <string name="setting_presence">Stay connected in the background</string>
     <string name="setting_presence_summary">Also starts after a restart.</string>
-    <string name="setting_sheet">Connect sheet</string>
-    <string name="setting_sheet_needs_presence">Needs background presence.</string>
+    <string name="setting_sheet">Show when connected</string>
+    <string name="setting_sheet_needs_presence">Needs “Stay connected in the background”.</string>
     <string name="settings_notification">Notification</string>
     <string name="live_off">Off</string>
     <string name="live_off_summary">Low battery alerts still arrive.</string>
@@ -191,4 +190,23 @@
     <string name="find_confirm_text">The sound is very loud. Take the buds out of your ears first.</string>
     <string name="find_confirm_play">Play sound</string>
     <string name="cancel">Cancel</string>
+
+    <string name="gesture_single">Single tap</string>
+    <string name="gesture_double">Double tap</string>
+    <string name="gesture_triple">Triple tap</string>
+    <string name="gesture_long">Press and hold</string>
+    <string name="touch_play_pause">Play/pause</string>
+    <string name="touch_next">Next track</string>
+    <string name="touch_previous">Previous track</string>
+    <string name="touch_volume_up">Volume up</string>
+    <string name="touch_volume_down">Volume down</string>
+    <string name="touch_listening_mode">Listening mode</string>
+    <string name="touch_assistant">Voice assistant</string>
+    <string name="touch_none">None</string>
+    <string name="touch_other">Other</string>
+    <string name="equalizer_signature" translatable="false">Soundcore Signature</string>
+    <string name="equalizer_clear_vocals">Clear Vocals</string>
+    <string name="equalizer_powerful_bass">Powerful Bass</string>
+    <string name="equalizer_soothing_calm">Soothing Calm</string>
+    <string name="equalizer_balanced">Balanced</string>
 </resources>

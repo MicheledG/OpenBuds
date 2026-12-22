@@ -74,6 +74,15 @@ right only, both).
 9. Unit tests cover the presence mapping, the tile cycle and the status
    policy; screenshot tests render the app screen, settings, connect sheet
    and widgets in light and dark.
+10. Titles (app screen, connect sheet, quick view, widgets, notifications)
+    show a known model's own name without the brand; an unknown model is
+    named generically.
+11. The settings that control background presence and the connect sheet are
+    named for what the person gets: "Stay connected in the background" and
+    "Show when connected".
+12. Background presence needs Android 13. On Android 12 it is shown as
+    unavailable, the foreground service fallback applies, and the app does
+    not crash (unit test on API 31 and 32).
 
 ## Out of scope
 
@@ -101,6 +110,7 @@ right only, both).
 |------|----------|--------|--------|
 | 2026-12-02 | r1 | claude (worker) | Initial draft. |
 | 2026-12-08 | r2 | claude (worker) | Accepted by the owner. |
+| 2026-12-22 | r3 | Claude (agent) | Criteria 10 and 11: titles without the brand, plain setting names. Criterion 12: the association calls used do not exist on Android 12, where the app crashed. The owner asked for continued iteration and left the design to the agent; not reviewed by the owner. |
 
 ## Approvals
 

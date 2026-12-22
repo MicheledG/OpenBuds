@@ -14,10 +14,11 @@ profile to expire.
    later do not.
 3. Open OpenBuds, tap **Connect**, and allow **Nearby devices** and
    **Notifications**.
-4. Open **Settings** (gear icon) and turn on **Background presence**;
+4. Open **Settings** (gear icon) and turn on **Stay connected in the
+   background** (Android 13 or later);
    confirm the earbuds in the system dialog. From then on OpenBuds connects
    by itself whenever the earbuds connect, with no permanent notification,
-   and the connect sheet slides up.
+   and a sheet slides up with the batteries.
 5. Add the controls:
    - Quick Settings: swipe down twice, tap the pencil, drag **Liberty Buds
      2** into the active tiles. Tap switches mode; long-press opens a
@@ -44,8 +45,8 @@ With a computer: `adb install -r OpenBuds-X.Y.Z.apk`.
 | Nearby devices (`BLUETOOTH_CONNECT`) | Talk to the paired earbuds. The only runtime permission besides notifications. |
 | Notifications (`POST_NOTIFICATIONS`) | The status notification, its mode buttons and the Live Update. |
 | `POST_PROMOTED_NOTIFICATIONS` | Show that notification as a Live Update on Android 16 and later. |
-| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Keep the connection while the earbuds are connected, when background presence is not set up. |
-| `REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE`, `REQUEST_COMPANION_RUN_IN_BACKGROUND`, `REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND` | Background presence: Android starts OpenBuds when the earbuds connect, without a permanent notification. |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | Keep the connection while the earbuds are connected, when Stay connected in the background is off. |
+| `REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE`, `REQUEST_COMPANION_RUN_IN_BACKGROUND`, `REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND` | Stay connected in the background: Android starts OpenBuds when the earbuds connect, without a permanent notification. |
 | `RECEIVE_BOOT_COMPLETED` | Connect to earbuds that are already connected after the phone restarts. |
 | `INTERNET` | The update check: when you open the app (at most every six hours) or tap Check for updates, it reads the list of OpenBuds releases on GitHub, and downloads an update when you ask for one. Nothing else goes online and nothing runs in the background. |
 | `REQUEST_INSTALL_PACKAGES` | Install an update you asked for, after checking its checksum. Android still asks you to allow it once. |

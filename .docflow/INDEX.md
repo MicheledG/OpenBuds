@@ -27,3 +27,4 @@ Generated from each ADR's metadata block — do not edit by hand.
 | [0021](adr/0021-tile-reads-the-earbuds-when-the-shade-opens.md) | The Quick Settings tile reads the earbuds when the shade opens | Accepted | 2026-12-08 | 0003, 0010, 0019 |
 | [0022](adr/0022-tile-long-press-opens-a-quick-view.md) | A long press on the Quick Settings tile opens a quick view | Accepted | 2026-12-08 | 0003, 0019 |
 | [0023](adr/0023-quick-view-looks-like-a-system-layer.md) | The quick view looks like a system layer — blurred backdrop, shade-like motion | Accepted | 2026-12-08 | 0010, 0022 |
+| [0024](adr/0024-italian-and-per-app-language.md) | Italian translation and per-app language on Android | Proposed | 2026-12-22 | 0009 |

@@ -195,7 +195,6 @@ fun HomeScreen(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, live: Boolean, actions: HomeActions) {
-    val context = LocalContext.current
     Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
@@ -209,7 +208,7 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, live: Boolean
                 )
                 BudsIllustration(
                     presence,
-                    description = context.getString(Format.presenceLabel(presence)),
+                    description = stringResource(Format.presenceLabel(presence)),
                     modifier = Modifier.width(116.dp),
                 )
             }
@@ -268,7 +267,7 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, live: Boolean
 @Composable
 private fun UpdateBanner(update: UpdateCheck.Latest, state: UpdateState, actions: HomeActions) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
             Text(
                 stringResource(R.string.update_available, update.version),
                 style = MaterialTheme.typography.titleMedium,
@@ -300,7 +299,7 @@ private fun UpdateBanner(update: UpdateCheck.Latest, state: UpdateState, actions
 @Composable
 private fun Section(title: Int, content: @Composable () -> Unit) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 stringResource(title),
                 style = MaterialTheme.typography.titleMedium,

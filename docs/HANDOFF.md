@@ -257,6 +257,13 @@ Actions secrets, which nobody can read back.
 
 ## 8. Open items and next steps
 
+Not yet released (plan 0025): Italian with per-app language, model names
+without the brand, controller race fixes and no crash on Android 12, where
+background presence is now unavailable. On a phone, check that the
+per-app language reaches the tile, widgets and notifications, and that
+the earbuds stop beeping when the controls are released during Find
+earbuds.
+
 `ls .docflow/plan/todo/` is authoritative. Most open items are field
 checks that only the owner can run on real hardware; never mark one done
 without the owner's report. In order of priority:
