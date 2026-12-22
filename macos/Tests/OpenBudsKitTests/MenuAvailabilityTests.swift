@@ -26,13 +26,11 @@ final class MenuAvailabilityTests: XCTestCase {
     func testLevelIsEnabledInNoiseCancellingByDefault() {
         let menu = MenuAvailability(connectedModes: modes(.noiseCanceling))
         XCTAssertTrue(menu.canSetLevel)
-        XCTAssertNil(menu.levelHint)
     }
 
-    func testLevelIsDisabledOutsideNoiseCancellingWithAReason() {
+    func testLevelIsDisabledOutsideNoiseCancelling() {
         let menu = MenuAvailability(connectedModes: modes(.transparency))
         XCTAssertFalse(menu.canSetLevel)
-        XCTAssertEqual(menu.levelHint, "The level applies in noise cancelling mode.")
     }
 
     func testNothingWritesWhileDisconnected() {
@@ -59,7 +57,6 @@ final class MenuAvailabilityTests: XCTestCase {
         XCTAssertFalse(menu.canSetMode)
         XCTAssertFalse(menu.canSetLevel)
         XCTAssertEqual(menu.modeHint, "Controls for this model are untested. You can turn them on in Settings.")
-        XCTAssertNil(menu.levelHint)
     }
 
     func testUntestedControlsEnableOnlyThatModel() {

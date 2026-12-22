@@ -21,7 +21,14 @@ The app uses `MaterialExpressiveTheme` with the expressive motion scheme
 (spring-based spatial and effects specs) and the wallpaper's dynamic colors.
 Components:
 
-- Large flexible top app bar with the device name and its state as subtitle.
+- Large flexible top app bar with the device name, on one line, and its state
+  as subtitle.
+- One hero card on the app screen: the illustration with the three battery
+  rings under it, so batteries, listening mode and level need no scrolling.
+- The noise-cancelling level shows only in noise cancelling, on the app
+  screen and in the quick view.
+- Settings groups have text headers and end with About (version, source code,
+  non-affiliation note). A row has a second line only for a consequence.
 - Connected button group (`ToggleButton` with `ButtonGroupDefaults`
   connected shapes) for the listening mode: one choice of three, the
   replacement for segmented buttons.

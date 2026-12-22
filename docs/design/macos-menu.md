@@ -87,8 +87,8 @@ flat stand-in over a gradient.
   when the panel is not the key window.
 - **Noise cancellation level.** A stepped slider 1–5 in the system slider's
   look, also drawn by hand for the same reason. It writes once, when the drag
-  ends, with a trackpad tick at each step. Outside noise cancelling it is
-  dimmed with a one-line reason.
+  ends, with a trackpad tick at each step. Outside noise cancelling the
+  section is not shown.
 - **Pause When Removed.** A switch showing the setting as the earbuds
   report it. Changing it writes to the earbuds and reads the state back, so
   the switch also follows a change made from another device. Shown once

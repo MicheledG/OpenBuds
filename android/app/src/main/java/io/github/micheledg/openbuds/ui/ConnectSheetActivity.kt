@@ -37,6 +37,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.micheledg.openbuds.R
@@ -136,7 +137,7 @@ fun ConnectSheetContent(snapshot: BudsSnapshot, onMode: (ListeningMode) -> Unit,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(stringResource(R.string.sheet_title, Format.deviceName(context, snapshot.profile)), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.sheet_title, Format.deviceName(context, snapshot.profile)), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         BudsIllustration(
             presence,
             description = context.getString(Format.presenceLabel(presence)),

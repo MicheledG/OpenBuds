@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.micheledg.openbuds.ui.components
 
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -71,10 +73,15 @@ fun BatteryRing(@StringRes part: Int, reading: BatteryReading, modifier: Modifie
                 if (reading.isCharging) {
                     Icon(painterResource(R.drawable.ic_bolt), null, Modifier.size(14.dp), tint = color)
                 }
+                val style = if (reading.percent != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelSmall
+                // Stays inside the ring at large font sizes.
                 Text(
                     text = Format.reading(context, reading),
-                    style = if (reading.percent != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelSmall,
+                    style = style,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = style.fontSize),
+                    modifier = Modifier.width((size - 16).dp),
                 )
             }
         }
@@ -125,9 +132,18 @@ fun ModeButtonGroup(
                         contentDescription = fullLabel
                     },
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(painterResource(Format.modeIcon(mode)), contentDescription = null, Modifier.size(20.dp))
-                    Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    val style = MaterialTheme.typography.labelMedium
+                    Text(
+                        label,
+                        style = style,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = style.fontSize),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }

@@ -249,10 +249,10 @@ private fun DevicesCard(snapshot: BudsSnapshot, live: Boolean, actions: EarbudCo
 }
 
 @Composable
-private fun SwitchItem(title: Int, summary: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchItem(title: Int, summary: Int?, checked: Boolean, onChange: (Boolean) -> Unit) {
     ListItem(
         headlineContent = { Text(stringResource(title)) },
-        supportingContent = { Text(stringResource(summary)) },
+        supportingContent = summary?.let { { Text(stringResource(it)) } },
         trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
         colors = rowColors,
     )
@@ -262,13 +262,13 @@ private fun SwitchItem(title: Int, summary: Int, checked: Boolean, onChange: (Bo
 private fun SettingsCard(s: EarbudSettings, actions: EarbudControlActions) {
     Card(R.string.earbud_settings_title) {
         s.tapTone?.let { on ->
-            SwitchItem(R.string.tap_tone_title, R.string.tap_tone_summary, on) { actions.apply(SettingsWrite.SetTone(Tone.Tap, it)) }
+            SwitchItem(R.string.tap_tone_title, null, on) { actions.apply(SettingsWrite.SetTone(Tone.Tap, it)) }
         }
         s.lowBatteryTone?.let { on ->
-            SwitchItem(R.string.low_battery_tone_title, R.string.low_battery_tone_summary, on) { actions.apply(SettingsWrite.SetTone(Tone.LowBattery, it)) }
+            SwitchItem(R.string.low_battery_tone_title, null, on) { actions.apply(SettingsWrite.SetTone(Tone.LowBattery, it)) }
         }
         s.wearingTone?.let { on ->
-            SwitchItem(R.string.wearing_tone_title, R.string.wearing_tone_summary, on) { actions.apply(SettingsWrite.SetTone(Tone.Wearing, it)) }
+            SwitchItem(R.string.wearing_tone_title, null, on) { actions.apply(SettingsWrite.SetTone(Tone.Wearing, it)) }
         }
         s.gameMode?.let { on ->
             SwitchItem(R.string.game_mode_title, R.string.game_mode_summary, on) { actions.apply(SettingsWrite.SetSwitch(FeatureSwitch.Game, it)) }
@@ -404,7 +404,7 @@ private fun <T> MenuItem(title: String, current: T, options: List<T>, label: @Co
 @Composable
 private fun FindCard(finding: FindTarget?, actions: EarbudControlActions) {
     var confirm by remember { mutableStateOf<FindTarget?>(null) }
-    Card(R.string.find_title, if (finding == null) R.string.find_summary else R.string.find_playing) {
+    Card(R.string.find_title, if (finding == null) null else R.string.find_playing) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
             if (finding != null) {
                 FilledTonalButton(onClick = actions.stopFinding) { Text(stringResource(R.string.find_stop)) }
