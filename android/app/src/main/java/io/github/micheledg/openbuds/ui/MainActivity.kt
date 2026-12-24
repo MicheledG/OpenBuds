@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.micheledg.openbuds.ui
 
-import io.github.micheledg.openbuds.settings.InstallPhase
-import io.github.micheledg.openbuds.settings.UpdateInstaller
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings as SystemSettings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.PredictiveBackHandler
@@ -40,10 +39,13 @@ import io.github.micheledg.openbuds.service.BudsRepository
 import io.github.micheledg.openbuds.service.Presence
 import io.github.micheledg.openbuds.service.StatusNotifier
 import io.github.micheledg.openbuds.settings.AppSettings
+import io.github.micheledg.openbuds.settings.InstallPhase
+import io.github.micheledg.openbuds.settings.UpdateInstaller
 import io.github.micheledg.openbuds.settings.Updates
-import kotlinx.coroutines.launch
 import io.github.micheledg.openbuds.ui.theme.OpenBudsTheme
+import io.github.micheledg.openbuds.widget.BudsWidgets
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,6 +63,7 @@ class MainActivity : ComponentActivity() {
         // the app screen opening.
         lifecycleScope.launch {
             Updates.resumeIfAllowed(this@MainActivity)
+            BudsWidgets.publishPreviews(this@MainActivity)
             Updates.onAppOpened(this@MainActivity)
         }
     }
@@ -89,6 +92,8 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    /** When the permission question was last sent. */
+    private var askedAt = 0L
     private var systemRevision by mutableIntStateOf(0)
 
     @Composable
@@ -101,6 +106,7 @@ class MainActivity : ComponentActivity() {
         var onSettings by remember { mutableStateOf(false) }
         val system = remember(systemRevision) {
             SystemStatus(
+                bluetoothAllowed = BudsController.hasBluetoothPermission(context),
                 presenceSupported = Presence.isSupported(context),
                 presenceSetUp = Presence.isSetUp(context),
                 canPromote = StatusNotifier.canPromote(context),
@@ -108,7 +114,13 @@ class MainActivity : ComponentActivity() {
         }
 
         val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-            if (granted[Manifest.permission.BLUETOOTH_CONNECT] == true) BudsController.connectOrRefresh(context)
+            systemRevision++
+            if (granted[Manifest.permission.BLUETOOTH_CONNECT] == true) {
+                BudsController.connectOrRefresh(context)
+            } else if (askedAt.let { SystemClock.elapsedRealtime() - it < SILENT_REFUSAL_MS }) {
+                // Refused for good: Android answers without asking, and only its settings can allow it.
+                startActivity(Intent(SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            }
         }
         val associate = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
             systemRevision++
@@ -117,6 +129,7 @@ class MainActivity : ComponentActivity() {
             if (BudsController.hasBluetoothPermission(context)) {
                 then()
             } else {
+                askedAt = SystemClock.elapsedRealtime()
                 permissions.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.POST_NOTIFICATIONS))
             }
         }
@@ -194,6 +207,7 @@ class MainActivity : ComponentActivity() {
                     snapshot,
                     HomeActions(
                         connect = { withPermissions { BudsController.connectOrRefresh(context) } },
+                        bluetoothAllowed = system.bluetoothAllowed,
                         setMode = BudsController::setMode,
                         setLevel = BudsController::setLevel,
                         setWearing = BudsController::setWearingDetection,
@@ -224,5 +238,10 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    private companion object {
+        /** Nobody reads and refuses a question faster than this. */
+        const val SILENT_REFUSAL_MS = 400L
     }
 }

@@ -81,6 +81,8 @@ class ScreenshotTest {
 
     @Test fun homeDisconnected() = shoot("app_disconnected") { HomeScreen(Samples.disconnected, HomeActions()) }
 
+    @Test fun homePermissionNeeded() = shoot("app_permission") { HomeScreen(Samples.disconnected, HomeActions(bluetoothAllowed = false)) }
+
     @Test fun homeFailed() = shoot("app_failed") { HomeScreen(Samples.failed, HomeActions()) }
 
     @Test fun homeAudioOnly() = shoot("app_audio_only") { HomeScreen(Samples.audioOnly, HomeActions()) }

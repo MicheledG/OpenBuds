@@ -83,6 +83,12 @@ right only, both).
 12. Background presence needs Android 13. On Android 12 it is shown as
     unavailable, the foreground service fallback applies, and the app does
     not crash (unit test on API 31 and 32).
+13. Without the Nearby devices permission the app screen says so and its button
+    asks for it; when Android no longer shows the question, the button opens
+    the app's system settings.
+14. The widget picker shows both widgets drawn with sample values, under
+    different names (Android 15 and later).
+15. A low battery alert goes away once nothing in use is low.
 
 ## Out of scope
 
@@ -111,6 +117,7 @@ right only, both).
 | 2026-12-02 | r1 | claude (worker) | Initial draft. |
 | 2026-12-08 | r2 | claude (worker) | Accepted by the owner. |
 | 2026-12-22 | r3 | Claude (agent) | Criteria 10 and 11: titles without the brand, plain setting names. Criterion 12: the association calls used do not exist on Android 12, where the app crashed. The owner asked for continued iteration and left the design to the agent; not reviewed by the owner. |
+| 2026-12-24 | r4 | Claude (agent) | Criteria 13 to 15, from a simulated usability round. Design left to the agent; not reviewed by the owner. |
 
 ## Approvals
 

@@ -75,6 +75,7 @@ object StatusNotifier {
         val nm = context.getSystemService(NotificationManager::class.java)
         if (!DevicePresence.of(after).isConnected && after.status != LinkStatus.Connecting) dismissed = false
         StatusPolicy.lowBatteryAlert(before, after)?.let { nm.notify(ALERT_ID, alert(context, it)) }
+        if (StatusPolicy.lowBatteryOver(after)) nm.cancel(ALERT_ID)
         val plan = StatusPolicy.plan(after, AppSettings.settings.value.liveUpdates, dismissed)
         when {
             plan != StatusPlan.None -> nm.notify(NOTIFICATION_ID, build(context, after, plan))

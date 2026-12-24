@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tile_battery">%1$d%% · Custodia %2$d%%</string>
-    <string name="device_name">Auricolari soundcore</string>
+    <string name="device_name">Auricolari</string>
     <string name="left">Sinistro</string>
     <string name="right">Destro</string>
     <string name="left_bud">Auricolare sinistro</string>
@@ -24,6 +24,7 @@
     <string name="error_not_paired">Prima accoppia gli auricolari soundcore nelle impostazioni Bluetooth.</string>
     <string name="error_connect">Impossibile connettersi agli auricolari.</string>
     <string name="action_connect">Connetti</string>
+    <string name="action_allow">Consenti</string>
     <string name="presence_audio_only">Connessi · controlli su un altro dispositivo</string>
     <string name="presence_audio_only_on">Connessi · controlli su %1$s</string>
     <string name="summary_controls_elsewhere">Controlli su un altro dispositivo</string>
@@ -80,7 +81,6 @@
     <string name="header_controls_given">Connessi · controlli ceduti a %1$s</string>
     <string name="header_last_known">%1$s · ultimo dato noto</string>
     <string name="summary_controls_given">Controlli ceduti a %1$s</string>
-    <string name="last_known_hint">Ultimi dati letti dagli auricolari. I comandi tornano attivi quando i controlli sono su questo telefono.</string>
     <string name="action_disconnect">Rilascia i controlli</string>
     <string name="listening_mode">Modalità di ascolto</string>
     <string name="mode_noise_canceling">Antirumore</string>
@@ -100,6 +100,8 @@
     <string name="a11y_level_up">Aumenta la cancellazione del rumore</string>
     <string name="settings">Impostazioni</string>
     <string name="back">Indietro</string>
+    <string name="widget_small_name">Modalità di ascolto</string>
+    <string name="widget_medium_name">Batteria e modalità</string>
     <string name="widget_small_description">Modalità di ascolto e batteria, con un tocco per cambiare modalità</string>
     <string name="widget_medium_description">Batteria di ogni auricolare e della custodia, con le modalità di ascolto</string>
     <string name="widget_description">Batteria e modalità di ascolto degli auricolari</string>
@@ -131,7 +133,7 @@
     <string name="settings_calls">Chiamate e microfono</string>
     <string name="setting_calls">Trasparenza durante le chiamate</string>
     <string name="setting_calls_summary">Anche quando un\'app usa il microfono.</string>
-    <string name="setting_pause_media">Metti in pausa i contenuti</string>
+    <string name="setting_pause_media">Metti in pausa durante le chiamate</string>
     <string name="settings_case">Auricolare riposto nella custodia</string>
     <string name="setting_resume_from_case">Riprendi la riproduzione</string>
     <string name="setting_resume_from_case_summary">Solo se togliendolo era andata in pausa.</string>

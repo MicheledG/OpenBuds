@@ -27,7 +27,7 @@ The Android app reads the project's GitHub releases only when its screen
 opens (at most once every six hours, cached) or when the user taps "Check for
 updates" in Settings. It compares the newest published `android-v` release
 with the installed version and, when newer, shows a dismissible banner on the
-main screen with the version, short notes and a link straight to the signed
+main screen with the version and a link straight to the signed
 APK. The APK opens in the browser; the app does not install packages itself.
 
 ## User stories / scenarios
@@ -79,6 +79,7 @@ APK. The APK opens in the browser; the app does not install packages itself.
 |------|----------|--------|--------|
 | 2026-12-04 | r1 | claude (worker) | Initial draft. |
 | 2026-12-08 | r2 | claude (worker) | Accepted by the owner. |
+| 2026-12-24 | r3 | Claude (agent) | The banner no longer shows release notes: they were installation instructions for developers. Design left to the agent; not reviewed by the owner. |
 
 ## Approvals
 
