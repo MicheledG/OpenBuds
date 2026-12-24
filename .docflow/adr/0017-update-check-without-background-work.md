@@ -49,8 +49,7 @@ APK. The APK opens in the browser; the app does not install packages itself.
    No WorkManager, AlarmManager, JobScheduler or service is used for it.
 3. The download link is the release's `.apk` asset URL; without one, the
    release page.
-4. The banner shows the version and at most 160 characters of release
-   notes, with Download and Not now; Not now hides it for that version only.
+4. The banner shows the version, with Download and Not now; Not now hides it for that version only.
 5. Settings shows the installed version, the latest known version and the
    result of the last check (up to date, available, rate limited, offline),
    with "Check for updates" and, when newer, "Download X".
