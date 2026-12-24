@@ -49,6 +49,12 @@ object StatusPolicy {
         }
     }
 
+    /** No bud in use or case off the charger is low any more: an alert still showing would be wrong. */
+    fun lowBatteryOver(snapshot: BudsSnapshot): Boolean {
+        val state = snapshot.state ?: return false
+        return listOfNotNull(state.left, state.right, state.case).none { it.percent <= BatteryReading.LOW_PERCENT && !it.isCharging }
+    }
+
     /** The alert to post when a level crosses a threshold between two snapshots, if any. */
     fun lowBatteryAlert(before: BudsSnapshot, after: BudsSnapshot): LowBatteryAlert? {
         val old = before.state ?: return null

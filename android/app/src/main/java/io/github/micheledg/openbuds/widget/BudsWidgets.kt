@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,6 +29,7 @@ import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
@@ -63,11 +65,29 @@ import io.github.micheledg.openbuds.service.BudsRepository
 import io.github.micheledg.openbuds.service.BudsSnapshot
 import io.github.micheledg.openbuds.service.Format
 import io.github.micheledg.openbuds.ui.MainActivity
+import io.github.micheledg.openbuds.ui.Samples
 
 object BudsWidgets {
     suspend fun refreshAll(context: Context) {
         SmallBudsWidget().updateAll(context)
         MediumBudsWidget().updateAll(context)
+    }
+
+    /**
+     * What the widget picker shows, from Android 15; earlier it shows the app's icon. Android
+     * allows few of these calls an hour, so one follows each installed version.
+     */
+    suspend fun publishPreviews(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        val prefs = context.getSharedPreferences("widget_previews", Context.MODE_PRIVATE)
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        if (prefs.getLong("installed", 0) == version) return
+        val manager = GlanceAppWidgetManager(context)
+        val done = runCatching {
+            listOf(SmallBudsWidgetReceiver::class, BudsWidgetReceiver::class)
+                .all { manager.setWidgetPreviews(it) == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS }
+        }.getOrDefault(false)
+        if (done) prefs.edit().putLong("installed", version).apply()
     }
 }
 
@@ -81,6 +101,10 @@ class SmallBudsWidget : GlanceAppWidget() {
             GlanceTheme { SmallContent(snapshot) }
         }
     }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        provideContent { GlanceTheme { SmallContent(Samples.both) } }
+    }
 }
 
 class MediumBudsWidget : GlanceAppWidget() {
@@ -92,6 +116,10 @@ class MediumBudsWidget : GlanceAppWidget() {
             val snapshot by BudsRepository.snapshot.collectAsState()
             GlanceTheme { MediumContent(snapshot) }
         }
+    }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        provideContent { GlanceTheme { MediumContent(Samples.both) } }
     }
 }
 

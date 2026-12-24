@@ -417,7 +417,6 @@ fun QuickViewContent(snapshot: BudsSnapshot, actions: QuickViewActions) {
                 if (toggles.isNotEmpty()) Column { toggles.forEach { it() } }
                 when (control) {
                     ControlView.GivenAway -> TakeControl(null, busy = snapshot.takingControl, actions.connect)
-                    ControlView.NotHereYet -> Hint(R.string.last_known_hint)
                     else -> Unit
                 }
             }
@@ -456,11 +455,3 @@ private fun TakeControl(detail: String?, busy: Boolean, onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun Hint(text: Int) {
-    Text(
-        stringResource(text),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}

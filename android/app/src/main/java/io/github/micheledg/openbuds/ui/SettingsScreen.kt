@@ -69,6 +69,7 @@ class SettingsActions(
 
 /** What Settings shows that is not a stored preference. */
 data class SystemStatus(
+    val bluetoothAllowed: Boolean = true,
     val presenceSupported: Boolean = true,
     val presenceSetUp: Boolean = false,
     val canPromote: Boolean = true,
@@ -112,7 +113,7 @@ fun SettingsScreen(
                     SwitchRow(
                         R.drawable.ic_earbuds, R.string.setting_sheet,
                         if (system.presenceSetUp) null else R.string.setting_sheet_needs_presence,
-                        checked = settings.connectSheet, enabled = true,
+                        checked = settings.connectSheet && system.presenceSetUp, enabled = system.presenceSetUp,
                     ) { on -> actions.change { it.copy(connectSheet = on) } }
                 }
             }
@@ -241,9 +242,14 @@ private fun AboutGroup(version: String, actions: SettingsActions) {
         )
         ListItem(
             headlineContent = { Text(stringResource(R.string.about_source)) },
-            supportingContent = { Text(stringResource(R.string.disclaimer)) },
             colors = colors,
             modifier = Modifier.clickable(role = Role.Button) { actions.openUrl(SOURCE_URL) },
+        )
+        Text(
+            stringResource(R.string.disclaimer),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
         )
     }
 }

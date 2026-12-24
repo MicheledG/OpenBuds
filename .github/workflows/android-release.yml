@@ -75,8 +75,7 @@ jobs:
         with:
           name: OpenBuds for Android ${{ steps.version.outputs.name }}
           body: |
-            Install: download the APK on the phone and open it, or run `adb install -r` with it.
-            See docs/install.md for details.
+            In the app: Settings, Check for updates. By hand: download the APK on the phone and open it.
           files: |
             ${{ steps.apk.outputs.path }}
             ${{ steps.apk.outputs.path }}.sha256

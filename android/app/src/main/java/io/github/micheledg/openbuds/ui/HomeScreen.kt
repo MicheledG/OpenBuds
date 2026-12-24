@@ -83,6 +83,8 @@ import io.github.micheledg.openbuds.ui.components.ModeButtonGroup
 
 class HomeActions(
     val connect: () -> Unit = {},
+    /** Without it Android lets the app see no earbuds: [connect] asks for it. */
+    val bluetoothAllowed: Boolean = true,
     val setMode: (ListeningMode) -> Unit = {},
     val setLevel: (Int) -> Unit = {},
     val setWearing: (Boolean) -> Unit = {},
@@ -120,7 +122,8 @@ fun HomeScreen(
                 // One line: a long model name shrinks before it is cut, never wraps.
                 title = {
                     Text(
-                        Format.deviceName(LocalContext.current, snapshot.profile),
+                        // Before any earbuds are known this is just the app.
+                        if (snapshot.profile == null) stringResource(R.string.app_name) else Format.deviceName(LocalContext.current, snapshot.profile),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = LocalTextStyle.current.fontSize),
@@ -143,7 +146,7 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             if (update != null) item { UpdateBanner(update, updateState, actions) }
-            item { Hero(snapshot, presence, live, actions) }
+            item { Hero(snapshot, presence, actions) }
             val state = snapshot.state
             if (presence.isConnected && state != null) {
                 item {
@@ -194,7 +197,7 @@ fun HomeScreen(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, live: Boolean, actions: HomeActions) {
+private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, actions: HomeActions) {
     Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
@@ -221,11 +224,6 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, live: Boolean
                     case = BatteryReading.case(state.case),
                     ringSize = 64,
                 )
-                // Not here: the values are the last ones read, and the controls below wait.
-                if (!live) {
-                    Spacer(Modifier.height(8.dp))
-                    Hint(R.string.last_known_hint)
-                }
             }
             when (snapshot.status) {
                 LinkStatus.Connecting -> {
@@ -235,12 +233,12 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, live: Boolean
                 LinkStatus.AudioOnly -> AudioOnlyPanel(snapshot, actions)
                 LinkStatus.Disconnected, LinkStatus.Failed -> {
                     Spacer(Modifier.height(12.dp))
-                    snapshot.error?.takeIf { snapshot.status == LinkStatus.Failed }?.let {
+                    snapshot.error?.takeIf { actions.bluetoothAllowed && snapshot.status == LinkStatus.Failed }?.let {
                         Text(it, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.height(4.dp))
                     }
                     Text(
-                        stringResource(R.string.disconnected_hint),
+                        stringResource(if (actions.bluetoothAllowed) R.string.disconnected_hint else R.string.error_permission),
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -252,7 +250,13 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, live: Boolean
                         Icon(painterResource(R.drawable.ic_bluetooth), null, Modifier.size(20.dp))
                         Spacer(Modifier.size(8.dp))
                         Text(
-                            stringResource(if (retry) R.string.action_reconnect_controls else R.string.action_connect),
+                            stringResource(
+                                when {
+                                    !actions.bluetoothAllowed -> R.string.action_allow
+                                    retry -> R.string.action_reconnect_controls
+                                    else -> R.string.action_connect
+                                },
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
@@ -263,7 +267,7 @@ private fun Hero(snapshot: BudsSnapshot, presence: DevicePresence, live: Boolean
     }
 }
 
-/** A newer release: version, short notes, download, and "Not now" for this version. */
+/** A newer release: version, download, and "Not now" for this version. */
 @Composable
 private fun UpdateBanner(update: UpdateCheck.Latest, state: UpdateState, actions: HomeActions) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
@@ -273,10 +277,6 @@ private fun UpdateBanner(update: UpdateCheck.Latest, state: UpdateState, actions
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
-            if (update.notes.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                Text(update.notes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-            }
             updateProgress(state.install)?.let {
                 Spacer(Modifier.height(4.dp))
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -308,11 +308,6 @@ private fun Section(title: Int, content: @Composable () -> Unit) {
             content()
         }
     }
-}
-
-@Composable
-private fun Hint(text: Int) {
-    Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /**

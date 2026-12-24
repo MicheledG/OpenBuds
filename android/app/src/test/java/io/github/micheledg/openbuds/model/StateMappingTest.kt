@@ -2,6 +2,7 @@
 // adr/0009-android-pixel-style-experience.md: presence, tile cycle and status policy.
 package io.github.micheledg.openbuds.model
 
+import io.github.micheledg.openbuds.ui.Samples
 import io.github.micheledg.openbuds.protocol.Battery
 import io.github.micheledg.openbuds.protocol.BudsState
 import io.github.micheledg.openbuds.protocol.ListeningMode
@@ -117,5 +118,12 @@ class StateMappingTest {
         assertTrue(gate.isStale(31_000))
         gate.reset()
         assertTrue(gate.isStale(2_000))
+    }
+
+    @Test
+    fun `a low battery alert is over once nothing in use is low`() {
+        assertTrue(StatusPolicy.lowBatteryOver(Samples.both))
+        assertFalse(StatusPolicy.lowBatteryOver(Samples.leftOnlyLow))
+        assertFalse(StatusPolicy.lowBatteryOver(Samples.disconnected))
     }
 }
