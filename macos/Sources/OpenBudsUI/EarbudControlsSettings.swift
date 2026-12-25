@@ -128,8 +128,7 @@ public struct EarbudSettingsSection: View {
                 } footer: {
                     if position == Equalizer.customPosition && !controls.canSetCustomEqualizer {
                         Text(L("Changing the custom curve from OpenBuds is still being tested."))
-                            .font(PanelFont.secondary)
-                            .foregroundStyle(.secondary)
+                            .settingsFooter()
                     }
                 }
                 .disabled(!controls.canChange)
@@ -258,8 +257,7 @@ public struct TouchControlsSettingsPane: View {
                 }
                 Section {} footer: {
                     Text(L("These are the actions while you wear both buds. What a single bud does stays as set."))
-                        .font(PanelFont.secondary)
-                        .foregroundStyle(.secondary)
+                        .settingsFooter()
                 }
                 .disabled(!controls.canChange)
             } else {
@@ -338,8 +336,7 @@ public struct DevicesSettingsPane: View {
                     Text(L("The earbuds play from up to two connected devices at a time."))
                     Text(controlsFooter)
                 }
-                .font(PanelFont.secondary)
-                .foregroundStyle(.secondary)
+                .settingsFooter()
             }
 
             Section {

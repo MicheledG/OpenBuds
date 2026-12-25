@@ -182,14 +182,23 @@ public struct AboutSettingsPane: View {
                 }
             } footer: {
                 Text(L("OpenBuds is not affiliated with the earbuds' manufacturer."))
-                    .font(PanelFont.secondary)
-                    .foregroundStyle(.secondary)
+                    .settingsFooter()
             }
         }
     }
 }
 
 // MARK: Building blocks
+
+extension View {
+    /// A note under a section. The form would set its lines against the right edge.
+    func settingsFooter() -> some View {
+        font(PanelFont.secondary)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
 
 /// A grouped form at the Settings window's width, sized to its content.
 struct SettingsPane<Content: View>: View {
