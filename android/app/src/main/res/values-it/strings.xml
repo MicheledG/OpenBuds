@@ -31,7 +31,7 @@
     <string name="summary_controls_on">Controlli su %1$s</string>
     <string name="summary_controls_battery">%1$s · %2$d%%</string>
     <string name="audio_battery">Batteria complessiva %1$d%%, secondo il Bluetooth</string>
-    <string name="audio_only_hint">Passano qui appena quel dispositivo smette di usarli.</string>
+    <string name="audio_only_hint">I comandi passano qui appena quel dispositivo smette di usarli.</string>
     <string name="action_take_control">Prendi i controlli qui</string>
     <string name="action_move_controls_here">Sposta i controlli qui</string>
     <string name="action_give_controls">Cedi i controlli a %1$s</string>

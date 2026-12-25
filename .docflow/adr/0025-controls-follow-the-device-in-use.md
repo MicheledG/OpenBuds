@@ -61,7 +61,7 @@ screen.
 
 **Refused.** With the audio link up the app shows audio only, as a good
 state: "Connected · controls on <name>" or "… on another device", with
-"They move here as soon as that device stops using them." and Take control
+"The controls move here as soon as that device stops using them." and Take control
 here. The name comes from the last device list read here: the one other
 connected device, else the one other remembered device. A refusal that
 nobody is watching (no screen open, no request by the user) keeps the last

@@ -121,7 +121,7 @@ public struct PanelView: View {
             return model.controlsHere ? "Updated \(time)" : "Last known, updated \(time)"
         case .failed(let message): return message
         case .audioOnly(_, let taking, _):
-            return taking ? "Taking control…" : "They move here as soon as that device stops using them."
+            return taking ? "Taking control…" : "The controls move here as soon as that device stops using them."
         case .noEarbuds: return "Pair the earbuds in Bluetooth settings first."
         case .disconnected: return "Open the case near this Mac, or press Connect."
         case .connecting: return nil

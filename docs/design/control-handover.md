@@ -47,7 +47,7 @@ is the device the row describes; the other device runs OpenBuds too.
 | 2 | up | held here | screen open | Connected: battery, mode, controls | earbuds or left/right/case per buds / mode icon | — (already held) |
 | 3 | up | held here | no screen, inside a hold | Connected, live values | same as 2 | — |
 | 4 | up | free (let go by this app) | no screen | Connected, last values read | same as 2, last state | on any input above |
-| 5 | up | held elsewhere | screen open | **Connected · controls on <name>** (or "on another device"), "They move here as soon as that device stops using them.", Take control here | macOS `earbuds` dimmed / outline earbuds; tile and notification "Controls on …" | again by itself while the screen is open |
+| 5 | up | held elsewhere | screen open | **Connected · controls on <name>** (or "on another device"), "The controls move here as soon as that device stops using them.", Take control here | macOS `earbuds` dimmed / outline earbuds; tile and notification "Controls on …" | again by itself while the screen is open |
 | 6 | up | held elsewhere | no screen | as 5 if the user asked or no state was read yet; otherwise (a pause, a call, the link coming up again) the last values stay, as 4 | as 5 or 4 | inside the window of the last input, then not until the next one |
 | 7 | up | being asked for by the user | open | as 5 with "Taking control…" | as 5 | one attempt running |
 | 8 | up | being retried quietly | any | as 5, nothing changes | as 5 | one attempt running |

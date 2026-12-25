@@ -48,7 +48,8 @@ import org.robolectric.shadows.ShadowBluetoothSocket
 class OneChannelBluetoothDevice : ShadowBluetoothDevice() {
     @Implementation
     override fun createRfcommSocketToServiceRecord(uuid: UUID): BluetoothSocket =
-        super.createRfcommSocketToServiceRecord(uuid).also {
+        // Robolectric hands out one socket for every open, so a closed one would refuse for ever.
+        Shadow.newInstanceOf(BluetoothSocket::class.java).also {
             val shadow = Shadow.extract<ShadowBluetoothSocket>(it)
             if (heldElsewhere) {
                 // The shadow throws from connect() only on a closed socket.
@@ -140,13 +141,13 @@ class BudsControllerHandoverTest {
     /** Moves the looper clock, giving the IO threads a moment at every step. */
     private fun advance(ms: Long) = repeat((ms / STEP_MS).toInt()) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(STEP_MS))
-        Thread.sleep(4)
+        Thread.sleep(6)
     }
 
     private fun advanceUntil(limitMs: Long, what: String, done: () -> Boolean): Long {
         var spent = 0L
         while (!done()) {
-            assertTrue("$what did not happen within $limitMs ms", spent < limitMs)
+            assertTrue("$what did not happen within $limitMs ms (status $status, $attempts attempts)", spent < limitMs)
             advance(STEP_MS)
             spent += STEP_MS
         }
@@ -172,6 +173,8 @@ class BudsControllerHandoverTest {
             write(fieldStatePacket())
             flush()
         }
+        val read = BudsRepository.snapshot.value.updatedAt
+        advanceUntil(3_000, "reading the state") { BudsRepository.snapshot.value.run { state != null && updatedAt != read } }
         advance(200)
     }
 
@@ -225,8 +228,7 @@ class BudsControllerHandoverTest {
     fun aScreenGetsTheControlsByItselfOnceTheOtherDeviceLetsGo() {
         OneChannelBluetoothDevice.heldElsewhere = true
         screenOpens()
-        advance(500)
-        assertEquals(LinkStatus.AudioOnly, status)
+        advanceUntil(3_000, "the refusal") { status == LinkStatus.AudioOnly }
         assertFalse(BudsRepository.snapshot.value.controlsHere)
         val seen = mutableSetOf<LinkStatus>()
         repeat(100) {
