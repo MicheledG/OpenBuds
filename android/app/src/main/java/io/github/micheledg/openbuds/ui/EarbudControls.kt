@@ -5,11 +5,10 @@
 // See adr/0012-earbud-settings-beyond-listening-mode.md.
 package io.github.micheledg.openbuds.ui
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
@@ -95,24 +94,15 @@ fun LazyListScope.earbudControlItems(snapshot: BudsSnapshot, canChange: Boolean,
     item { LastKnown(live) { FindCard(snapshot.finding, actions) } }
 }
 
-/** Shows [content] dimmed and ignoring touches while the controls are not on this phone. */
+/** Whether the rows inside can be used: only while the controls are on this phone. */
+private val LocalLive = staticCompositionLocalOf { true }
+
+private const val DISABLED_ALPHA = 0.38f
+
+/** Shows [content] as the last values read, every control disabled, while the controls are not on this phone. */
 @Composable
-private fun LastKnown(live: Boolean, content: @Composable () -> Unit) {
-    if (live) {
-        content()
-        return
-    }
-    Box(
-        Modifier
-            .alpha(0.38f)
-            .semantics { disabled() }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-                }
-            },
-    ) { content() }
-}
+private fun LastKnown(live: Boolean, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalLive provides live, content = content)
 
 @Composable
 private fun Card(title: Int, summary: Int? = null, content: @Composable () -> Unit) {
@@ -152,7 +142,15 @@ private fun RowAction(label: String, onClick: () -> Unit) {
     }
 }
 
-private val rowColors: ListItemColors @Composable get() = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+private val rowColors: ListItemColors @Composable get() {
+    val scheme = MaterialTheme.colorScheme
+    val alpha = if (LocalLive.current) 1f else DISABLED_ALPHA
+    return ListItemDefaults.colors(
+        containerColor = scheme.surfaceContainerLow,
+        headlineColor = scheme.onSurface.copy(alpha = alpha),
+        supportingColor = scheme.onSurfaceVariant.copy(alpha = alpha),
+    )
+}
 
 @Composable
 private fun DevicesCard(snapshot: BudsSnapshot, live: Boolean, actions: EarbudControlActions) {
@@ -254,8 +252,10 @@ private fun SwitchItem(title: Int, summary: Int?, checked: Boolean, onChange: (B
     ListItem(
         headlineContent = { Text(stringResource(title)) },
         supportingContent = summary?.let { { Text(stringResource(it)) } },
-        trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = LocalLive.current) },
         colors = rowColors,
+        // The whole row is the switch, so a screen reader says what it switches.
+        modifier = Modifier.toggleable(checked, enabled = LocalLive.current, role = Role.Switch, onValueChange = onChange),
     )
 }
 
@@ -294,7 +294,7 @@ private fun SettingsCard(s: EarbudSettings, actions: EarbudControlActions) {
                     }
                 }
                 if (position == Equalizer.CUSTOM) {
-                    CustomEqualizerBands(customGains, WritePolicy.customEqualizerWritesEnabled) {
+                    CustomEqualizerBands(customGains, WritePolicy.customEqualizerWritesEnabled, LocalLive.current) {
                         actions.apply(SettingsWrite.SetCustomEqualizer(it, s.hearId))
                     }
                 }
@@ -311,7 +311,7 @@ private fun SettingsCard(s: EarbudSettings, actions: EarbudControlActions) {
 
 /** The custom curve's eight bands; a band is written when its slider is let go. */
 @Composable
-private fun CustomEqualizerBands(gains: List<Float>, enabled: Boolean, write: (List<Float>) -> Unit) {
+private fun CustomEqualizerBands(gains: List<Float>, enabled: Boolean, live: Boolean, write: (List<Float>) -> Unit) {
     var editing by remember(gains) { mutableStateOf<List<Float>?>(null) }
     val shown = editing ?: gains
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -325,7 +325,7 @@ private fun CustomEqualizerBands(gains: List<Float>, enabled: Boolean, write: (L
                     onValueChangeFinished = { editing?.let(write); editing = null },
                     valueRange = -Equalizer.CUSTOM_RANGE..Equalizer.CUSTOM_RANGE,
                     steps = (Equalizer.CUSTOM_RANGE * 4).toInt() - 1,
-                    enabled = enabled,
+                    enabled = enabled && live,
                     modifier = Modifier.weight(1f).semantics { contentDescription = label },
                 )
                 Text("%+.1f".format(shown[i]), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(48.dp))
@@ -384,12 +384,13 @@ private fun sensitivityLabel(level: Int): String = stringResource(
 @Composable
 private fun <T> MenuItem(title: String, current: T, options: List<T>, label: @Composable (T) -> String, onPick: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val live = LocalLive.current
     Box {
         ListItem(
             headlineContent = { Text(title) },
-            supportingContent = { Text(label(current), color = MaterialTheme.colorScheme.primary) },
+            supportingContent = { Text(label(current), color = MaterialTheme.colorScheme.primary.copy(alpha = if (live) 1f else DISABLED_ALPHA)) },
             colors = rowColors,
-            modifier = Modifier.clickable(role = Role.Button) { open = true },
+            modifier = Modifier.clickable(enabled = live, role = Role.Button) { open = true },
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { option ->
@@ -405,15 +406,16 @@ private fun <T> MenuItem(title: String, current: T, options: List<T>, label: @Co
 @Composable
 private fun FindCard(finding: FindTarget?, actions: EarbudControlActions) {
     var confirm by remember { mutableStateOf<FindTarget?>(null) }
+    val live = LocalLive.current
     Card(R.string.find_title, if (finding == null) null else R.string.find_playing) {
         // A button that does not fit goes to the next line rather than breaking its word.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             if (finding != null) {
-                FilledTonalButton(onClick = actions.stopFinding) { Text(stringResource(R.string.find_stop)) }
+                FilledTonalButton(onClick = actions.stopFinding, enabled = live) { Text(stringResource(R.string.find_stop)) }
             } else {
-                OutlinedButton(onClick = { confirm = FindTarget(left = true, right = false) }) { Text(stringResource(R.string.find_left)) }
-                OutlinedButton(onClick = { confirm = FindTarget(left = false, right = true) }) { Text(stringResource(R.string.find_right)) }
-                OutlinedButton(onClick = { confirm = FindTarget(left = true, right = true) }) { Text(stringResource(R.string.find_both)) }
+                OutlinedButton(onClick = { confirm = FindTarget(left = true, right = false) }, enabled = live) { Text(stringResource(R.string.find_left)) }
+                OutlinedButton(onClick = { confirm = FindTarget(left = false, right = true) }, enabled = live) { Text(stringResource(R.string.find_right)) }
+                OutlinedButton(onClick = { confirm = FindTarget(left = true, right = true) }, enabled = live) { Text(stringResource(R.string.find_both)) }
             }
         }
     }

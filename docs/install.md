@@ -1,8 +1,8 @@
 # Installing OpenBuds
 
 Both builds keep working without renewal: the Android app is signed with a
-long-lived key, and the macOS app is ad-hoc signed, with no provisioning
-profile to expire.
+long-lived key, and the macOS app with a long-lived certificate, with no
+provisioning profile to expire.
 
 ## Android (Android 12 or later)
 
@@ -149,6 +149,9 @@ git clone https://github.com/MicheledG/OpenBuds.git
 cd OpenBuds/macos
 scripts/build-app.sh --install
 ```
+
+Update such a copy with `git pull` and the same command: **Update Now** only
+replaces a released app.
 
 macOS asks for Bluetooth permission again after each rebuild, because each
 ad-hoc signature is different. To avoid that, create a code-signing
