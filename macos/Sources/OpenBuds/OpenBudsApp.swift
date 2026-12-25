@@ -58,6 +58,8 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var calls = CallTransparency()
     private var caseResume = CaseResume()
     private var callActive = false
+    /// Looks, a while after a pause for a call, whether the media stopped.
+    private var pauseCheck: DispatchWorkItem?
     private var shownPresence: DevicePresence?
     /// The earbuds address the call monitor last saw (nil while not connected).
     private var callMonitorKey: String??
@@ -646,11 +648,14 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
                 pausedMedia = true
                 // If the media did not stop, the key went elsewhere: do not resume later. Some
                 // apps keep their audio output open for a few seconds after a pause.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+                let check = DispatchWorkItem { [weak self] in
                     MainActor.assumeIsolated {
                         if CallMonitor.mediaIsPlaying() == true { self?.pausedMedia = false }
                     }
                 }
+                pauseCheck?.cancel()
+                pauseCheck = check
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: check)
             }
             guard defaults.bool(forKey: Defaults.transparencyDuringCalls) else { return }
             controller.forCall { [weak self] in
@@ -662,6 +667,8 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
                 if let target = self.calls.callStarted(currentMode: mode) { self.controller.setMode(target) }
             }
         } else {
+            pauseCheck?.cancel()
+            pauseCheck = nil
             if calls.inCall {
                 controller.forCall { [weak self] in
                     guard let self, !self.callActive else { return }

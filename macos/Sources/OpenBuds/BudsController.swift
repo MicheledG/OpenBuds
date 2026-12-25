@@ -420,7 +420,11 @@ final class BudsController: NSObject, ObservableObject {
             takeControl()
             return
         }
-        guard let device = Earbuds.pairedCandidates().first else {
+        let candidates = Earbuds.pairedCandidates()
+        // Connected earbuds whose services the Mac has not read yet come before a pair that is away;
+        // a speaker has no known model and does not.
+        let here = candidates.first { $0.isConnected() && DeviceCatalog.profile(bluetoothName: $0.name ?? "") != nil }
+        guard let device = here ?? candidates.first else {
             status = .noEarbuds
             return
         }
