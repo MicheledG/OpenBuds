@@ -120,12 +120,8 @@ public struct PanelView: View {
             // Not held here (yet): say the values are the last ones read.
             return model.controlsHere ? "Updated \(time)" : "Last known, updated \(time)"
         case .failed(let message): return message
-        case .audioOnly(let holder, let taking, let stillThere):
-            if taking { return "Taking control…" }
-            if stillThere {
-                return "\(holder ?? "The other device") still has them. They move here once OpenBuds is closed there and its audio has stopped for a minute."
-            }
-            return "Audio plays here. Modes and battery are on that device for now."
+        case .audioOnly(_, let taking, _):
+            return taking ? "Taking control…" : "They move here as soon as that device stops using them."
         case .noEarbuds: return "Pair the earbuds in Bluetooth settings first."
         case .disconnected: return "Open the case near this Mac, or press Connect."
         case .connecting: return nil
@@ -169,11 +165,11 @@ public struct PanelView: View {
     private var recoveryActions: some View {
         VStack(alignment: .leading, spacing: 6) {
             switch model.connection {
-            case .audioOnly(_, let taking, let stillThere):
+            case .audioOnly(_, let taking, _):
                 Button("Take control here", action: actions.takeControl)
                     .disabled(taking)
                     .help("Move the earbuds' controls to this Mac. Audio keeps playing.")
-                if stillThere, model.showsTroubleshooting { troubleshooting }
+                if model.showsTroubleshooting { troubleshooting }
             case .connected:
                 Button("Move controls here", action: actions.takeControl)
                     .help("Take the earbuds' controls back to this Mac. Audio keeps playing.")

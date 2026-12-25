@@ -155,3 +155,20 @@ public struct CaseResume {
         String(format: "%.1f s", a.timeIntervalSince(b))
     }
 }
+
+extension CaseResume {
+    /// Whether a bud left the ear between two states read around a pause,
+    /// when its push was missed because the control channel was not open: one
+    /// bud is in the case now, or the listening mode went to Off, which the
+    /// earbuds do by themselves when a bud is taken out.
+    public static func budLeftEar(before: BudsState, after: BudsState) -> Bool {
+        guard DevicePresence(connected: true, state: before) == .both else { return false }
+        switch DevicePresence(connected: true, state: after) {
+        case .leftOnly, .rightOnly: return true
+        case .both:
+            guard let mode = before.listeningMode, mode != .normal else { return false }
+            return after.listeningMode == .normal
+        default: return false
+        }
+    }
+}

@@ -13,6 +13,8 @@ final class CallMonitor {
     var budsAddress: () -> String? = { nil }
     /// Reported once the change has lasted for the debounce time.
     var onCallChange: (Bool) -> Void = { _ in }
+    /// Reported at once, before the debounce: a call seems to start or end.
+    var onCallEdge: () -> Void = {}
     /// Whether to follow media playback (for resuming from the case).
     var wantsMediaSamples: () -> Bool = { false }
     /// On every audio change while wanted: whether media plays while the
@@ -140,6 +142,7 @@ final class CallMonitor {
         debounce?.cancel()
         debounce = nil
         guard observed != reported else { return }
+        onCallEdge()
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.listening else { return }

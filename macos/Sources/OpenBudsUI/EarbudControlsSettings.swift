@@ -382,7 +382,7 @@ public struct DevicesSettingsPane: View {
     private var controlsFooter: String {
         let other = controls.devices.first { $0.isConnected && !$0.isHost }.map(Self.name) ?? "the other device"
         if controls.handedOff {
-            return "Controls given to \(other). It takes them when OpenBuds is opened or used there. Until then nobody has them; use Move controls here to take them back."
+            return "Controls given to \(other). It takes them when OpenBuds is opened or used there. They come back when you open the OpenBuds menu on this Mac."
         }
         return "Only one device has the controls at a time. Giving them away keeps audio on both devices; \(other) takes them the next time OpenBuds is opened or used there."
     }

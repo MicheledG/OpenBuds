@@ -20,8 +20,8 @@ enum class StatusAction {
     MoveControlsHere,
 
     /**
-     * Troubleshooting only, for a stuck link: "Take control here" was refused again and nothing
-     * says another device has the controls (no other connected device in the last list read).
+     * Troubleshooting only, for a stuck link: "Take control here" has been refused for longer than
+     * another device keeps the controls, and the last list read shows no other connected device.
      * On Android it opens the Bluetooth settings. Never offered while another device holds them.
      */
     OpenBluetoothSettings,
@@ -36,9 +36,9 @@ enum class StatusAction {
             LinkStatus.Connected -> if (snapshot.handedOff) listOf(MoveControlsHere) else emptyList()
         }
 
-        /** Refused although no other device is known to hold the controls. */
+        /** The user asked, it has been refused for a while, and no other device is known to be connected. */
         fun looksStuck(snapshot: BudsSnapshot): Boolean =
-            snapshot.stillElsewhere && snapshot.otherDevice == null &&
+            snapshot.stillElsewhere && snapshot.looksStuck &&
                 snapshot.devices.devices.none { it.isConnected && !it.isHost }
     }
 }

@@ -61,7 +61,11 @@ final class PanelSnapshotTests: XCTestCase {
             m.controlsHere = false
             return m
         }()),
-        ("stuck-link", model(.audioOnly(holder: nil, stillThere: true), nil)),
+        ("stuck-link", {
+            var m = model(.audioOnly(holder: nil, stillThere: true), nil)
+            m.looksStuck = true
+            return m
+        }()),
         ("failed-link-up", {
             var m = model(.failed("The earbuds do not offer a control channel. Open System Settings > Bluetooth, click the info button next to the earbuds once, then retry."), nil)
             m.linkUp = true

@@ -40,13 +40,15 @@ final class PanelActionsTests: XCTestCase {
 
     func testReconnectEarbudsOnlyForAStuckLink() {
         // Michele: with the controls on another device it did nothing useful.
-        XCTAssertFalse(model(.audioOnly(holder: "MacBook Pro", stillThere: true)).showsTroubleshooting)
+        XCTAssertFalse(model(.audioOnly(holder: "MacBook Pro", stillThere: true)).showsTroubleshooting, "it is only in use there")
         XCTAssertFalse(model(.audioOnly(holder: nil)).showsTroubleshooting, "not before Take control here was refused again")
         XCTAssertFalse(model(.failed("x")).showsTroubleshooting)
         var known = model(.audioOnly(holder: nil, stillThere: true))
+        known.looksStuck = true
         known.otherDeviceConnected = true
         XCTAssertFalse(known.showsTroubleshooting, "the last list showed another connected device")
-        XCTAssertTrue(model(.audioOnly(holder: nil, stillThere: true)).showsTroubleshooting)
+        known.otherDeviceConnected = false
+        XCTAssertTrue(known.showsTroubleshooting)
     }
 
     func testControlsWorkOnlyWhereTheyAre() {

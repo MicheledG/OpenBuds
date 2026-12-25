@@ -313,7 +313,7 @@ private fun Section(title: Int, content: @Composable () -> Unit) {
 /**
  * Audio plays here and another device has the controls: a calm, good state. "Take control
  * here" moves them once the other device has let them go; Reconnect earbuds only after the
- * earbuds refused the user's request. See adr/0019-control-handover-between-devices.md.
+ * earbuds refused the user's request. See adr/0025-controls-follow-the-device-in-use.md.
  */
 @Composable
 private fun AudioOnlyPanel(snapshot: BudsSnapshot, actions: HomeActions) {
@@ -329,14 +329,7 @@ private fun AudioOnlyPanel(snapshot: BudsSnapshot, actions: HomeActions) {
     }
     Spacer(Modifier.height(8.dp))
     Text(
-        when {
-            snapshot.takingControl -> stringResource(R.string.taking_control)
-            snapshot.stillElsewhere -> stringResource(
-                R.string.audio_only_still_there,
-                snapshot.otherDevice ?: stringResource(R.string.audio_only_other_device),
-            )
-            else -> stringResource(R.string.audio_only_hint)
-        },
+        stringResource(if (snapshot.takingControl) R.string.taking_control else R.string.audio_only_hint),
         style = MaterialTheme.typography.bodyMedium,
         textAlign = TextAlign.Center,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

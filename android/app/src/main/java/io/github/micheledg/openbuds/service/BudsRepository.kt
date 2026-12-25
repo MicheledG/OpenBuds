@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.micheledg.openbuds.service
 
+import io.github.micheledg.openbuds.model.ControlSession
 import io.github.micheledg.openbuds.protocol.BudsState
 import io.github.micheledg.openbuds.protocol.Command
 import io.github.micheledg.openbuds.protocol.DeviceCatalog
@@ -21,7 +22,7 @@ import kotlinx.coroutines.flow.update
  * control channel (the earbuds serve one at a time): a good state, not an
  * error. [Connected]: the audio link is up and the controls are here or free;
  * the channel is open only while something here uses it
- * (adr/0019-control-handover-between-devices.md).
+ * (adr/0025-controls-follow-the-device-in-use.md).
  */
 enum class LinkStatus { Disconnected, Connecting, Connected, AudioOnly, Failed }
 
@@ -47,6 +48,10 @@ data class BudsSnapshot(
     val takingControl: Boolean = false,
     /** The user asked and the earbuds still refused. */
     val stillElsewhere: Boolean = false,
+    /** Refused for longer than another device keeps the controls: maybe a stuck link. */
+    val looksStuck: Boolean = false,
+    /** The controls are being taken, or asked for again until the other device lets go. */
+    val waitingForControls: Boolean = false,
     /** The control channel is open on this phone. */
     val controlsHere: Boolean = false,
     /** The user gave the controls to the other device and has not taken them back. */
@@ -74,9 +79,17 @@ object BudsRepository {
 
     fun setFinding(target: FindTarget?) = _snapshot.update { it.copy(finding = target) }
 
-    fun setControl(otherDevice: String?, taking: Boolean, stillElsewhere: Boolean, here: Boolean, handedOff: Boolean) =
+    fun setControl(otherDevice: String?, session: ControlSession, here: Boolean, waiting: Boolean) =
         _snapshot.update {
-            it.copy(otherDevice = otherDevice, takingControl = taking, stillElsewhere = stillElsewhere, controlsHere = here, handedOff = handedOff)
+            it.copy(
+                otherDevice = otherDevice,
+                takingControl = session.takingControl,
+                stillElsewhere = session.refusedAfterUserAsked,
+                looksStuck = session.looksStuck,
+                waitingForControls = waiting,
+                controlsHere = here,
+                handedOff = session.handedOff,
+            )
         }
 
     /** Another device has the controls: no values from here are live. */

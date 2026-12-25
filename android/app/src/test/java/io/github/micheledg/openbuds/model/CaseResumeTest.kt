@@ -3,6 +3,9 @@
 // the same cases as the macOS CaseResumeTests.
 package io.github.micheledg.openbuds.model
 
+import io.github.micheledg.openbuds.protocol.Battery
+import io.github.micheledg.openbuds.protocol.BudsState
+import io.github.micheledg.openbuds.protocol.ListeningMode
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -127,5 +130,24 @@ class CaseResumeTest {
         assertTrue(lines.toString(), lines.any { it.startsWith("armed: bud signal 01 bc while media played") })
         assertTrue(lines.toString(), lines.any { it.startsWith("pause seen") })
         assertTrue(lines.toString(), lines.last().endsWith("right still out: resume"))
+    }
+
+    // The control channel was not open when the bud left the ear.
+
+    private fun state(mode: ListeningMode?, left: Boolean = true, right: Boolean = true) = BudsState(
+        left = Battery(80, false).takeIf { left },
+        right = Battery(80, false).takeIf { right },
+        listeningMode = mode,
+    )
+
+    @Test
+    fun aStateReadAfterThePauseTellsWhetherABudLeftTheEar() {
+        val before = state(ListeningMode.NoiseCanceling)
+        assertTrue("the earbuds switch to Normal by themselves", budLeftEar(before, state(ListeningMode.Normal)))
+        assertTrue("already in the case", budLeftEar(before, state(ListeningMode.Normal, left = false)))
+        assertFalse("paused by hand", budLeftEar(before, state(ListeningMode.NoiseCanceling)))
+        assertFalse(budLeftEar(before, state(ListeningMode.Normal, left = false, right = false)))
+        assertFalse("cannot tell", budLeftEar(state(ListeningMode.Normal), state(ListeningMode.Normal)))
+        assertFalse(budLeftEar(state(ListeningMode.NoiseCanceling, left = false), state(ListeningMode.Normal, left = false)))
     }
 }

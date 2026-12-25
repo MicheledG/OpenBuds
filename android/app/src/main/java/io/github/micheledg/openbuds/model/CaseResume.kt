@@ -7,6 +7,8 @@
 // adr/0011-resume-playback-when-a-bud-goes-into-the-case.md.
 package io.github.micheledg.openbuds.model
 
+import io.github.micheledg.openbuds.protocol.BudsState
+import io.github.micheledg.openbuds.protocol.ListeningMode
 import java.util.Locale
 
 /**
@@ -167,4 +169,19 @@ class CaseResume(
     }
 
     private fun seconds(ms: Long) = String.format(Locale.ROOT, "%.1f s", ms / 1000.0)
+}
+
+/**
+ * Whether a bud left the ear between two states read around a pause, when its push was missed
+ * because the control channel was not open: one bud is in the case now, or the listening mode went
+ * to Normal, which the earbuds do by themselves when a bud is taken out.
+ */
+fun budLeftEar(before: BudsState, after: BudsState): Boolean {
+    if (DevicePresence.of(before.left, before.right) != DevicePresence.Both) return false
+    return when (DevicePresence.of(after.left, after.right)) {
+        DevicePresence.LeftOnly, DevicePresence.RightOnly -> true
+        DevicePresence.Both -> after.listeningMode == ListeningMode.Normal &&
+            before.listeningMode.let { it != null && it != ListeningMode.Normal }
+        else -> false
+    }
 }

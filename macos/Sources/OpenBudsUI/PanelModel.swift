@@ -40,6 +40,8 @@ public struct PanelModel: Equatable {
     /// The last device list read here shows another connected device, which
     /// may hold the controls. A refusal is then no reason to reset the link.
     public var otherDeviceConnected = false
+    /// Refused for longer than another device keeps the controls after its last use.
+    public var looksStuck = false
 
     public init(
         deviceName: String = "soundcore Liberty Buds 2",
@@ -69,11 +71,11 @@ public struct PanelModel: Equatable {
     public var controlsLive: Bool { connection == .connected && controlsHere && handedOffTo == nil }
 
     /// "Reconnect earbuds" only for a stuck link, folded under Troubleshooting:
-    /// Take control here was refused again and nothing says another device
-    /// holds the controls. Never while another device is known to have them.
+    /// Take control here has been refused for longer than another device
+    /// keeps the controls, and the last list read shows no other connected one.
     public var showsTroubleshooting: Bool {
-        guard case .audioOnly(let holder, _, let stillThere) = connection else { return false }
-        return stillThere && holder == nil && !otherDeviceConnected
+        guard case .audioOnly(_, _, let stillThere) = connection else { return false }
+        return stillThere && looksStuck && !otherDeviceConnected
     }
 
     /// The buttons under the status: "Take control here", "Move controls

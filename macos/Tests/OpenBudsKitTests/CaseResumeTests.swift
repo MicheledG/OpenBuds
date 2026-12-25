@@ -125,4 +125,31 @@ final class CaseResumeTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.hasPrefix("pause seen") }, "\(lines)")
         XCTAssertTrue(lines.last?.hasSuffix("right still out: resume") == true, "\(lines)")
     }
+
+    // The control channel was not open when the bud left the ear.
+
+    private func state(left: Bool = true, right: Bool = true, _ mode: ListeningMode?) -> BudsState {
+        var s = BudsState()
+        if left { s.left = Battery(percent: 80, isCharging: false) }
+        if right { s.right = Battery(percent: 80, isCharging: false) }
+        s.listeningMode = mode
+        return s
+    }
+
+    func testAStateReadAfterThePauseTellsWhetherABudLeftTheEar() {
+        let before = state(.noiseCanceling)
+        XCTAssertTrue(CaseResume.budLeftEar(before: before, after: state(.normal)), "the earbuds switch to Off by themselves")
+        XCTAssertTrue(CaseResume.budLeftEar(before: before, after: state(left: false, .normal)), "already in the case")
+        XCTAssertFalse(CaseResume.budLeftEar(before: before, after: state(.noiseCanceling)), "paused by hand")
+        XCTAssertFalse(CaseResume.budLeftEar(before: before, after: state(left: false, right: false, .normal)))
+        XCTAssertFalse(CaseResume.budLeftEar(before: state(.normal), after: state(.normal)), "cannot tell")
+        XCTAssertFalse(CaseResume.budLeftEar(before: state(left: false, .noiseCanceling), after: state(left: false, .normal)))
+    }
+
+    func testAMissedSignalSeenInTheNextStateStillResumes() {
+        var machine = playingWithBothOut()
+        machine.playback(false, at: at(100))
+        machine.budSignal(at: at(102))
+        XCTAssertTrue(machine.presence(.rightOnly, at: at(102)))
+    }
 }

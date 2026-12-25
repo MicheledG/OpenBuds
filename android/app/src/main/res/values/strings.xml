@@ -32,9 +32,7 @@
     <string name="summary_controls_on">Controls on %1$s</string>
     <string name="summary_controls_battery">%1$s · %2$d%%</string>
     <string name="audio_battery">Battery %1$d%% overall, as Bluetooth reports it</string>
-    <string name="audio_only_hint">Audio plays here. Modes and battery are on that device for now.</string>
-    <string name="audio_only_still_there">%1$s still has them. They move here once OpenBuds is closed there and its audio has stopped for a minute.</string>
-    <string name="audio_only_other_device">The other device</string>
+    <string name="audio_only_hint">They move here as soon as that device stops using them.</string>
     <string name="action_take_control">Take control here</string>
     <string name="action_move_controls_here">Move controls here</string>
     <string name="action_give_controls">Give controls to %1$s</string>
@@ -42,7 +40,7 @@
     <string name="controls_given_to">Controls given to %1$s. It takes them when OpenBuds is opened or used there.</string>
     <string name="audio_only_other_device_lower">the other device</string>
     <string name="devices_controls_summary">Only one device has the controls at a time. Giving them away keeps audio on both devices; %1$s takes them the next time OpenBuds is opened or used there.</string>
-    <string name="devices_controls_given">Controls given to %1$s. It takes them when OpenBuds is opened or used there. Until then nobody has them; use Move controls here to take them back.</string>
+    <string name="devices_controls_given">Controls given to %1$s. It takes them when OpenBuds is opened or used there. They come back here when you use OpenBuds here again.</string>
     <string name="taking_control">Taking control…</string>
     <string name="update_available">OpenBuds %1$s is available</string>
     <string name="update_download">Download</string>

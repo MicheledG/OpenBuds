@@ -2,14 +2,14 @@
 // When the app takes the earbuds' one control channel and when it lets it go,
 // including control moving between this phone and a Mac. The same cases as
 // the macOS ControlSessionTests. See docs/design/control-handover.md and
-// adr/0019-control-handover-between-devices.md.
+// adr/0025-controls-follow-the-device-in-use.md.
 package io.github.micheledg.openbuds.model
 
 import io.github.micheledg.openbuds.model.ControlSession.Control
 import io.github.micheledg.openbuds.model.ControlSession.Effect
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,11 +18,8 @@ import org.junit.Test
 private class Earbuds {
     var holder: String? = null
     fun open(by: String): Boolean {
-        if (holder == null || holder == by) {
-            holder = by
-            return true
-        }
-        return false
+        if (holder == null) holder = by
+        return holder == by
     }
     fun close(by: String) {
         if (holder == by) holder = null
@@ -34,240 +31,341 @@ private class Device(val name: String, val buds: Earbuds) {
     val session = ControlSession()
     var opens = 0
 
-    fun apply(effect: Effect?) {
+    fun apply(effect: Effect?, now: Long) {
         when (effect) {
             Effect.Open -> {
                 opens++
-                if (buds.open(name)) session.opened() else session.refused()
+                if (buds.open(name)) {
+                    apply(session.opened(now), now)
+                    session.answered()
+                } else {
+                    session.refused(now)
+                }
             }
             Effect.Close -> buds.close(name)
             null -> Unit
         }
     }
 
-    fun tick(now: Long) = apply(session.tick(now))
+    /** Runs the timer the app would set, up to [now]. */
+    fun runTo(now: Long) {
+        val due = session.nextTick(now) ?: return
+        if (due <= now) apply(session.tick(now), now)
+    }
 }
 
 private const val S = 1_000L
 
 class ControlSessionTest {
+    private val buds = Earbuds()
+    private val phone = Device("phone", buds)
+    private val mac = Device("mac", buds)
+
+    private fun run(from: Long, to: Long) {
+        var t = from
+        while (t <= to) {
+            phone.runTo(t)
+            mac.runTo(t)
+            t += 250
+        }
+    }
+
+    // One device.
+
     @Test
     fun theScreenTakesTheChannelAndLetsItGoAfterTheLinger() {
         val s = ControlSession()
-        assertEquals(Effect.Open, s.uiOpened(0))
-        s.opened()
+        assertEquals(Effect.Open, s.uiOpened())
+        s.opened(0)
         assertNull("held while the screen is open", s.tick(100 * S))
         s.uiClosed(100 * S)
         assertEquals(100 * S + ControlSession.LINGER_MS, s.nextTick(100 * S))
-        assertNull(s.tick(110 * S))
-        assertEquals(Effect.Close, s.tick(116 * S))
+        assertNull(s.tick(100 * S + ControlSession.LINGER_MS - 1))
+        assertEquals(Effect.Close, s.tick(100 * S + ControlSession.LINGER_MS))
         assertEquals(Control.Released, s.control)
-        assertNull(s.nextTick(116 * S))
+        assertNull(s.nextTick(200 * S))
     }
 
     @Test
-    fun aRefusalSettlesWithoutRetries() {
+    fun aRefusalWithNobodyLookingEndsWithTheWindow() {
         val s = ControlSession()
         assertEquals(Effect.Open, s.linkUp(0))
-        s.refused()
+        s.refused(0)
+        var opens = 0
+        var now = 0L
+        while (true) {
+            now = s.nextTick(now) ?: break
+            assertTrue("asks forever", now <= ControlSession.LINK_WINDOW_MS)
+            if (s.tick(now) == Effect.Open) {
+                opens++
+                s.refused(now)
+            }
+        }
+        assertTrue("asked again $opens times", opens in 3..10)
         assertEquals(Control.Elsewhere, s.control)
-        assertTrue(s.showsElsewhere)
-        assertFalse(s.refusedAfterUserAsked)
-        for (t in 0..600) assertNull(s.tick(t * S))
-        assertNull("nothing scheduled: no retry", s.nextTick(600 * S))
+        assertFalse(s.isWaiting(now))
     }
 
     @Test
-    fun onlyATriggerTriesAgainAndTheScreenStaysOnAudioOnlyMeanwhile() {
+    fun anOpenScreenAsksAgainQuietlyAndSlowsDown() {
         val s = ControlSession()
-        s.linkUp(0)
-        s.refused()
-        assertEquals(Effect.Open, s.uiOpened(10 * S))
-        assertTrue("no flicker to Connecting while the screen's attempt runs", s.showsElsewhere)
+        s.uiOpened()
+        s.refused(0)
+        assertEquals(1 * S, s.nextTick(0))
+        assertNull(s.tick(999))
+        assertEquals(Effect.Open, s.tick(1 * S))
+        assertTrue("no flicker to Connecting", s.showsElsewhere)
         assertFalse(s.takingControl)
-        assertNull("one attempt per trigger", s.uiOpened(10 * S + 100))
-        s.refused()
-        assertEquals(Effect.Open, s.userAction(20 * S))
-        assertTrue(s.takingControl)
-        s.refused()
-        assertTrue(s.refusedAfterUserAsked)
+        repeat(20) { s.refused(1 * S) }
+        assertEquals("a minute of asking did not help", 9 * S, s.nextTick(1 * S))
+        assertTrue(s.looksStuck)
+        s.uiClosed(2 * S)
+        assertNull("nobody looks: nothing is asked", s.nextTick(3 * S))
     }
 
     @Test
-    fun aClaimThatCouldNotStartBlocksNothing() {
+    fun theUsersRequestShowsOnceAndItsExplanationStaysThroughTheRepeats() {
         val s = ControlSession()
-        s.playbackChanged(true, 0)
-        assertEquals(Effect.Open, s.uiOpened(0))
-        s.uiClosed(1 * S)
+        s.uiOpened()
+        s.refused(0)
+        assertFalse(s.refusedAfterUserAsked)
+        assertEquals(Effect.Open, s.userAction(100))
+        assertTrue(s.takingControl)
+        s.refused(200)
+        assertTrue(s.refusedAfterUserAsked)
+        assertEquals(Effect.Open, s.tick(1_200))
+        assertFalse("a quiet repeat", s.takingControl)
+        assertTrue(s.refusedAfterUserAsked)
+        s.opened(2 * S)
+        s.answered()
+        assertFalse(s.refusedAfterUserAsked)
+        assertFalse(s.showsElsewhere)
+    }
+
+    @Test
+    fun aUserWhoAsksDuringAQuietRepeatSeesIt() {
+        val s = ControlSession()
+        s.uiOpened()
+        assertNull("one open at a time", s.userAction(100))
+        assertTrue(s.takingControl)
+    }
+
+    @Test
+    fun aClaimThatCannotStartIsNotRepeated() {
+        val s = ControlSession()
+        s.uiOpened()
+        s.refused(0)
+        s.tick(1 * S)
         s.notStarted()
         assertEquals(Control.Released, s.control)
-        assertEquals("the next look tries again", Effect.Open, s.uiOpened(2 * S))
-        s.opened()
-        assertNull("playback still holds the controls", s.tick(1000 * S))
+        assertNull(s.nextTick(2 * S))
+        assertEquals("the next look tries again", Effect.Open, s.uiOpened())
     }
 
     @Test
-    fun callsAndPlaybackKeepTheChannel() {
+    fun aNewConnectionIsReadAndLetGo() {
         val s = ControlSession()
         s.linkUp(0)
-        s.opened()
-        s.playbackChanged(true, 5 * S)
-        assertNull(s.tick(1000 * S))
-        s.playbackChanged(false, 1000 * S)
-        assertNull("a removed bud can still go in the case", s.tick(1059 * S))
-        s.callChanged(true, 1059 * S)
-        assertNull(s.tick(2000 * S))
-        s.callChanged(false, 2000 * S)
-        assertNull(s.tick(2014 * S))
-        assertEquals(Effect.Close, s.tick(2015 * S))
+        s.opened(1 * S)
+        assertNull(s.tick(5 * S))
+        assertEquals(Effect.Close, s.tick(6 * S))
     }
 
     @Test
-    fun aLostChannelIsNotReopened() {
+    fun aCallTakesItAtBothEndsForTheModeChange() {
         val s = ControlSession()
-        s.uiOpened(0)
-        s.opened()
-        s.lost()
-        assertEquals(Control.Elsewhere, s.control)
-        assertNull(s.tick(100 * S))
-        assertNull(s.nextTick(100 * S))
+        assertEquals(Effect.Open, s.callEdge(0))
+        s.opened(1 * S)
+        assertNull("the mode changes 3 s in", s.tick(10 * S))
+        assertEquals(Effect.Close, s.tick(1 * S + ControlSession.CALL_HOLD_MS))
+        assertEquals(Effect.Open, s.callEdge(600 * S))
+    }
+
+    @Test
+    fun aRemovedBudHoldsTheChannelUntilItCanReachTheCase() {
+        val s = ControlSession()
+        s.playbackStopped(0)
+        s.opened(1 * S)
+        s.hold(2 * S, ControlSession.REMOVED_BUD_HOLD_MS)
+        assertNull(s.tick(46 * S))
+        assertEquals(Effect.Close, s.tick(47 * S))
+    }
+
+    @Test
+    fun aChannelThatOpensButNeverAnswersSlowsDown() {
+        val s = ControlSession()
+        s.uiOpened()
+        var now = 0L
+        repeat(20) {
+            s.opened(now)
+            now += 5 * S
+            s.lost(now)
+            now = s.nextTick(now)!!
+            assertEquals(Effect.Open, s.tick(now))
+        }
+        s.lost(now)
+        assertEquals(now + 8 * S, s.nextTick(now))
+    }
+
+    @Test
+    fun aLostChannelWithNobodyLookingStaysClosed() {
+        val s = ControlSession()
+        s.linkUp(0)
+        s.opened(0)
+        s.lost(1 * S)
+        assertNull(s.nextTick(1 * S))
     }
 
     @Test
     fun theLinkGoingDownForgetsEverything() {
         val s = ControlSession()
         s.userAction(0)
-        s.refused()
+        s.refused(0)
         s.linkDown()
         assertEquals(Control.Released, s.control)
         assertFalse(s.showsElsewhere)
+        assertNull(s.nextTick(1 * S))
         assertEquals(Effect.Open, s.linkUp(50 * S))
     }
 
     // Two devices, one channel.
 
     @Test
-    fun controlMovesFromThisPhoneToTheMacOnceTheAppCloses() {
-        val buds = Earbuds()
-        val phone = Device("phone", buds)
-        val mac = Device("mac", buds)
-        phone.apply(phone.session.uiOpened(0))
+    fun theControlsMoveToTheOpenAppWhenTheOtherOneCloses() {
+        phone.apply(phone.session.uiOpened(), 0)
+        mac.apply(mac.session.uiOpened(), 1 * S)
+        run(1 * S, 60 * S)
+        assertEquals("the holder is not disturbed", "phone", buds.holder)
+        phone.session.uiClosed(60 * S)
+        run(60 * S, 74 * S)
+        assertEquals("without a tap on the Mac", "mac", buds.holder)
+    }
+
+    @Test
+    fun aMacThatOnlyPlaysLeavesTheControlsToThePhone() {
+        mac.apply(mac.session.linkUp(0), 0)
+        run(0, 10 * S)
+        phone.apply(phone.session.userAction(60 * S), 60 * S)
         assertEquals("phone", buds.holder)
-        mac.apply(mac.session.linkUp(1 * S))
-        assertEquals("the Mac settles in audio only", Control.Elsewhere, mac.session.control)
-        for (t in 1..120) {
-            mac.tick(t * S)
-            phone.tick(t * S)
-        }
-        assertEquals("no retry while the phone holds it", 1, mac.opens)
-        phone.session.uiClosed(120 * S)
-        phone.tick(135 * S)
-        assertNull("the phone lets go after the linger", buds.holder)
-        mac.apply(mac.session.userAction(140 * S))
-        assertEquals("mac", buds.holder)
-        assertEquals(Control.Held, mac.session.control)
     }
 
     @Test
-    fun takeControlHereFailsCalmlyWhileTheOtherAppIsOpen() {
-        val buds = Earbuds()
-        val mac = Device("mac", buds)
-        val phone = Device("phone", buds)
-        mac.apply(mac.session.uiOpened(0))
-        phone.apply(phone.session.uiOpened(1 * S))
-        phone.apply(phone.session.userAction(2 * S))
-        assertTrue(phone.session.refusedAfterUserAsked)
-        assertEquals("mac", buds.holder)
-        assertEquals("the holder is not disturbed", Control.Held, mac.session.control)
-    }
-
-    @Test
-    fun bothDevicesConnectingAtOnceEndWithOneHolderAndNoLoop() {
-        val buds = Earbuds()
-        val phone = Device("phone", buds)
-        val mac = Device("mac", buds)
-        phone.apply(phone.session.linkUp(0))
-        mac.apply(mac.session.linkUp(0))
-        assertEquals("phone", buds.holder)
-        assertEquals(Control.Elsewhere, mac.session.control)
-        for (t in 0..30) {
-            phone.tick(t * S)
-            mac.tick(t * S)
-        }
-        assertNull("the phone let go: nobody uses it", buds.holder)
-        assertEquals(2, mac.opens + phone.opens)
-        mac.apply(mac.session.uiOpened(40 * S))
-        assertEquals("mac", buds.holder)
-    }
-
-    @Test
-    fun aTileTapTakesItAndTheMacGetsItBackAfterTheLinger() {
-        val buds = Earbuds()
-        val phone = Device("phone", buds)
-        val mac = Device("mac", buds)
-        mac.apply(mac.session.uiOpened(0))
+    fun aTileTapRightAfterTheMacWasUsedWaitsForItsLinger() {
+        mac.apply(mac.session.uiOpened(), 0)
         mac.session.uiClosed(5 * S)
-        mac.tick(20 * S)
-        assertNull(buds.holder)
-        phone.apply(phone.session.userAction(25 * S))
-        assertEquals("a tile tap on the phone takes it", "phone", buds.holder)
-        mac.apply(mac.session.uiOpened(30 * S))
-        assertEquals(Control.Elsewhere, mac.session.control)
-        phone.tick(39 * S)
-        assertNotNull("the tap's linger", buds.holder)
-        phone.tick(40 * S)
-        assertNull(buds.holder)
-        mac.apply(mac.session.userAction(42 * S))
+        phone.apply(phone.session.userAction(5 * S), 5 * S)
         assertEquals("mac", buds.holder)
+        run(5 * S, 12 * S)
+        assertEquals("phone", buds.holder)
+    }
+
+    @Test
+    fun bothDevicesConnectingAtOnceAreReadOneAfterTheOther() {
+        phone.apply(phone.session.linkUp(0), 0)
+        mac.apply(mac.session.linkUp(0), 0)
+        assertEquals("phone", buds.holder)
+        run(0, 10 * S)
+        assertEquals("mac", buds.holder)
+        run(10 * S, 60 * S)
+        assertNull(buds.holder)
+        assertEquals("both ended as Connected", Control.Released, mac.session.control)
+        assertEquals(Control.Released, phone.session.control)
     }
 
     // Giving the controls to another device.
 
     @Test
-    fun givingTheControlsAwayLetsGoAtOnceEvenWithTheScreenOpen() {
-        val buds = Earbuds()
-        val phone = Device("phone", buds)
-        val mac = Device("mac", buds)
-        phone.apply(phone.session.uiOpened(0))
-        phone.apply(phone.session.handOff(5 * S))
+    fun givingTheControlsAwayLetsGoAtOnceUntilTheAppIsUsedAgain() {
+        phone.apply(phone.session.uiOpened(), 0)
+        phone.apply(phone.session.handOff(), 5 * S)
         assertNull("let go although the app screen is open", buds.holder)
         assertTrue(phone.session.handedOff)
-        assertNull("opening the app does not take them back", phone.session.uiOpened(6 * S))
-        assertNull("nor the earbuds reconnecting", phone.session.linkUp(7 * S))
-        mac.apply(mac.session.uiOpened(20 * S))
-        assertEquals("the Mac takes them on its next use", "mac", buds.holder)
-        phone.apply(phone.session.userAction(30 * S))
-        assertEquals("Move controls here while the Mac panel is open", Control.Elsewhere, phone.session.control)
+        run(5 * S, 60 * S)
+        assertNull("the open screen does not take them back", buds.holder)
+        assertNull("nor a look at the shade", phone.session.uiOpened(takesBack = false))
+        assertNull("nor the earbuds reconnecting", phone.session.linkUp(60 * S))
+        assertNull("nor a pause", phone.session.playbackStopped(60 * S))
+        phone.session.uiClosed(61 * S)
+        phone.apply(phone.session.uiOpened(), 90 * S)
+        assertEquals("a new visit does", "phone", buds.holder)
+        assertFalse(phone.session.handedOff)
+    }
+
+    @Test
+    fun theDeviceThatWaitsGetsTheControlsGivenAway() {
+        phone.apply(phone.session.uiOpened(), 0)
+        mac.apply(mac.session.uiOpened(), 1 * S)
+        phone.apply(phone.session.handOff(), 10 * S)
+        run(10 * S, 15 * S)
+        assertEquals("mac", buds.holder)
+        phone.apply(phone.session.userAction(20 * S), 20 * S)
+        assertEquals(Control.Elsewhere, phone.session.control)
         assertFalse(phone.session.handedOff)
     }
 
     @Test
     fun moveControlsHereAfterGivingThemAway() {
-        val buds = Earbuds()
-        val phone = Device("phone", buds)
-        phone.apply(phone.session.uiOpened(0))
-        phone.apply(phone.session.handOff(1 * S))
-        phone.apply(phone.session.userAction(2 * S))
+        phone.apply(phone.session.uiOpened(), 0)
+        phone.apply(phone.session.handOff(), 1 * S)
+        phone.apply(phone.session.userAction(2 * S), 2 * S)
         assertEquals("phone", buds.holder)
-        assertNull("held again while the screen is open", phone.session.tick(100 * S))
-    }
-
-    @Test
-    fun theLinkGoingDownForgetsAHandOff() {
-        val s = ControlSession()
-        s.handOff(0)
-        s.linkDown()
-        assertFalse(s.handedOff)
-        assertEquals(Effect.Open, s.linkUp(1 * S))
+        run(2 * S, 100 * S)
+        assertEquals("held again while the screen is open", "phone", buds.holder)
     }
 
     @Test
     fun anOpenThatLandsAfterGivingTheControlsAwayLetsGoAtOnce() {
         val s = ControlSession()
-        assertEquals(ControlSession.Effect.Open, s.uiOpened(0))
-        assertEquals(ControlSession.Effect.Close, s.handOff(500))
-        assertEquals(ControlSession.Effect.Close, s.opened())
-        assertEquals(ControlSession.Control.Released, s.control)
+        assertEquals(Effect.Open, s.uiOpened())
+        assertEquals(Effect.Close, s.handOff())
+        assertEquals(Effect.Close, s.opened(500))
+        assertEquals(Control.Released, s.control)
         assertTrue(s.handedOff)
+    }
+
+    /**
+     * Whatever happened before, a few seconds after one device alone is in use it has the
+     * controls, and a while after nobody uses anything nobody has them.
+     */
+    @Test
+    fun theControlsAlwaysFollowTheDeviceInUse() {
+        repeat(400) { seed ->
+            val random = Random(seed)
+            val buds = Earbuds()
+            val devices = listOf(Device("phone", buds), Device("mac", buds))
+            val open = mutableMapOf("phone" to false, "mac" to false)
+            var now = 0L
+            fun advance(ms: Long) {
+                val end = now + ms
+                while (now < end) {
+                    now += 100
+                    devices.forEach { it.runTo(now) }
+                }
+            }
+            repeat(60) {
+                val d = devices[random.nextInt(2)]
+                val s = d.session
+                when (random.nextInt(9)) {
+                    0, 1 -> if (open[d.name] == false) { open[d.name] = true; d.apply(s.uiOpened(), now) }
+                    2, 3 -> if (open[d.name] == true) { open[d.name] = false; s.uiClosed(now) }
+                    4 -> d.apply(s.userAction(now), now)
+                    5 -> d.apply(s.playbackStopped(now), now)
+                    6 -> d.apply(s.callEdge(now), now)
+                    7 -> d.apply(s.handOff(), now)
+                    8 -> if (s.control == Control.Held) { buds.close(d.name); s.lost(now) }
+                }
+                advance(random.nextLong(0, 8_000))
+                assertTrue("two holders", devices.count { it.session.control == Control.Held } <= 1)
+            }
+            val (used, other) = if (random.nextBoolean()) devices else devices.reversed()
+            if (open[other.name] == true) other.session.uiClosed(now)
+            if (open[used.name] == true) used.session.uiClosed(now)
+            used.apply(used.session.uiOpened(), now)
+            advance(30 * S)
+            assertEquals("seed $seed: the device in use", used.name, buds.holder)
+            used.session.uiClosed(now)
+            advance(60 * S)
+            assertNull("seed $seed: nobody", buds.holder)
+        }
     }
 }

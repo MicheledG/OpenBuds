@@ -31,11 +31,14 @@ import io.github.micheledg.openbuds.bluetooth.Earbuds
 import io.github.micheledg.openbuds.bluetooth.LinkChange
 import io.github.micheledg.openbuds.model.CallTransparency
 import io.github.micheledg.openbuds.model.CaseResume
+import io.github.micheledg.openbuds.model.budLeftEar
 import io.github.micheledg.openbuds.model.ControlLiveness
 import io.github.micheledg.openbuds.model.ControlSession
 import io.github.micheledg.openbuds.model.DevicePresence
 import io.github.micheledg.openbuds.model.RefreshGate
-import io.github.micheledg.openbuds.protocol.AudioSwitch import io.github.micheledg.openbuds.protocol.Command
+import io.github.micheledg.openbuds.protocol.AudioSwitch
+import io.github.micheledg.openbuds.protocol.BudsState
+import io.github.micheledg.openbuds.protocol.Command
 import io.github.micheledg.openbuds.protocol.Direction
 import io.github.micheledg.openbuds.protocol.ListeningMode
 import io.github.micheledg.openbuds.protocol.Packet
@@ -67,6 +70,9 @@ import kotlinx.coroutines.withContext
 @SuppressLint("StaticFieldLeak") // Holds the application context only.
 object BudsController {
     private const val TAG = "OpenBuds"
+    private const val SAME_VISIT_MS = 2_000L
+    private const val SHORT_SOUND_MS = 5_000L
+    private const val AIM_MS = 2_500L
 
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -94,15 +100,25 @@ object BudsController {
     private var findJob: Job? = null
     /**
      * Who holds the earbuds' one control channel, and when this phone takes it or lets it go:
-     * adr/0019-control-handover-between-devices.md. No automatic retries.
+     * adr/0025-controls-follow-the-device-in-use.md.
      */
     private val session = ControlSession()
     private var tickJob: Job? = null
     private var claimJob: Job? = null
-    /** Actions that need the channel, run once it is open and the state is read. */
-    private val pendingActions = mutableListOf<() -> Unit>()
+    /** Actions that need the channel, run once it is open and the state is read, or dropped when too old. */
+    private val pendingActions = mutableListOf<Pending>()
+    private class Pending(val until: Long, val run: () -> Unit)
     private var freshState = false
     private var uiCount = 0
+    /** When an app screen last left; one that comes straight back is the same visit. */
+    private var appLeftAt: Long? = null
+    /** The modes last asked for, until the earbuds report them: a quick second tap counts from here. */
+    private var aimed: SoundModes? = null
+    private var aimedJob: Job? = null
+    /** When playback stopped with the channel not here: the state read next tells whether a bud was taken out. */
+    private var pausedAt: Long? = null
+    private var playingSince: Long? = null
+    private var heldForResume: Long? = null
     private var otherDeviceName: String? = null
     /** True while the channel is opening. */
     @Volatile var opening = false
@@ -158,12 +174,11 @@ object BudsController {
      */
     fun tileLookStarted(context: Context) {
         Log.i(TAG, "shade open: reading the earbuds")
-        uiVisible(context, true)
-        refreshIfStale()
+        uiVisible(context, true, look = true)
     }
 
     /** The shade closed after [tileLookStarted]. */
-    fun tileLookEnded(context: Context) = uiVisible(context, false)
+    fun tileLookEnded(context: Context) = uiVisible(context, false, look = true)
 
     fun hasBluetoothPermission(context: Context) =
         ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
@@ -185,7 +200,8 @@ object BudsController {
     private fun linkChanged(linked: BluetoothDevice, change: LinkChange) {
         when (change) {
             LinkChange.Up -> {
-                sheetDue = true
+                // The second profile of a link already up, or one that came back, is no new connection.
+                if (device == null) sheetDue = true
                 apply(session.linkUp(now()))
             }
             LinkChange.Down -> {
@@ -200,28 +216,29 @@ object BudsController {
     fun linkUp(context: Context) {
         init(context)
         scope.launch {
-            sheetDue = true
+            if (device == null) sheetDue = true
             apply(session.linkUp(now()))
         }
     }
 
     /**
-     * The app screen or the connect sheet is visible. The controls stay on this phone while
-     * one is, and go a moment after the last one stops, so another device can take them.
+     * The app screen, the quick view or the connect sheet is visible, or with [look] the open
+     * shade. The controls stay on this phone while one is, are asked for again while another
+     * device has them, and go a moment after the last one stops. A new visit to the app also ends
+     * "Give controls"; a look at the shade does not.
      */
-    fun uiVisible(context: Context, visible: Boolean) {
+    fun uiVisible(context: Context, visible: Boolean, look: Boolean = false) {
         init(context)
         uiCount = (uiCount + if (visible) 1 else -1).coerceAtLeast(0)
-        when {
-            visible && uiCount == 1 -> {
-                showPairedProfile()
-                apply(session.uiOpened(now()))
-            }
-            visible -> refreshIfStale()
-            uiCount == 0 -> {
-                session.uiClosed(now())
-                scheduleTick()
-            }
+        if (visible) {
+            if (uiCount == 1) showPairedProfile()
+            val sameVisit = appLeftAt?.let { now() - it < SAME_VISIT_MS } == true
+            apply(session.uiOpened(takesBack = !look && !sameVisit))
+            refreshIfStale()
+        } else {
+            if (!look) appLeftAt = now()
+            if (uiCount == 0) session.uiClosed(now())
+            apply(null)
         }
     }
 
@@ -232,11 +249,8 @@ object BudsController {
         Earbuds.bondedCandidates(adapter).firstOrNull()?.let { BudsRepository.setProfile(Earbuds.profile(it)) }
     }
 
-    /** A call or recording (with Transparency during calls on): the controls stay while it lasts. */
-    private fun callHold(active: Boolean) {
-        session.callChanged(active, now())
-        scheduleTick()
-    }
+    /** The channel can be opened now without asking Android for a service. */
+    private val canHost: Boolean get() = presenceBound || uiCount > 0 || StatusNotifier.hostedByForegroundService
 
     /** Runs [action] with the channel open and the state read; takes the channel first when it is not here. */
     private fun whenControlled(action: () -> Unit) {
@@ -244,7 +258,7 @@ object BudsController {
             if (connection != null && freshState) {
                 action()
             } else {
-                pendingActions += action
+                pendingActions += Pending(now() + ControlSession.USER_WINDOW_MS, action)
             }
             apply(session.userAction(now()))
         }
@@ -252,9 +266,9 @@ object BudsController {
 
     private fun runPendingActions() {
         if (connection == null || !freshState || pendingActions.isEmpty()) return
-        val actions = pendingActions.toList()
+        val actions = pendingActions.filter { now() <= it.until }
         pendingActions.clear()
-        actions.forEach { it() }
+        actions.forEach { it.run() }
     }
 
     private fun apply(effect: ControlSession.Effect?) {
@@ -275,34 +289,36 @@ object BudsController {
     private fun claim() {
         claimJob?.cancel()
         claimJob = scope.launch {
+            // Read now: a claim that is dropped forgets who asked.
+            val byUser = session.userClaim
             if (connection != null) {
-                apply(session.opened())
+                apply(session.opened(now()))
                 return@launch
             }
             if (!hasBluetoothPermission(app)) {
                 notClaimed()
-                if (session.userClaim) BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_permission))
+                if (byUser) BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_permission))
                 return@launch
             }
             val adapter = app.getSystemService(BluetoothManager::class.java).adapter
             val candidate = Earbuds.bondedCandidates(adapter).firstOrNull()
             if (candidate == null) {
                 notClaimed()
-                if (session.userClaim) BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_not_paired))
+                if (byUser) BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_not_paired))
                 return@launch
             }
             AudioLink.init(app)
-            AudioLink.awaitReady(1_000)
+            AudioLink.awaitReady(3_000)
             val linked = AudioLink.isUp(candidate)
             if (linked) linkedTo(candidate)
-            if (!linked && !session.userClaim) {
+            if (!linked && !byUser) {
                 notClaimed()
                 return@launch
             }
             when {
-                presenceBound || uiCount > 0 -> connect()
+                canHost -> connect()
                 // Refused from the background (the screen closed meanwhile): no claim is left
-                // hanging, and calls and playback stay known; the next trigger tries again.
+                // hanging; the next use tries again.
                 !BudsService.start(app) -> {
                     session.notStarted()
                     pendingActions.clear()
@@ -338,12 +354,14 @@ object BudsController {
     }
 
     private fun publishControl() {
+        val waiting = session.isWaiting(now())
+        // The other device kept the controls for too long: what was asked for is forgotten.
+        if (!waiting && connection == null) pendingActions.clear()
         BudsRepository.setControl(
             otherDevice = otherDeviceName,
-            taking = session.takingControl,
-            stillElsewhere = session.refusedAfterUserAsked,
+            session = session,
             here = connection != null && session.control == ControlSession.Control.Held,
-            handedOff = session.handedOff,
+            waiting = waiting,
         )
     }
 
@@ -364,12 +382,20 @@ object BudsController {
         closeChannel(afterWrites = finding)
     }
 
-    /** The service that hosted the channel went away: close it without blaming another device. */
+    /** The service that hosted the channel went away: close it, also one still opening, without blaming another device. */
     fun hostGone() {
-        if (connection == null) return
-        closeAfterFindStop()
-        session.linkDown()
-        publishControl()
+        // An open screen hosts it as well, and lets it go when it closes.
+        if (uiCount > 0) return
+        claimJob?.cancel()
+        if (opening) {
+            attempt++
+            opening = false
+        }
+        if (connection != null) closeAfterFindStop()
+        session.letGo()
+        pendingActions.clear()
+        val linked = device
+        if (linked == null || !AudioLink.isUp(linked)) disconnect() else apply(null)
     }
 
     /** Opens the control channel now; called for a claim, from here or from the hosting service. */
@@ -377,11 +403,13 @@ object BudsController {
     fun connect(): Boolean {
         if (connection != null || opening) return true
         if (!hasBluetoothPermission(app)) {
+            notClaimed()
             BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_permission))
             return false
         }
         val adapter = app.getSystemService(BluetoothManager::class.java).adapter
         val device: BluetoothDevice = Earbuds.bondedCandidates(adapter).firstOrNull() ?: run {
+            notClaimed()
             BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_not_paired))
             return false
         }
@@ -410,11 +438,17 @@ object BudsController {
                     // A bud went in or out of an ear: stop the find sound.
                     if (packet.command == Command.WearUpdate) stopFinding()
                     // A device connected or left, or a connect/disconnect was acknowledged: read the list.
+                    val first = packet.command == Command.RequestState && !freshState
+                    if (first) stateAfterPause(packet)
                     if (packet.command.group == 0x0B && (packet.body.isEmpty() || packet.command.isWrite)) scheduleDevicesRefresh(1_000)
                     if (!BudsRepository.apply(packet)) scheduleRefresh()
                     if (packet.command.group == 0x0B) noteOtherDevice()
+                    BudsRepository.snapshot.value.state?.let { if (it.soundModes == aimed) aimed = null }
+                    holdForResume()
                     if (packet.command == Command.RequestState) {
                         freshState = true
+                        session.answered()
+                        if (first) publishControl()
                         askWearingDetectionIfMissing()
                         runPendingActions()
                     }
@@ -436,10 +470,13 @@ object BudsController {
                 connection = conn
                 opening = false
                 freshState = false
-                val givenAway = session.opened()
+                aimed = null
+                val givenAway = session.opened(now())
                 linkedTo(device)
                 BudsRepository.isHost = hostMatcher(adapter)
-                BudsRepository.setStatus(LinkStatus.Connected)
+                // From "controls on another device" the screen changes with the first answer, so a
+                // channel that opens but never answers does not make it flicker.
+                if (BudsRepository.snapshot.value.status != LinkStatus.AudioOnly) BudsRepository.setStatus(LinkStatus.Connected)
                 publishControl()
                 scheduleDevicesRefresh(1_000)
                 freshness.reset()
@@ -452,20 +489,21 @@ object BudsController {
                 if (mine != attempt) return@launch conn.close()
                 opening = false
                 Log.i(TAG, "control channel not opened: ${e.message}")
-                pendingActions.clear()
                 if (AudioLink.isUp(device)) {
-                    // Another device holds the one control channel. No retry: the next try is
-                    // the user's, or the app screen opening again.
+                    // Another device holds the one control channel. While someone wants it here the
+                    // session asks again; the screen stays as it is meanwhile.
                     linkedTo(device)
-                    session.refused()
+                    session.refused(now())
                     BudsRepository.clearState()
                     BudsRepository.setAudioBattery(AudioLink.batteryLevel(device))
                     BudsRepository.setStatus(LinkStatus.AudioOnly)
+                    apply(null)
                 } else {
-                    session.linkDown()
-                    BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_connect))
+                    // Only a connection the user asked for reads as an error.
+                    val asked = session.userClaim
+                    disconnect()
+                    if (asked) BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_connect))
                 }
-                publishControl()
             }
         }
         return true
@@ -475,8 +513,11 @@ object BudsController {
     private fun noteOtherDevice() {
         val devices = BudsRepository.snapshot.value.devices
         if (!devices.hostKnown) return
-        val others = devices.devices.filter { it.isConnected && !it.isHost }
-        otherDeviceName = others.singleOrNull()?.name?.takeIf { it.isNotEmpty() }
+        val others = devices.devices.filter { !it.isHost }
+        // The connected flag is not reliable (docs/protocol/soundcore-d1206.md): with one other
+        // remembered device, it is the one that can have the controls.
+        val other = others.filter { it.isConnected }.singleOrNull() ?: others.singleOrNull()
+        otherDeviceName = other?.name?.takeIf { it.isNotEmpty() }
         publishControl()
     }
 
@@ -489,16 +530,15 @@ object BudsController {
             return
         }
         Log.i(TAG, "control channel lost")
-        // Another device has the controls now, or the channel dropped: no reopen.
+        // Another device has the controls now, or the channel dropped: asked for again only while
+        // someone looks here.
         closeChannel()
-        session.lost()
+        session.lost(now())
         BudsRepository.clearDevices()
-        pendingActions.clear()
         BudsRepository.clearState()
         BudsRepository.setAudioBattery(AudioLink.batteryLevel(ended))
         BudsRepository.setStatus(LinkStatus.AudioOnly)
-        publishControl()
-        scheduleTick()
+        apply(null)
     }
 
     /** Stops everything that runs only while the channel is open; the link-level watchers stay. */
@@ -524,6 +564,8 @@ object BudsController {
         }
         connection = null
         freshState = false
+        aimedJob?.cancel()
+        aimed = null
         publishControl()
     }
 
@@ -537,7 +579,6 @@ object BudsController {
                 delay((since + liveness.timeoutMs - SystemClock.elapsedRealtime()).coerceAtLeast(1))
                 if (liveness.isLost(SystemClock.elapsedRealtime())) {
                     Log.i(TAG, "the earbuds stopped answering: controls lost")
-                    // No automatic reopen: another device may hold the controls. The user reconnects them.
                     channelEnded()
                     return@launch
                 }
@@ -558,6 +599,7 @@ object BudsController {
         BudsRepository.setAudioBattery(null)
         watchCalls(false)
         watchPlayback(false)
+        pausedAt = null
         if (BudsRepository.snapshot.value.status != LinkStatus.Failed) BudsRepository.setStatus(LinkStatus.Disconnected)
         device = null
         publishControl()
@@ -642,7 +684,7 @@ object BudsController {
     fun giveControl() {
         scope.launch {
             Log.i(TAG, "controls given to the other device")
-            apply(session.handOff(now()))
+            apply(session.handOff())
         }
     }
 
@@ -809,9 +851,15 @@ object BudsController {
 
     private fun setSoundModes(change: (SoundModes) -> SoundModes) {
         val conn = connection ?: return
-        val current = BudsRepository.snapshot.value.state?.soundModes ?: return
+        val current = aimed ?: BudsRepository.snapshot.value.state?.soundModes ?: return
         val target = change(current)
         if (!WritePolicy.allowsChange(current, target, connectedProfile())) return
+        aimed = target
+        aimedJob?.cancel()
+        aimedJob = scope.launch {
+            delay(AIM_MS)
+            aimed = null
+        }
         scope.launch(writer) {
             try {
                 conn.send(target.setPacket())
@@ -827,6 +875,7 @@ object BudsController {
 
     private var inCallMode = false
     private var recording = false
+    private var callAudio = false
     private var recordingCallback: AudioManager.AudioRecordingCallback? = null
 
     /** Sources an app uses to talk or dictate; the system's hotword listener is not one of them. */
@@ -870,7 +919,12 @@ object BudsController {
         configs.any { !it.isClientSilenced && it.clientAudioSource in userSources }
 
     private fun onCallAudio() {
-        callHold(inCallMode || recording)
+        val active = inCallMode || recording
+        if (active != callAudio) {
+            callAudio = active
+            // The mode changes after a debounce: have the controls and the present mode by then.
+            if (canHost) apply(session.callEdge(now()))
+        }
         val pause = AppSettings.settings.value.pauseMediaOnMic
         perform(calls.onCallAudio(inCallMode || recording, SystemClock.elapsedRealtime(), MediaPauser.isPlaying(app), pause))
         scheduleCallTick()
@@ -879,7 +933,14 @@ object BudsController {
     private fun perform(action: CallTransparency.Action?) {
         action ?: return
         if (action.pauseMedia) MediaPauser.pause(app)
-        action.mode?.let(::setMode)
+        action.mode?.let { mode ->
+            whenControlled {
+                setSoundModes {
+                    // Putting the old mode back must not undo a change made elsewhere meanwhile.
+                    if (mode == ListeningMode.Transparency || it.mode == ListeningMode.Transparency) it.withMode(mode) else it
+                }
+            }
+        }
         if (action.resumeMedia) MediaPauser.resume(app)
     }
 
@@ -902,7 +963,7 @@ object BudsController {
         playbackCallback = null
         playbackJob?.cancel()
         caseResume.reset(if (enabled) "watching playback again" else "not watching playback")
-        if (!enabled) session.playbackChanged(false, now())
+        playingSince = null
         if (!enabled || device == null) return
         val callback = object : AudioManager.AudioPlaybackCallback() {
             override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) = samplePlayback()
@@ -922,11 +983,44 @@ object BudsController {
         }
     }
 
-    /** Playback here keeps the controls (Resume playback needs the bud signals) and a minute after it stops. */
+    /**
+     * Playback does not keep the controls: another device may want them for hours of music. When it
+     * stops they are taken for a moment, because the earbuds pause when a bud leaves the ear and
+     * Resume playback needs to see where that bud goes.
+     */
     private fun samplePlaybackOnce() {
         val playing = MediaPauser.isPlaying(app)
-        caseResume.playback(playing, SystemClock.elapsedRealtime())
-        session.playbackChanged(playing, now())
+        caseResume.playback(playing, now())
+        if (playing) {
+            if (playingSince == null) playingSince = now()
+            return
+        }
+        val since = playingSince ?: return
+        playingSince = null
+        // A notification sound is not music; with a bud in the case there is nothing to resume.
+        if (now() - since < SHORT_SOUND_MS || !canHost) return
+        if (DevicePresence.of(BudsRepository.snapshot.value) != DevicePresence.Both) return
+        if (!freshState) pausedAt = now()
+        apply(session.playbackStopped(now()))
+    }
+
+    /** The first state read after a pause, before it is applied: a bud that left the ear counts as its missed signal. */
+    private fun stateAfterPause(packet: Packet) {
+        val at = pausedAt ?: return
+        pausedAt = null
+        if (now() - at > ControlSession.PAUSE_HOLD_MS) return
+        val before = BudsRepository.snapshot.value.state ?: return
+        val after = BudsState().applying(packet, connectedProfile()) ?: return
+        if (budLeftEar(before, after)) caseResume.budSignal(now(), "seen in the state after the pause")
+    }
+
+    /** A bud is out of the ear after a pause: the controls stay until it can have reached the case. */
+    private fun holdForResume() {
+        val armed = caseResume.armedAt
+        if (armed == heldForResume) return
+        heldForResume = armed
+        if (armed == null) return
+        session.hold(now(), ControlSession.REMOVED_BUD_HOLD_MS)
         scheduleTick()
     }
 

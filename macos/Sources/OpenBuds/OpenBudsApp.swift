@@ -145,18 +145,27 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
                     let apps = CallMonitor.mediaApps().joined(separator: ", ")
                     Log.resume.notice("audio output \(playing ? "running" : "stopped", privacy: .public): \(apps.isEmpty ? "no app" : apps, privacy: .public)")
                 }
-                self.caseResume.playback(playing, at: Date())
+                self.followResume { $0.playback(playing, at: Date()) }
                 self.controller.playbackChanged(playing: playing)
             } else if self.caseResume.playing != nil {
                 self.caseResume.reset("the earbuds are not the audio output")
-                self.controller.playbackChanged(playing: false)
+                self.controller.playbackChanged(playing: nil)
             }
         }
+        callMonitor.onCallEdge = { [weak self] in
+            if UserDefaults.standard.bool(forKey: Defaults.transparencyDuringCalls) { self?.controller.callEdge() }
+        }
         caseResume.onNote = { line in Log.resume.notice("\(line, privacy: .public)") }
-        controller.onBudSignal = { [weak self] detail in self?.caseResume.budSignal(at: Date(), detail: detail) }
+        controller.onBudSignal = { [weak self] detail in
+            self?.followResume { $0.budSignal(at: Date(), detail: detail) }
+        }
         callMonitor.start()
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.callMonitor.refresh() }
+        }
+
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.controller.letGo() }
         }
 
         controller.start()
@@ -240,19 +249,23 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             MainActor.assumeIsolated { self?.closePanel(fromOutside: true) }
         }
         permissions.refresh()
-        updateUIShown()
+        updateUIShown(panelOpened: true)
         autoUpdateIfDue()
     }
 
-    /// The panel or the Settings window is on screen: the controls stay on
-    /// this Mac while it is, and go a moment after both close.
+    /// The panel is open or the Settings window is in use: the controls stay
+    /// on this Mac meanwhile, and go a moment after. A Settings window left
+    /// open behind other apps does not keep them from another device.
     private var uiShown = false
-    private func updateUIShown(settingsClosing: Bool = false) {
-        let shown = panel.isVisible || (!settingsClosing && settingsWindow?.isVisible == true)
-        guard shown != uiShown else { return }
+    private func updateUIShown(settingsClosing: Bool = false, panelOpened: Bool = false) {
+        let shown = panel.isVisible || (!settingsClosing && NSApp.isActive && settingsWindow?.isVisible == true)
+        guard shown != uiShown || panelOpened else { return }
         uiShown = shown
-        if shown { controller.uiOpened() } else { controller.uiClosed() }
+        if shown { controller.uiOpened(takesBack: panelOpened) } else { controller.uiClosed() }
     }
+
+    func applicationDidBecomeActive(_ notification: Notification) { updateUIShown() }
+    func applicationDidResignActive(_ notification: Notification) { updateUIShown() }
 
     /// `fromOutside`: a click elsewhere or the loss of focus closed it, which
     /// may be the same click as the one on the item that comes next.
@@ -518,6 +531,13 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     // MARK: Resume from the case
 
+    /// Feeds the resume rules; once they wait for a bud to reach the case, the controls stay.
+    private func followResume(_ change: (inout CaseResume) -> Void) {
+        let wasArmed = caseResume.isArmed
+        change(&caseResume)
+        if caseResume.isArmed, !wasArmed { controller.holdForRemovedBud() }
+    }
+
     /// Resumes playback once when the bud whose removal paused it goes into
     /// the case while the other stays out. See docs/design/resume-from-case.md.
     private func presenceChanged(_ presence: DevicePresence) {
@@ -555,8 +575,6 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             }
         }
         let defaults = UserDefaults.standard
-        if defaults.bool(forKey: Defaults.transparencyDuringCalls) { controller.callChanged(active: active) }
-        let mode = controller.state?.listeningMode
         if active {
             if defaults.bool(forKey: Defaults.pauseMediaDuringCalls), MediaKeys.canPost,
                CallMonitor.mediaIsPlaying() == true {
@@ -570,9 +588,17 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
                 }
             }
             guard defaults.bool(forKey: Defaults.transparencyDuringCalls) else { return }
-            if let target = calls.callStarted(currentMode: mode) { controller.setMode(target) }
+            controller.forCall { [weak self] in
+                guard let self, self.callActive else { return }
+                if let target = self.calls.callStarted(currentMode: self.controller.state?.listeningMode) { self.controller.setMode(target) }
+            }
         } else {
-            if let previous = calls.callEnded(currentMode: mode) { controller.setMode(previous) }
+            if calls.inCall {
+                controller.forCall { [weak self] in
+                    guard let self, !self.callActive else { return }
+                    if let previous = self.calls.callEnded(currentMode: self.controller.state?.listeningMode) { self.controller.setMode(previous) }
+                }
+            }
             if pausedMedia {
                 pausedMedia = false
                 if CallMonitor.mediaIsPlaying() != true { MediaKeys.playPause() }

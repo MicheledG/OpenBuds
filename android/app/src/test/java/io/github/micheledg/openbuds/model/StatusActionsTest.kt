@@ -23,15 +23,15 @@ class StatusActionsTest {
         assertEquals(listOf(StatusAction.TakeControl), StatusAction.of(BudsSnapshot(LinkStatus.AudioOnly)))
         assertEquals(
             listOf(StatusAction.TakeControl, StatusAction.OpenBluetoothSettings),
-            StatusAction.of(BudsSnapshot(LinkStatus.AudioOnly, stillElsewhere = true)),
+            StatusAction.of(BudsSnapshot(LinkStatus.AudioOnly, stillElsewhere = true, looksStuck = true)),
         )
         assertEquals(listOf(StatusAction.MoveControlsHere), StatusAction.of(BudsSnapshot(LinkStatus.Connected, handedOff = true)))
     }
 
     @Test
     fun anotherDeviceHoldingTheControlsIsNotATroubleshootingCase() {
-        // Michele: with the controls on the Mac, "Reconnect earbuds" did nothing useful.
-        val refusedAgain = BudsSnapshot(LinkStatus.AudioOnly, stillElsewhere = true, otherDevice = "MacBook Pro")
+        // A refusal alone only says that the other device still uses them.
+        val refusedAgain = BudsSnapshot(LinkStatus.AudioOnly, stillElsewhere = true)
         assertEquals(listOf(StatusAction.TakeControl), StatusAction.of(refusedAgain))
         assertEquals(listOf(StatusAction.TakeControl), StatusAction.of(BudsSnapshot(LinkStatus.AudioOnly, otherDevice = "MacBook Pro")))
     }

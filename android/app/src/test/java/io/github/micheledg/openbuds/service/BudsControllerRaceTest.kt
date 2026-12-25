@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Races between the control channel and the rest of the controller, on a fake
-// RFCOMM socket. See adr/0019-control-handover-between-devices.md.
+// RFCOMM socket. See adr/0025-controls-follow-the-device-in-use.md.
 package io.github.micheledg.openbuds.service
 
 import android.Manifest

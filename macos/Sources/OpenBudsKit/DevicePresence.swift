@@ -10,7 +10,7 @@ public enum DevicePresence: Equatable, Sendable {
     /// The Mac's audio link to the earbuds is up and another device holds
     /// the controls: a good state, shown with the same earbuds symbol as full
     /// control, dimmed. No live values.
-    /// See adr/0019-control-handover-between-devices.md.
+    /// See adr/0025-controls-follow-the-device-in-use.md.
     case audioOnly
     /// Connected, but neither bud reports a battery level: both sit in the
     /// (open) case. The open lid itself is not observable.

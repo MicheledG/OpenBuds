@@ -31,9 +31,7 @@
     <string name="summary_controls_on">Controlli su %1$s</string>
     <string name="summary_controls_battery">%1$s · %2$d%%</string>
     <string name="audio_battery">Batteria complessiva %1$d%%, secondo il Bluetooth</string>
-    <string name="audio_only_hint">L\'audio suona qui. Per ora modalità e batteria sono su quel dispositivo.</string>
-    <string name="audio_only_still_there">I controlli sono ancora su %1$s. Passano qui quando OpenBuds lì è chiusa e il suo audio è fermo da un minuto.</string>
-    <string name="audio_only_other_device">L\'altro dispositivo</string>
+    <string name="audio_only_hint">Passano qui appena quel dispositivo smette di usarli.</string>
     <string name="action_take_control">Prendi i controlli qui</string>
     <string name="action_move_controls_here">Sposta i controlli qui</string>
     <string name="action_give_controls">Cedi i controlli a %1$s</string>
@@ -41,7 +39,7 @@
     <string name="controls_given_to">Controlli ceduti a %1$s. Li prende quando lì apri o usi OpenBuds.</string>
     <string name="audio_only_other_device_lower">l\'altro dispositivo</string>
     <string name="devices_controls_summary">Un solo dispositivo alla volta ha i controlli. Se li cedi, l\'audio resta su entrambi; %1$s li prende la prossima volta che lì apri o usi OpenBuds.</string>
-    <string name="devices_controls_given">Controlli ceduti a %1$s. Li prende quando lì apri o usi OpenBuds. Fino ad allora non li ha nessuno; usa Sposta i controlli qui per riprenderli.</string>
+    <string name="devices_controls_given">Controlli ceduti a %1$s. Li prende quando lì apri o usi OpenBuds. Tornano qui quando usi di nuovo OpenBuds qui.</string>
     <string name="taking_control">Recupero dei controlli…</string>
     <string name="update_available">È disponibile OpenBuds %1$s</string>
     <string name="update_download">Scarica</string>

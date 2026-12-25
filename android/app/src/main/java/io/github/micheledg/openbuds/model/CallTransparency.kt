@@ -122,8 +122,9 @@ class CallTransparency(
 
     private fun Phase.InCall.reported(mode: ListeningMode): Phase.InCall = when {
         mode == ListeningMode.Transparency -> copy(confirmed = true)
-        // Before the buds confirm our switch, a different mode is the state from before it.
-        !confirmed -> this
+        // Before the buds confirm our switch, a different mode is the state from before it: the
+        // one to put back, also when the value known at the start was an old one.
+        !confirmed -> if (restore != null) copy(restore = mode) else this
         else -> copy(userChanged = true)
     }
 

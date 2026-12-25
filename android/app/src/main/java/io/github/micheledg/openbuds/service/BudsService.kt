@@ -22,9 +22,10 @@ class BudsService : LifecycleService() {
         super.onCreate()
         BudsController.init(this)
         lifecycleScope.launch {
-            // Stop once the channel is let go, refused or closed; the first value is the state at start.
+            // Stop once the channel is let go or closed, or nobody waits for it any more; the first
+            // value is the state at start.
             BudsRepository.snapshot.drop(1).collect {
-                if (!BudsController.isOpen && !BudsController.opening) stop()
+                if (!BudsController.isOpen && !BudsController.opening && !it.waitingForControls) stop()
             }
         }
     }

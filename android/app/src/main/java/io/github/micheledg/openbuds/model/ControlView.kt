@@ -2,7 +2,7 @@
 // Where the earbuds' controls are, derived from the one snapshot every view reads: the header,
 // the hero card, the battery and mode sections, the Devices rows, the tile, the widgets and the
 // notification. No view keeps its own copy. See docs/design/control-handover.md and
-// adr/0019-control-handover-between-devices.md.
+// adr/0025-controls-follow-the-device-in-use.md.
 package io.github.micheledg.openbuds.model
 
 import io.github.micheledg.openbuds.service.BudsSnapshot

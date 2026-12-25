@@ -23,7 +23,7 @@ class CommandReceiver : BroadcastReceiver() {
             ACTION_SET_LEVEL -> BudsController.setLevel(intent.getIntExtra(EXTRA_LEVEL, 0))
             ACTION_DISMISSED -> StatusNotifier.onDismissed(context)
             // Lets another device take the controls; audio keeps playing.
-            ACTION_DISCONNECT -> BudsController.hostGone()
+            ACTION_DISCONNECT -> BudsController.giveControl()
         }
     }
 

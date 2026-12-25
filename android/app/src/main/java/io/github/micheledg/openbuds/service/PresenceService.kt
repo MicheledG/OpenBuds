@@ -21,7 +21,8 @@ class PresenceService : CompanionDeviceService() {
 
     override fun onDestroy() {
         BudsController.presenceBound = false
-        if (!StatusNotifier.hostedByForegroundService) BudsController.disconnect()
+        // Background presence turned off, or the earbuds left: only the second means Not connected.
+        if (!StatusNotifier.hostedByForegroundService) BudsController.hostGone()
         super.onDestroy()
     }
 
