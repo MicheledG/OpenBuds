@@ -594,8 +594,8 @@ object BudsController {
                 } else {
                     // Only a connection the user asked for reads as an error.
                     val asked = session.userClaim
-                    disconnect()
-                    if (asked) BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_connect))
+                    linkGone()
+                    if (asked && BudsRepository.snapshot.value.status == LinkStatus.Disconnected) BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_connect))
                 }
             }
         }
@@ -619,7 +619,7 @@ object BudsController {
         val ended = device
         val audioUp = ended?.let(AudioLink::isUp) == true
         if (ended == null || !audioUp) {
-            disconnect()
+            linkGone()
             return
         }
         Log.i(TAG, "control channel lost")

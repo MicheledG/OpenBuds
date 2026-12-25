@@ -17,6 +17,7 @@ import io.github.micheledg.openbuds.R
 import io.github.micheledg.openbuds.model.LowBatteryAlert
 import io.github.micheledg.openbuds.model.StatusPlan
 import io.github.micheledg.openbuds.model.StatusPolicy
+import io.github.micheledg.openbuds.protocol.BudsState
 import io.github.micheledg.openbuds.protocol.ListeningMode
 import io.github.micheledg.openbuds.protocol.WritePolicy
 import io.github.micheledg.openbuds.settings.AppSettings
@@ -39,6 +40,9 @@ object StatusNotifier {
 
     /** The user swiped the status away: not reposted until the earbuds reconnect. */
     private var dismissed = false
+
+    /** The last state read, also from an earlier connection. */
+    private var lastState: BudsState? = null
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -74,7 +78,10 @@ object StatusNotifier {
         val nm = context.getSystemService(NotificationManager::class.java)
         // Controls on another device are no reconnection of the earbuds.
         if (after.status == LinkStatus.Disconnected || after.status == LinkStatus.Failed) dismissed = false
-        StatusPolicy.lowBatteryAlert(before, after)?.let { nm.notify(ALERT_ID, alert(context, it)) }
+        // Levels are compared across a disconnection too: a bud that ran low meanwhile still alerts.
+        val since = if (before.state == null) before.copy(state = lastState) else before
+        after.state?.let { lastState = it }
+        StatusPolicy.lowBatteryAlert(since, after)?.let { nm.notify(ALERT_ID, alert(context, it)) }
         if (StatusPolicy.lowBatteryOver(after)) nm.cancel(ALERT_ID)
         val plan = StatusPolicy.plan(after, AppSettings.settings.value.liveUpdates, dismissed)
         when {
