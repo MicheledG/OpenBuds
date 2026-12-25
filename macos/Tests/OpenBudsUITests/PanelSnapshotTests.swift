@@ -180,11 +180,15 @@ final class PanelSnapshotTests: XCTestCase {
         ], hostKnown: true, canChange: true)
         var held = controls
         held.controlsHere = true
+        var elsewhere = EarbudControls(settings: nil, canChange: false)
+        elsewhere.elsewhere = L("Connected · controls on %@", "Pixel 11 Pro")
         let panes: [(String, AnyView)] = [
             ("general", AnyView(GeneralSettingsPane(values: values))),
             ("earbuds", AnyView(EarbudsSettingsPane(values: values))),
             ("controls-disconnected", AnyView(TouchControlsSettingsPane(controls: controls))),
             ("devices", AnyView(DevicesSettingsPane(controls: held))),
+            ("controls-elsewhere", AnyView(TouchControlsSettingsPane(controls: elsewhere))),
+            ("devices-elsewhere", AnyView(DevicesSettingsPane(controls: elsewhere))),
             ("about", AnyView(AboutSettingsPane(values: values))),
         ]
         for (name, pane) in panes {

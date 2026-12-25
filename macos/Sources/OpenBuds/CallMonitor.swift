@@ -250,7 +250,7 @@ final class CallMonitor {
 
     /// Whether any process is recording. macOS 14.2+ lists the audio
     /// processes; before that, any input device running counts.
-    private static func someProcessRecords() -> Bool {
+    static func someProcessRecords() -> Bool {
         if #available(macOS 14.2, *) {
             return objects(kAudioHardwarePropertyProcessObjectList, of: AudioObjectID(kAudioObjectSystemObject))
                 .contains { flag(kAudioProcessPropertyIsRunningInput, of: $0) }

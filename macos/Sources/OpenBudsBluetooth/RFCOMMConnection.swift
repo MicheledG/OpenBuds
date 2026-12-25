@@ -107,14 +107,17 @@ public enum Earbuds {
     // The last 20 bits carry the model: the Liberty Buds 2 use ...2e7d1206.
     static let vendorPrefix: [UInt8] = [0x0C, 0xF1, 0x2D, 0x31, 0xFA, 0xC3, 0x45, 0x53, 0xBD, 0x80, 0xD6, 0x83, 0x2E]
 
-    /// Paired devices that look like supported earbuds, connected ones first.
+    /// Paired devices that look like supported earbuds: those with the control
+    /// service before those known by name only (a speaker), then connected ones first.
     public static func pairedCandidates() -> [IOBluetoothDevice] {
         let paired = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
         return paired
             .filter { device in
                 DeviceCatalog.looksLikeSoundcore(bluetoothName: device.name ?? "") || controlChannelID(device) != nil
             }
-            .sorted { $0.isConnected() && !$1.isConnected() }
+            .map { (device: $0, rank: (controlChannelID($0) != nil ? 2 : 0) + ($0.isConnected() ? 1 : 0)) }
+            .sorted { $0.rank > $1.rank }
+            .map(\.device)
     }
 
     /// RFCOMM channel id of the control service, from the cached SDP records.
