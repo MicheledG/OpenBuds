@@ -19,3 +19,7 @@ Italian snapshot renders.
 - Claimed by: Claude (agent)
 - Blockers:
 - Stopped:
+
+---
+
+Shipped in pull request #53 (https://github.com/MicheledG/OpenBuds/pull/53), released as macOS 0.11.0. The Italian renders from CI were looked at. ADR 0027 stays Proposed until the owner accepts it.
