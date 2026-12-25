@@ -1,30 +1,35 @@
 # Field check: control hand-over between the Mac and the phone
 
-Owning ADR: [0019](../adr/0019-control-handover-between-devices.md). Only
-the owner can run it, on real hardware; never mark it done without the
-owner's report.
+Owning ADRs: [0025](../adr/0025-controls-follow-the-device-in-use.md),
+[0019](../adr/0019-control-handover-between-devices.md). Only the owner can
+run it, on real hardware; never mark it done without the owner's report.
 
 ## Steps
 
-1. Earbuds connected to both the Mac (macOS 0.7.0) and the phone (Android
-   0.8.0). Open the Android app: battery and modes show.
-2. Open the Mac panel while the Android app is on screen: the panel shows
-   "Connected · controls on <phone>" calmly, no timeout text, no flicker.
-3. Close the Android app (home button), wait 15 s, press Take control
-   here on the Mac: battery and modes show on the Mac.
-4. With the Mac panel closed for 15 s, tap the Android tile: the mode
-   changes.
-5. Play music on the Mac, open the Android app: audio only until the Mac's
-   music has been stopped for a minute; Take control here then works.
-6. In Mac Settings > Devices, press "Give controls to <phone>", then open
-   the Android app: battery and modes show there, and both keep audio.
-   Press "Move controls here" on the Mac after closing the Android app.
-7. With the earbuds not connected, click the menu bar icon: the panel
-   opens with Connect. The icon stays highlighted while the panel is open
-   and clears when it closes, by a second click or a click outside.
-8. On Android, with the earbuds in the closed case, open the case and tap
-   Connect once: the app ends on Connected without a second tap.
-9. Report anything that loops, flickers or reads as an error.
+Use builds of both apps that include the change of item 0026. Connect the
+earbuds to the Mac and the phone, with Stay connected in the background on.
+Report anything that flickers or reads as an error.
+
+1. Open the phone app, then the Mac menu. The Mac should say the controls
+   are on the phone.
+2. Leave the Mac menu open and close the phone app. Within about 15 seconds
+   the Mac should show the modes, with no click.
+3. Close the Mac menu, play music on the Mac, then open the phone app. The
+   modes should appear on the phone while the music keeps playing.
+4. Open Mac Settings, click another app, then open the phone app. The phone
+   should get the controls.
+5. Close the phone app, open and close the Mac menu, then tap the phone tile
+   at once. The mode should change within about 10 seconds.
+6. Close the app screens. Play music for 10 seconds, take one bud out and
+   put it in the case at once. The music should pause, then resume. Try on
+   both devices.
+7. Close the app screens and start a call. Transparency should come on
+   within a few seconds, and your mode should return after the call.
+8. In Mac Settings > Devices give the controls to the phone, then open the
+   phone app: it should have them. Open the Mac menu and close the phone
+   app: the Mac should get them back.
+
+The step numbers under Results refer to the earlier list of steps.
 
 ## Results
 

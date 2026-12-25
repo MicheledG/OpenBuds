@@ -7,7 +7,7 @@ release, where the secrets live (by name only), what is still open and
 how to test on a phone. It is a builder document, like `AGENTS.md`; it is
 not user documentation. This file is the only copy; keep it current here.
 
-Last refreshed: 2026-12-09 (macOS 0.10.1, Android 0.13.0).
+Last refreshed: 2026-12-25 (macOS 0.10.2, Android 0.16.0).
 
 ---
 
@@ -21,12 +21,12 @@ read `AGENTS.md`, `.docflow/CONVENTIONS.md`, `.docflow/plan/README.md`,
 
 | | |
 |---|---|
-| macOS app | **0.10.1** (tag `macos-v0.10.1`), Homebrew cask `micheledg/tap/openbuds` at 0.10.1 |
-| Android app | **0.13.0** (tag `android-v0.13.0`, latest GitHub release), `minSdk 31`, `targetSdk 36` |
+| macOS app | **0.10.2** (tag `macos-v0.10.2`), Homebrew cask `micheledg/tap/openbuds` |
+| Android app | **0.16.0** (tag `android-v0.16.0`, latest GitHub release), `minSdk 31`, `targetSdk 36` |
 | Verified earbuds | soundcore Liberty Buds 2 (D1206) only; other models read-only |
-| `main` | All work merged; no open pull requests at the time of writing |
-| ADRs | 0001 Implemented, 0016 Superseded, every other ADR (0002–0015, 0017–0023) Accepted |
-| Waiting on the owner | Field checks on the Pixel and the Mac (section 8), first of all the Android 0.13.0 quick view (section 11) |
+| In progress | Controls follow the device in use: pull request #51, plan 0026, ADR 0025. Not released |
+| ADRs | `.docflow/INDEX.md`: 0001 Implemented, 0016 Superseded, 0024 and 0025 Proposed, the rest Accepted |
+| Waiting on the owner | Field checks on the Pixel and the Mac (section 8); acceptance of ADRs 0024 and 0025 |
 
 ## 1. What OpenBuds is
 
@@ -46,8 +46,8 @@ the fastest place on each platform.
   Settings tile (tap cycles modes, long press opens a quick view), small and
   medium Glance widgets, a Live Update while the case charges or the
   battery is low, background presence through the Companion Device Manager
-  (no permanent notification). Installed from the signed APK on GitHub
-  Releases.
+  (Android 13+, no permanent notification), Italian and English with a
+  per-app language. Installed from the signed APK on GitHub Releases.
 - **Both**: when the microphone opens (call, dictation, recording) the
   earbuds switch to transparency and media pauses; the previous mode comes
   back afterwards. Resume from the case: if taking a bud out paused
@@ -250,62 +250,45 @@ Actions secrets, which nobody can read back.
 
 ## 7. Releases so far
 
+`gh release list` is authoritative.
+
 | Platform | Latest | Highlights |
 |---|---|---|
-| macOS | 0.10.1 | 0.1.x MVP menu; 0.2.0–0.2.1 system-style panel, presence icon, app icon, call handling, self-signed release certificate; 0.2.2 panel polish, Pause when removed read from the earbuds, resume from the case, System Settings-style settings; 0.3.0 devices, sounds, touch controls, find earbuds; 0.3.1 resume and menu click fixes; 0.4.0 equalizer presets, touch sensitivity, in-ear sound; 0.5.0 disconnect this device, custom equalizer sliders (gated), switch audio (gated); 0.5.1 no more connect-disconnect loop when the control channel times out; 0.5.2 only the controls reconnect automatically, Reconnect earbuds button; 0.6.0 audio-only state when the controls stop answering, only read-back values shown; 0.7.0 control hand-over between devices (holds the control channel only while used; "Connected · controls on <device>", Take control here); 0.8.0 Give controls / Move controls here in Devices, menu bar highlight follows the panel, a click always opens the panel; 0.9.0 event-driven call detection (no once-a-second scan), controls disabled and last values when the controls are not here, link reset only under Troubleshooting, highlight set only by the panel; 0.10.0 updates itself (Update Now, SHA-256 and signature check, relaunch; Install Updates Automatically), relaunches when the bundle is replaced on disk (never during a call); 0.10.1 Homebrew upgrades no longer revert (the cask does not quit or reopen the app) |
-| Android | 0.13.0 | 0.1.0 MVP tile, widget, notification; 0.2.0 Pixel-style redesign; 0.3.0 Pause when removed, resume from the case; 0.4.0 devices, sounds, touch controls, find earbuds; 0.4.1 resume fixes; 0.4.2 no notification access (Play Protect); 0.5.0 equalizer presets, touch sensitivity, in-ear sound; 0.6.0 disconnect this device, custom equalizer sliders and switch audio (gated), tile follows the state; 0.6.1 bounded automatic reconnect of the controls, Reconnect controls / Reconnect earbuds in the error state; 0.7.0 update check, audio-only state with the Bluetooth battery level, controls open when the app opens; 0.8.0 control hand-over between devices (same rules as macOS 0.7.0, outline icon for audio only); 0.9.0 Give controls / Move controls here, screens follow the audio link (one-tap Connect), only actions that act; 0.10.0 one source of truth for where the controls are, controls disabled when not here, Open Bluetooth settings only under Troubleshooting, no clipped device names; 0.11.0 Update now installs in the app (SHA-256 check, PackageInstaller session, silent later updates on Android 12+), Install updates automatically on Wi-Fi when the app opens; 0.12.0 the tile reads the earbuds each time the shade opens (it was stale while the controls were let go), long press opens a quick view (batteries, modes, level, quick toggles, Open OpenBuds), connect sheet only when the earbuds connect; 0.13.0 the quick view looks like a system popup (blurred screen behind, dim when blur is off, drops in like the shade, Pixel popup size and corners), keeps its state through rotation, theme changes and relaunches, inert while closing |
+| macOS | 0.10.2 | up to 0.6.0 menu panel, call handling, resume from the case, earbud settings, equalizer, audio-only state; 0.7.0–0.9.0 control hand-over between devices; 0.10.0 updates itself; 0.10.1 Homebrew upgrades no longer revert; 0.10.2 noise cancelling level only in noise cancelling, fewer words |
+| Android | 0.16.0 | up to 0.10.0 tile, widgets, notification, connect sheet, earbud settings, control hand-over; 0.11.0 in-app updates; 0.12.0–0.13.0 tile reads on shade open, quick view; 0.14.0 one card for earbuds and batteries, fewer words; 0.15.0 Italian, short model names, controller race fixes, no crash on Android 12; 0.16.0 plain permission request, widget previews, calmer update card |
 
 ## 8. Open items and next steps
 
-Not yet released (plan 0025): Italian with per-app language, model names
-without the brand, controller race fixes and no crash on Android 12, where
-background presence is now unavailable. On a phone, check that the
-per-app language reaches the tile, widgets and notifications, and that
-the earbuds stop beeping when the controls are released during Find
-earbuds.
+`ls .docflow/plan/todo/` is authoritative. Field checks can only be run by
+the owner on real hardware; never mark one done without the owner's report.
 
-`ls .docflow/plan/todo/` is authoritative. Most open items are field
-checks that only the owner can run on real hardware; never mark one done
-without the owner's report. In order of priority:
+1. **0026 Controls follow the device in use** (pull request #51). The
+   released apps still keep the controls while audio plays or a call runs,
+   and a refused device tries only once.
+2. **0016 Field check: control hand-over**, on builds that include 0026.
+3. **0023 Field check: tile and quick view** (Pixel). Answers the open
+   question in ADR 0021.
+4. **0003** Android field checks, **0020** one-click updates, **0009**,
+   **0010**, **0012** earbud settings, resume from the case, switch audio /
+   disconnect / custom equalizer. Probe plan steps 6 and 7
+   (`docs/research/probe-plan.md`) decide whether "Switch audio" and the
+   custom equalizer write get turned on.
+5. **0004** A day of battery measurement on the Pixel (target under 1 % per
+   day, `docs/design/android-power.md`).
+6. **0024** and **0025** (UI sweep; Italian and controller races) shipped in
+   releases but their items are still in `todo/`. The second still needs a
+   phone check: the per-app language reaches the tile, widgets and
+   notifications, and the earbuds stop beeping when the controls are
+   released during Find earbuds.
 
-1. **0023 Field check: tile and quick view** (Android 0.13.0, Pixel).
-   The newest release; its six steps are in section 11. Its result answers
-   the open question in ADR 0021.
-2. **0003 Android field checks on the Pixel**: background presence,
-   connect sheet, Live Update while the case charges, tile and widgets,
-   calls and recordings.
-3. **0020 Field check: one-click updates**: tap count for "Update now" on
-   the Pixel, Update Now and `brew upgrade --greedy --cask openbuds` on the
-   Mac. Answers ADR 0020's open question.
-4. **0009, 0010, 0012, 0016** other field checks: earbud settings, resume
-   from the case, switch audio / disconnect this device / custom
-   equalizer, control hand-over. The owner already verified the macOS
-   menu bar click and Give controls / Move controls here on 0.10.1.
-   Probe plan steps 6 and 7 (`docs/research/probe-plan.md`) decide
-   whether "Switch audio" (`AudioSwitch.appMethod` / `APP_METHOD`, still
-   `nil`) and the custom equalizer write
-   (`customEqualizerWritesEnabledByDefault`) get turned on.
-5. **0004 A day of battery measurement** on the Pixel (target under 1 %
-   per day, `docs/design/android-power.md`).
-
-Later:
-
-- **0001 MVP** and **0002 device profiles**: code shipped and released;
-  they wait for the owner's sign-off of the exit criteria, then move to
-  `plan/done/`.
-- **0005 Verify untested soundcore models**: needs owners of other models
-  to send masked probe logs and run the field test.
-- **Advance ADRs to Implemented**: the ADRs below are Accepted although
-  most of their code has shipped. Each moves to `Implemented` when its
-  field-check item passes, on the commit that closes it, with
-  `INDEX.md` regenerated.
-- **Android developer verification** (section 10): the owner may need to
-  register the package name for sideloaded installs to keep working.
+Later: **0001** and **0002** wait for the owner's sign-off; **0005** needs
+owners of other soundcore models; ADRs move to `Implemented` when their field
+check passes. Android developer verification (section 10) may need the
+package name registered.
 
 Ideas not yet decided (would need an ADR first): macOS widgets and
 Shortcuts actions, global keyboard shortcuts, multipoint on/off, LDAC,
-forgetting a device, wind reduction, transparency levels. The vendor-app
-parity research is in `docs/research/`.
+forgetting a device, wind reduction, transparency levels.
 
 ## 9. Decisions (ADRs)
 
@@ -336,6 +319,8 @@ parity research is in `docs/research/`.
 | 0021 | The Quick Settings tile reads the earbuds when the shade opens | Accepted |
 | 0022 | A long press on the tile opens a quick view | Accepted |
 | 0023 | The quick view looks like a system layer | Accepted |
+| 0024 | Italian translation and per-app language on Android | Proposed |
+| 0025 | Controls follow the device in use (replaces 0019 once accepted) | Proposed |
 
 ## 10. Known limitations
 
@@ -365,8 +350,10 @@ named):
   foreground service with a minimised notification, and the connect sheet
   cannot appear from the background (`docs/design/android.md`).
 - **No signal when the controls come free.** The earbuds send nothing to a
-  device that does not hold the control channel, so an app in audio only
-  retries on its next trigger (shade opens, app opens) (ADR 0019).
+  device that does not hold the control channel. The released apps retry
+  only on the next trigger (ADR 0019); pull request #51 makes a waiting
+  screen retry (ADR 0025).
+- **Android 12** has no background presence.
 - **Developer verification.** From 2026-09-30 certified devices in some
   countries install only apps whose package name is registered; Google
   plans every country in 2027. OpenBuds is not registered yet
@@ -379,43 +366,17 @@ custom equalizer write are built but off; the macOS app is not notarized.
 
 ## 11. How to test on the Pixel
 
-1. On the Pixel (Android 12+; the owner's runs Android 16), open
-   <https://github.com/MicheledG/OpenBuds/releases/latest> in the browser
-   and download `OpenBuds-X.Y.Z.apk` (latest Android release; macOS
-   releases are separate tags). Optionally compare its SHA-256 with the
-   `.sha256` file.
-2. Open the APK and allow "Install unknown apps" for the browser when
-   asked. The install dialog shows the OpenBuds icon. If an older
-   OpenBuds is installed, it updates in place (same signing key); an
-   already installed 0.11.0 or later can also use "Update now" in the app.
-3. Open OpenBuds, grant Bluetooth and notifications, accept the
-   companion-device pairing for the earbuds, add the OpenBuds tile to Quick
-   Settings and, if wanted, the widgets.
-4. Run the checks of the plan item, recording pass or fail with the app
-   version. For Android 0.13.0 (item 0023, ADRs 0021–0023):
-   1. Earbuds connected, no music, wait a minute. Change the mode with a
-      long press on a bud, pull the shade: the tile shows the new mode
-      within a couple of seconds.
-   2. After a while in use, pull the shade and compare the tile's battery
-      with the app screen.
-   3. With the Mac's panel open (controls on the Mac), pull the shade: the
-      tile shows audio only and the Mac keeps the controls.
-   4. Long-press the tile: the quick view drops in over the blurred,
-      lightly dimmed screen (stronger dim without blur, e.g. battery saver
-      on) and lifts away on Done or Back. Change mode, level, Pause when
-      removed and game mode; Open OpenBuds opens the main screen; a tap
-      outside closes it. Rotate and switch dark/light theme while open:
-      it keeps its state.
-   5. A quick look at the shade does not bring up the connect sheet; the
-      sheet still slides up when the earbuds connect.
-   6. After closing the shade, the Mac can take the controls within about
-      15 s.
-5. On a failure, capture `adb logcat` filtered to OpenBuds and report the
-   steps; remove Bluetooth addresses, serial numbers and device names
-   before anything goes into an issue or the repository.
-6. Record the result in the plan item (`.docflow/plan/todo/0023-…`) via a
-   pull request; when every step passes the item moves to `plan/done/`
-   and ADRs 0021–0023 advance to `Implemented`.
+1. Download `OpenBuds-X.Y.Z.apk` from
+   <https://github.com/MicheledG/OpenBuds/releases/latest> (macOS releases
+   are separate tags), or use "Check for updates" in the app's Settings. It
+   updates in place (same signing key).
+2. Grant Nearby devices and notifications, accept the companion-device
+   pairing, add the OpenBuds tile and, if wanted, the widgets.
+3. Run the steps of the plan item and record pass or fail with the app
+   version, through a pull request.
+4. On a failure, capture `adb logcat` filtered to OpenBuds; remove Bluetooth
+   addresses, serial numbers and device names before anything goes into an
+   issue or the repository.
 
 ## 12. How to pick up
 

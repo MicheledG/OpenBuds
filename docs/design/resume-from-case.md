@@ -26,6 +26,34 @@ The same state machine runs on both platforms: `CaseResume` in
 `macos/Sources/OpenBudsKit` and in the Android `model` package, with the same
 tests.
 
+## How the signal is obtained
+
+The apps do not keep the control channel while media plays, so they usually
+do not receive the bud push at the moment the bud leaves the ear.
+
+1. Playback that lasted at least 5 s stops while both buds were last seen out
+   of the case: the app takes the channel (asking for up to 4 s if another
+   device has it) and holds it for 10 s.
+2. The first state read is compared with the last one. A bud now in the
+   case, or a mode that went to Normal (the earbuds switch to Normal by
+   themselves when a bud is taken out), counts as the bud signal.
+3. A push that arrives while the channel is held counts as before.
+4. Once armed, the app holds the channel for 45 s so that it sees the bud
+   reach the case.
+
+Limits:
+
+- If the mode was already Normal, only the case shows that a bud was taken
+  out: a bud that reaches the case more than 10 s after the pause may not
+  resume playback.
+- With no screen open, a bud that reaches the case after the 45 s hold is not
+  seen, although the rule waits 2 minutes.
+- If another device holds the channel at the pause, nothing is read and
+  nothing resumes.
+- The comparison is with the last state read here, which may be old.
+- On Android, without background presence this works only while a screen is
+  open.
+
 ## Permission
 
 Resuming presses the play/pause key on macOS, which needs the permission
@@ -33,8 +61,7 @@ System Settings calls **Device Control and Data Access** (macOS 27 and later;
 **Accessibility** before). When it is off and pausing or resuming media is
 on, the panel and Settings show "Permission needed" with a button that opens
 Privacy & Security at that list. In the 0.2.2 field check the permission was
-off, so the key was never sent. On Android, resuming needs notification
-access; Settings shows the hint when it is off.
+off, so the key was never sent. Android needs no permission to resume.
 
 ## Logs
 
@@ -50,9 +77,10 @@ and the decision with its reason.
 
 | Signal | What we use it for | Confidence |
 |---|---|---|
-| `01 bc` push | A bud left or entered the ear | Pushed on every in/out-of-ear change (seen in captures); not decoded per bud, so we do not know which bud |
-| `01 02` push | A bud went into or out of the case | Pushed on case changes (seen); layout not decoded. The app reads the state after it |
+| `01 bc` push (only while the channel is held) | A bud left or entered the ear | Pushed on every in/out-of-ear change (seen in captures); not decoded per bud, so we do not know which bud |
+| `01 02` push (only while the channel is held) | A bud went into or out of the case | Pushed on case changes (seen); layout not decoded. The app reads the state after it |
 | Bud battery `ff` in the state | That bud is in the case | Confirmed: a bud in the case reports `ff` |
+| Mode in the state after a pause | A bud was taken out if it went to Normal | Depends on the earbuds switching to Normal by themselves; not field checked as a resume signal |
 | Firmware pause on removal | Playback stops when a bud leaves the ear | Confirmed by the owner, with Pause When Removed on |
 | macOS: CoreAudio process output | Whether media plays on the earbuds (the earbuds must be the default output) | Unverified: some apps keep their output running for a while after a pause. The rule waits for the stop until the bud reaches the case; if the output never stops, nothing resumes and the log says so |
 | macOS: Now Playing (MediaRemote) | Would say exactly what plays and whether it is paused | Not used: since macOS 15.4 the framework answers only Apple's own apps |
@@ -72,39 +100,12 @@ rule fires when one bud goes into the case while the other is still out.
 
 ## Field check
 
-Before starting, on the Mac: OpenBuds 0.3.1 or later (Android 0.4.1), Settings › Earbuds ›
-Resume Playback on, no "Permission needed" banner in the panel (otherwise
-turn OpenBuds on in Privacy & Security › Device Control and Data Access),
-Pause When Removed on in the panel, and the earbuds as the Mac's sound
-output. In Terminal, start the log:
+Steps are in the field check items of the plan queue
+(`.docflow/plan/todo/`). Start the log first; on the Mac:
 
     log stream --predicate 'subsystem == "io.github.micheledg.openbuds"'
 
-**Apple Music**
-
-1. Play a song in Music, both buds in your ears.
-2. Take the left bud out. The song pauses (the earbuds do this). The log
-   shows `armed: bud signal 01 bc …` and, within a few seconds,
-   `pause seen`.
-3. Within 2 minutes, put the left bud in the case and keep the right one in.
-   Within about 2 s the song continues. The log ends with
-   `… right still out: resume` and `resumed: play/pause key sent`.
-
-**A browser** (YouTube in Safari or Chrome)
-
-4. Repeat steps 1–3 with a video playing in the browser. Note whether the
-   log shows `pause seen`: browsers may keep their audio output open after a
-   pause.
-
-**Must not resume**
-
-5. Take a bud out, press play and then pause yourself, then put the bud in
-   the case: no resume (`disarmed: playback started again`).
-6. Take a bud out, then put both buds in the case: no resume.
-7. Take a bud out and wait more than 2 minutes before putting it in the
-   case: no resume.
-
-**Android** (Pixel, `adb logcat -s OpenBuds/resume`):
-repeat steps 1–3 with YouTube Music.
-
-For any failed step, send the log lines from the attempt.
+A working attempt shows the bud signal (a push, or "seen in the state after
+the pause"), `armed`, `pause seen` and `resume`. Must not resume: playback
+started again in between, both buds in the case, or more than 2 minutes. For
+any failed step, send the log lines.
