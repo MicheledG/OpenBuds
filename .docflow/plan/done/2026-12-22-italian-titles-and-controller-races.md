@@ -25,3 +25,7 @@ change.
 - Claimed by: Claude (agent), 2026-12-22, branch `round4`
 - Blockers: not pushed; the real-phone checks need the owner.
 - Stopped:
+
+---
+
+Shipped in pull request #49 (https://github.com/MicheledG/OpenBuds/pull/49), released as Android 0.15.0. ADR 0024 waits for the owner's acceptance. The checks on a real phone moved to field-check item 0028.

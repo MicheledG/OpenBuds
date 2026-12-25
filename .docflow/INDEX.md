@@ -29,3 +29,4 @@ Generated from each ADR's metadata block — do not edit by hand.
 | [0023](adr/0023-quick-view-looks-like-a-system-layer.md) | The quick view looks like a system layer — blurred backdrop, shade-like motion | Accepted | 2026-12-08 | 0010, 0022 |
 | [0024](adr/0024-italian-and-per-app-language.md) | Italian translation and per-app language on Android | Proposed | 2026-12-22 | 0009 |
 | [0025](adr/0025-controls-follow-the-device-in-use.md) | Controls follow the device in use — hold the channel briefly, ask again while wanted | Proposed | 2026-12-25 | 0003, 0004, 0018 |
+| [0026](adr/0026-links-that-control-the-mac-app.md) | Links that control the Mac app — openbuds:// for shortcuts and automations | Proposed | 2026-12-25 | 0004, 0025 |
