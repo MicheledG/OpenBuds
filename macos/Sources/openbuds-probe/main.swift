@@ -28,6 +28,7 @@ usage: openbuds-probe list
        openbuds-probe devices [--device N]
        openbuds-probe send [--device N] <write> [--allow-write] [--dump]
        openbuds-probe switch <method> [--device N] [--allow-write]
+       openbuds-probe session [<trial> ...] [--device N] [--allow-write]
 
   list     paired earbuds that look supported, with their index, and whether
            this program may use Bluetooth
@@ -83,6 +84,13 @@ usage: openbuds-probe list
              bounce-self    the earbuds disconnect this Mac, which reconnects 3 s later
              drop-self      the earbuds disconnect this Mac, which reconnects 10 s later
              close-link     this Mac closes its own link, and reopens it 10 s later
+  session  guided field test of everything OpenBuds has not tried on the
+           Liberty Buds 2 yet (probe-plan step 8), about ten minutes. For
+           each trial: writes, reads back, asks what you notice, puts the
+           earbuds back, and prints a report at the end. Ctrl-C puts them
+           back too. Without --allow-write it prints the packets only.
+           <trial>: long-press wind adaptive volume-limit equalizer
+           (default: all)
 """
 
 func option(_ name: String, _ fallback: Int) -> Int {
@@ -1073,6 +1081,177 @@ case "switch":
         print("RESULT: the active source changed from \(label(activeBefore)) to \(label(active)).")
     }
     print("Report also what you heard: where the audio played afterwards, and whether the other device resumed on its own.")
+    connection.close()
+    exit(0)
+
+case "session":
+    // Guided field test of the writes nobody has tried yet (probe-plan step 8).
+    let names = args.dropFirst(2).enumerated().filter { i, word in
+        !word.hasPrefix("--") && !(i > 0 && args[i + 1] == "--device")
+    }.map(\.element)
+    let trials = names.isEmpty ? FieldTrial.allCases : names.compactMap(FieldTrial.init(rawValue:))
+    guard names.isEmpty || trials.count == names.count else {
+        print("session takes: " + FieldTrial.allCases.map(\.rawValue).joined(separator: " "))
+        exit(2)
+    }
+    let allowWrite = flag("--allow-write")
+    let device = connectedEarbuds()
+    let connection = RFCOMMConnection(device: device)
+    let profile = Earbuds.profile(for: device)
+    connection.profile = profile
+    print("model: \(describe(profile))")
+    guard profile.support == .verified else {
+        print("session is only built for the Liberty Buds 2; nothing sent.")
+        exit(1)
+    }
+    var body: [UInt8]?
+    var pushed: SoundModes?
+    var pushedSinceWrite: SoundModes?
+    var acknowledged: Set<Command> = []
+    connection.onPacket = { packet in
+        if packet.command.isWrite && packet.body.isEmpty { acknowledged.insert(packet.command) }
+        if packet.command == .requestState { body = packet.body }
+        if packet.command == .soundModesUpdate, let modes = SoundModes(body: packet.body, layout: profile.soundModes) {
+            pushed = modes
+            pushedSinceWrite = modes
+        }
+    }
+    connection.onClose = {
+        print("\(timestamp())  control channel closed by the earbuds. If a setting was left changed, run session again with that trial, or change it in the soundcore app.")
+        exit(1)
+    }
+    func pump(_ seconds: TimeInterval, until done: () -> Bool = { false }) {
+        let end = Date().addingTimeInterval(seconds)
+        while !done() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+    }
+    func readNow() -> FieldReading? {
+        body = nil
+        do { try connection.send(Packet(direction: .outbound, command: .requestState)) } catch { return nil }
+        pump(3) { body != nil }
+        return body.flatMap(TLV.parse).map { FieldReading(entries: $0, pushedModes: pushed) }
+    }
+    /// Whether the earbuds show `packet` after it was sent: a push from before
+    /// the write proves nothing.
+    func readBack(_ trial: FieldTrial, _ packet: Packet) -> Bool? {
+        guard var now = readNow() else { return nil }
+        now.pushedModes = pushedSinceWrite
+        return trial.shows(packet, in: now)
+    }
+    /// Sends one write and waits for its acknowledgement and any push.
+    func write(_ packet: Packet) -> Bool {
+        acknowledged.remove(packet.command)
+        pushedSinceWrite = nil
+        WritePolicy.fieldTestOverride = true
+        defer { WritePolicy.fieldTestOverride = false }
+        do { try connection.send(packet) } catch {
+            print("\(timestamp())  send failed: \(error)")
+            return false
+        }
+        pump(3) { acknowledged.contains(packet.command) }
+        pump(1)
+        return acknowledged.contains(packet.command)
+    }
+    /// Asks without stopping the run loop, which carries the earbuds' packets.
+    func ask(_ question: String) -> String {
+        print("\n  ? \(question)\n    Type a few words and press Return: ", terminator: "")
+        fflush(stdout)
+        var answer: String?
+        Thread.detachNewThread {
+            let line = readLine() ?? ""
+            DispatchQueue.main.async { answer = line }
+        }
+        while answer == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        return (answer ?? "").trimmingCharacters(in: .whitespaces)
+    }
+
+    // The earbuds go back to what they were also when the session is stopped.
+    var undo: Packet?
+    signal(SIGINT, SIG_IGN)
+    let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
+    interrupt.setEventHandler {
+        if let packet = undo {
+            WritePolicy.fieldTestOverride = true
+            try? connection.send(packet)
+            WritePolicy.fieldTestOverride = false
+            print("\nStopped; the last setting was put back.")
+        } else {
+            print("\nStopped; nothing was left changed.")
+        }
+        // Give the packet a moment to leave.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { exit(130) }
+    }
+    interrupt.resume()
+
+    openOrExit(connection, resetLink: flag("--reset-link"))
+    guard let first = readNow() else { print("No state answer; nothing sent."); exit(1) }
+    let modesNow = first.entry(36)?.first.flatMap(ListeningMode.init(rawValue:))
+    if trials.contains(where: \.needsPushedModes) {
+        // Wind noise and adaptive noise cancelling are only in the body the
+        // earbuds push: a level change, which is proven, makes them push it.
+        if modesNow != .noiseCanceling {
+            print("Wind noise and adaptive noise cancelling need noise cancelling on: long-press a bud until it is, then run session again. They are skipped now.")
+        } else if allowWrite, let level = first.entry(37)?.first.map(Int.init), (1...5).contains(level) {
+            let present = SoundModes.template(mode: .noiseCanceling, noiseCancelingLevel: level, transparencyMode: first.entry(38)?.first ?? 0)
+            undo = present.setPacket()
+            _ = write(present.with(noiseCancelingLevel: level == 5 ? 4 : level + 1).setPacket())
+            _ = write(pushed.map { $0.with(noiseCancelingLevel: level).setPacket() } ?? present.setPacket())
+            undo = nil
+            if pushed == nil { print("The earbuds pushed no sound modes; wind noise and adaptive noise cancelling are skipped.") }
+        } else {
+            print("Wind noise and adaptive noise cancelling start from what the earbuds push after a level change; that needs --allow-write.")
+        }
+    }
+
+    var report: [String] = []
+    var leftChanged: [String] = []
+    for trial in trials {
+        print("\n=== \(trial.title)")
+        guard let before = readNow() else {
+            report.append("| \(trial.title) | no state answer | | | |")
+            continue
+        }
+        let plan: FieldTrial.Plan
+        switch trial.plan(before) {
+        case .success(let p): plan = p
+        case .failure(let why):
+            print("  skipped: \(why)")
+            report.append("| \(trial.title) | skipped: \(why) | | | |")
+            continue
+        }
+        print("  \(plan.change)")
+        print("  write   \(Hex.encode(plan.write.bytes(), separator: " "))")
+        print("  restore \(Hex.encode(plan.restore.bytes(), separator: " "))")
+        guard allowWrite else { continue }
+        let bodyBefore = body
+        undo = plan.restore
+        let acked = write(plan.write)
+        let took = readBack(trial, plan.write)
+        func word(_ shows: Bool?) -> String { shows.map { $0 ? "yes" : "no" } ?? "not reported" }
+        print("  acknowledged: \(acked ? "yes" : "no"); read back: \(word(took))")
+        if let bodyBefore, let body { printDiff(bodyBefore, body, profile: profile) }
+        let answer = ask(trial.question).replacingOccurrences(of: "|", with: "/")
+        let restoredAck = write(plan.restore)
+        let restored = readBack(trial, plan.restore)
+        undo = nil
+        print("  put back: \(word(restored))\(restoredAck ? "" : " (not acknowledged)")")
+        if restored == false { leftChanged.append(trial.title) }
+        report.append("| \(trial.title) | \(acked ? "yes" : "no") | \(word(took)) | \(answer.isEmpty ? "-" : answer) | \(word(restored)) |")
+    }
+    guard allowWrite else {
+        print("\nDry run: nothing sent but the state request. Add --allow-write to run it.")
+        connection.close()
+        exit(0)
+    }
+    // The long press trial leaves the earbuds in whichever mode it stopped at.
+    if let mode = modesNow, let now = pushed, now.mode != mode { _ = write(now.with(mode: mode).setPacket()) }
+    let firmware = first.entry(5).map { String(decoding: $0.filter { $0 >= 0x20 && $0 < 0x7F }, as: UTF8.self) } ?? "?"
+    print("\n----- report, from here -----")
+    print("Firmware \(firmware)\n")
+    print("| Trial | Acknowledged | Read back | What was noticed | Put back |")
+    print("|---|---|---|---|---|")
+    report.forEach { print($0) }
+    print("----- to here -----")
+    if !leftChanged.isEmpty { print("Not put back: \(leftChanged.joined(separator: ", ")). Change it in the soundcore app.") }
     connection.close()
     exit(0)
 
