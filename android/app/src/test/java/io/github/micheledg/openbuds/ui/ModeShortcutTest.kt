@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.micheledg.openbuds.R
 import io.github.micheledg.openbuds.protocol.ListeningMode
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,7 +36,7 @@ class ModeShortcutTest {
             if (xml.eventType != XmlPullParser.START_TAG) continue
             when (xml.name) {
                 "intent" -> {
-                    assertEquals(app.packageName, app.getString(xml.getAttributeResourceValue(ns, "targetPackage", 0)))
+                    assertEquals(app.packageName, xml.getAttributeValue(ns, "targetPackage"))
                     assertEquals(ModeShortcutActivity::class.java.name, xml.getAttributeValue(ns, "targetClass"))
                 }
                 "extra" -> {
@@ -45,6 +46,14 @@ class ModeShortcutTest {
             }
         }
         assertEquals(ListeningMode.entries.map { it.name }.toSet(), modes.toSet())
+    }
+
+    /** Android starts nothing when the package is not written out, and the two files must not drift apart. */
+    @Test
+    fun theReleaseShortcutsAreTheSameForTheReleasePackage() {
+        fun shortcuts(source: String) = File("src/$source/res/xml/shortcuts.xml").readText().substringAfter("<shortcuts")
+        assertEquals(shortcuts("debug").replace("openbuds.debug\"", "openbuds\""), shortcuts("main"))
+        assertTrue("android:targetPackage=\"io.github.micheledg.openbuds\"" in shortcuts("main"))
     }
 
     @Test

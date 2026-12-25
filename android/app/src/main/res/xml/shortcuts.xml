@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Android does not resolve a string resource in targetPackage. src/debug has the same file for the debug package. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="noise_canceling"
@@ -6,7 +7,7 @@
         android:shortcutShortLabel="@string/mode_noise_canceling">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="@string/application_id"
+            android:targetPackage="io.github.micheledg.openbuds"
             android:targetClass="io.github.micheledg.openbuds.ui.ModeShortcutActivity">
             <extra android:name="mode" android:value="NoiseCanceling" />
         </intent>
@@ -17,7 +18,7 @@
         android:shortcutShortLabel="@string/mode_transparency">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="@string/application_id"
+            android:targetPackage="io.github.micheledg.openbuds"
             android:targetClass="io.github.micheledg.openbuds.ui.ModeShortcutActivity">
             <extra android:name="mode" android:value="Transparency" />
         </intent>
@@ -28,7 +29,7 @@
         android:shortcutShortLabel="@string/mode_off">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="@string/application_id"
+            android:targetPackage="io.github.micheledg.openbuds"
             android:targetClass="io.github.micheledg.openbuds.ui.ModeShortcutActivity">
             <extra android:name="mode" android:value="Normal" />
         </intent>

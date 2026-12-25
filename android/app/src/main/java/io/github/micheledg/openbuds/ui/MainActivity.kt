@@ -82,6 +82,12 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // The shade closed: the tile may have been added or removed there.
+        if (hasFocus) systemRevision++
+    }
+
     override fun onStart() {
         super.onStart()
         // The controls stay on this phone while the app is on screen, and go a moment after.

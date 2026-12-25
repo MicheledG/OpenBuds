@@ -44,11 +44,8 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            resValue("string", "application_id", "io.github.micheledg.openbuds.debug")
         }
         release {
-            // The app icon's shortcuts name the package in XML.
-            resValue("string", "application_id", "io.github.micheledg.openbuds")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -66,7 +63,6 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
-        resValues = true
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true

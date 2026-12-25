@@ -73,7 +73,10 @@ object Samples {
     /** The controls here, with the Devices list showing Give controls to a long name. */
     val withDevices = both.copy(devices = devices, otherDevice = "Someone's Very Long Laptop Name Pro Max")
 
-    val all = mapOf("both" to both, "left_low" to leftOnlyLow, "in_case_charging" to inCaseCharging, "disconnected" to disconnected)
+    val all = mapOf(
+        "both" to both, "left_low" to leftOnlyLow, "in_case_charging" to inCaseCharging, "disconnected" to disconnected,
+        "audio_only" to audioOnly, "handed_off" to handedOff, "devices" to withDevices,
+    )
 }
 
 @Composable
