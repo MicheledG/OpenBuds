@@ -30,6 +30,8 @@ public struct EarbudControls {
     public var controlsHere: Bool = false
     /// The user gave the controls to the other device and has not taken them back.
     public var handedOff: Bool = false
+    /// The status line while another device holds the controls, nil otherwise.
+    public var elsewhere: String?
     /// "Move controls here".
     public var takeControl: () -> Void = {}
     /// "Give controls to <device>".
@@ -262,13 +264,17 @@ public struct TouchControlsSettingsPane: View {
                 .disabled(!controls.canChange)
             } else {
                 Section {
-                    Text(L("Connect the earbuds to change their touch controls."))
-                        .font(PanelFont.row)
-                        .foregroundStyle(.secondary)
+                    if let elsewhere = controls.elsewhere {
+                        ElsewhereRow(status: elsewhere, takeControl: controls.takeControl)
+                    } else {
+                        Text(L("Connect the earbuds to change their touch controls."))
+                            .font(PanelFont.row)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }
-        .disabled(!controls.canChange)
+        .disabled(!controls.canChange && controls.elsewhere == nil)
     }
 
     private func options(including current: UInt8) -> [UInt8] {
@@ -284,6 +290,20 @@ public struct TouchControlsSettingsPane: View {
     }
 }
 
+/// Shown instead of what the earbuds report while another device holds the controls.
+struct ElsewhereRow: View {
+    let status: String
+    let takeControl: () -> Void
+
+    var body: some View {
+        LabeledContent {
+            Button(L("Move controls here"), action: takeControl)
+        } label: {
+            Text(status).font(PanelFont.row)
+        }
+    }
+}
+
 /// Remembered devices with connect/disconnect, and Find Earbuds.
 public struct DevicesSettingsPane: View {
     let controls: EarbudControls
@@ -294,7 +314,9 @@ public struct DevicesSettingsPane: View {
     public var body: some View {
         SettingsPane {
             Section {
-                if controls.devices.isEmpty {
+                if let elsewhere = controls.elsewhere {
+                    ElsewhereRow(status: elsewhere, takeControl: controls.takeControl)
+                } else if controls.devices.isEmpty {
                     Text(controls.canChange ? L("Reading the devices…") : L("Connect the earbuds to see their devices."))
                         .font(PanelFont.row)
                         .foregroundStyle(.secondary)

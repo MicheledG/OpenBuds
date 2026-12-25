@@ -25,6 +25,8 @@ public struct SettingsValues {
     public var autoInstallUpdates: Binding<Bool> = .constant(false)
     public var deviceName: String
     public var state: BudsState?
+    /// The status line while another device holds the controls, nil otherwise.
+    public var elsewhere: String?
     public var version: String
 
     public init(
@@ -124,7 +126,7 @@ public struct EarbudsSettingsPane<Extra: View>: View {
                     Text(firmware).foregroundStyle(.secondary)
                 } label: {
                     SettingsLabel(values.deviceName, symbol: "earbuds", color: .indigo,
-                                  detail: values.state == nil ? L("Not connected") : L("Connected"))
+                                  detail: values.elsewhere ?? (values.state == nil ? L("Not connected") : L("Connected")))
                 }
             }
 

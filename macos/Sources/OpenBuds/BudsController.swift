@@ -386,6 +386,12 @@ final class BudsController: NSObject, ObservableObject {
         Earbuds.pairedCandidates().first { $0.isConnected() && Earbuds.controlChannelID($0) != nil }
     }
 
+    /// The earbuds the app is using, else the ones it would use; nil when none is connected.
+    private func connectedDevice() -> IOBluetoothDevice? {
+        if let channelDevice, channelDevice.isConnected() { return channelDevice }
+        return linkedDevice() ?? Earbuds.pairedCandidates().first { $0.isConnected() }
+    }
+
     /// A mode picked in the menu.
     func userSetMode(_ mode: ListeningMode) {
         onUserModeChange?()
@@ -410,12 +416,18 @@ final class BudsController: NSObject, ObservableObject {
     /// Connects the Mac to the paired earbuds; the control channel opens from
     /// the connect notification.
     func connect() {
+        if linkedDevice() != nil {
+            takeControl()
+            return
+        }
         guard let device = Earbuds.pairedCandidates().first else {
             status = .noEarbuds
             return
         }
         if device.isConnected() {
-            takeControl()
+            // The Mac has not read this device's services yet: opening the channel reads them.
+            _ = session.userAction(at: Self.now)
+            open(device)
             return
         }
         status = .connecting
@@ -428,7 +440,7 @@ final class BudsController: NSObject, ObservableObject {
     /// which drops audio for a few seconds, then opens the control channel.
     /// It unsticks a channel that never finishes opening. Never automatic.
     func reconnectEarbuds() {
-        guard let device = Earbuds.pairedCandidates().first(where: { $0.isConnected() }) else {
+        guard let device = connectedDevice() else {
             connect()
             return
         }
@@ -569,7 +581,7 @@ final class BudsController: NSObject, ObservableObject {
     /// Closes this Mac's link to the earbuds, as the Bluetooth menu's
     /// Disconnect does. Another connected device keeps them.
     func disconnectThisMac() {
-        guard let device = Earbuds.pairedCandidates().first(where: { $0.isConnected() }) else { return }
+        guard let device = connectedDevice() else { return }
         stopFinding()
         connection?.close()
         stopChannelWork()
@@ -1067,6 +1079,14 @@ final class BudsController: NSObject, ObservableObject {
 
     @objc private func deviceDisconnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         notification.unregister()
+        // Another soundcore device left; the earbuds in use are still here.
+        if let channelDevice, channelDevice.addressString != device.addressString, channelDevice.isConnected() { return }
         linkEnded()
+        // Another supported pair may still be connected here.
+        if let other = linkedDevice(), other.addressString != device.addressString {
+            status = .connected
+            watchDisconnect(other)
+            apply(session.linkUp(at: Self.now))
+        }
     }
 }

@@ -16,6 +16,12 @@ struct OpenBudsApp: App {
         // The panel and the Settings window are AppKit-managed (see
         // MenuBarController); an app needs at least one scene.
         Settings { EmptyView() }
+            .commands {
+                CommandGroup(replacing: .appSettings) {
+                    Button(L("Settings…")) { menuBar.showSettings() }
+                        .keyboardShortcut(",")
+                }
+            }
     }
 }
 
@@ -209,7 +215,10 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
                 button.image = NSImage(systemSymbolName: presence.symbolName, accessibilityDescription: description)
                 self.syncButton()
             }
-            if button.toolTip != description { button.toolTip = description }
+            if button.toolTip != description {
+                button.toolTip = description
+                button.setAccessibilityLabel(description)
+            }
             // The call monitor only looks at the earbuds' address while they play
             // here, wherever their controls are.
             let audioKey = self.controller.audioLinkUp ? self.controller.deviceAddress : nil
@@ -435,7 +444,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         Task { @MainActor in
             let (latest, update) = await self.fetchReleases()
             UserDefaults.standard.set(Date(), forKey: Defaults.lastUpdateCheck)
-            self.showUpdateResult(current: self.currentVersion, latest: latest, update: update)
+            Self.outsideMainQueue { self.showUpdateResult(current: self.currentVersion, latest: latest, update: update) }
         }
     }
 
@@ -464,14 +473,24 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             updating = false
             Log.control.notice("update to \(update.version, privacy: .public) failed: \(String(describing: error), privacy: .public)")
             guard !quietly else { return }
-            let alert = NSAlert()
-            alert.messageText = L("OpenBuds could not update")
-            alert.informativeText = (error as? SelfUpdateError)?.message ?? error.localizedDescription
-            alert.addButton(withTitle: L("Open Releases Page"))
-            alert.addButton(withTitle: L("Cancel"))
-            NSApp.activate()
-            if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(UpdateCheck.releasesPage) }
+            let reason = (error as? SelfUpdateError)?.message ?? error.localizedDescription
+            Self.outsideMainQueue {
+                let alert = NSAlert()
+                alert.messageText = L("OpenBuds could not update")
+                alert.informativeText = reason
+                alert.addButton(withTitle: L("Open Releases Page"))
+                alert.addButton(withTitle: L("Cancel"))
+                NSApp.activate()
+                if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(UpdateCheck.releasesPage) }
+            }
         }
+    }
+
+    /// Runs `work`, which shows an alert, from the run loop itself. From a task or
+    /// a dispatched block the open alert would hold the main queue: call
+    /// detection, the hand-over of the controls and the menu bar item would all stop.
+    private static func outsideMainQueue(_ work: @escaping @MainActor () -> Void) {
+        RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { work() } }
     }
 
     /// Relaunch into the bundle now on disk, keeping the panel open if it was;
@@ -518,7 +537,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     // MARK: Settings
 
-    private func showSettings() {
+    func showSettings() {
         closePanel()
         if settingsWindow == nil {
             let check: () -> Void = { [weak self] in self?.checkForUpdates() }
@@ -625,8 +644,9 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
                CallMonitor.mediaIsPlaying() == true {
                 MediaKeys.playPause()
                 pausedMedia = true
-                // If the media did not stop, the key went elsewhere: do not resume later.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                // If the media did not stop, the key went elsewhere: do not resume later. Some
+                // apps keep their audio output open for a few seconds after a pause.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
                     MainActor.assumeIsolated {
                         if CallMonitor.mediaIsPlaying() == true { self?.pausedMedia = false }
                     }
@@ -650,7 +670,8 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             }
             if pausedMedia {
                 pausedMedia = false
-                if CallMonitor.mediaIsPlaying() != true { MediaKeys.playPause() }
+                // The earbuds left but the call goes on: the music would play over it.
+                if CallMonitor.mediaIsPlaying() != true, !CallMonitor.someProcessRecords() { MediaKeys.playPause() }
             }
         }
     }
@@ -800,6 +821,7 @@ struct SettingsHost<Pane: View>: View {
             version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
         )
         values.autoInstallUpdates = $autoInstallUpdates
+        if controller.status == .audioOnly { values.elsewhere = controller.panelModel.statusText }
         return values
     }
 }
@@ -833,6 +855,7 @@ struct EarbudControlsHost<Pane: View>: View {
             stopFinding: { controller.stopFinding() }
         )
         controls.controlsHere = controller.controlsHere
+        if controller.status == .audioOnly { controls.elsewhere = controller.panelModel.statusText }
         controls.handedOff = controller.session.handedOff
         controls.takeControl = { controller.takeControl() }
         controls.giveControl = { controller.giveControl() }
