@@ -39,6 +39,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     let controller = BudsController()
     private var statusItem: NSStatusItem!
     private var panel: MenuPanel!
+    private var showPanelAtLaunch = false
     private var settingsWindow: NSWindow?
     private var observers: Set<AnyCancellable> = []
     private var outsideClickMonitor: Any?
@@ -184,7 +185,8 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             self.relaunchSoon()
         }
         bundleWatcher.start()
-        if UserDefaults.standard.bool(forKey: Defaults.reopenPanel) {
+        if showPanelAtLaunch || UserDefaults.standard.bool(forKey: Defaults.reopenPanel) {
+            showPanelAtLaunch = false
             UserDefaults.standard.removeObject(forKey: Defaults.reopenPanel)
             DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.showPanel() } }
         }
@@ -335,7 +337,13 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             case .nextMode: controller.userNextMode()
             case .level(let level): controller.userSetNoiseCanceling(level: level)
             case .connect: controller.connect()
-            case .panel: if !panel.isVisible { showPanel() }
+            case .panel:
+                // A link that launches the app arrives before the menu bar item exists.
+                if panel == nil {
+                    showPanelAtLaunch = true
+                } else if !panel.isVisible {
+                    showPanel()
+                }
             }
         }
     }
