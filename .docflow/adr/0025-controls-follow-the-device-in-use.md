@@ -47,6 +47,7 @@ it.
 | A screen is open (macOS: the panel, or the Settings window while the app is in front; Android: the app, the quick view, the connect sheet, the open shade) | while open, then 5 s | while open |
 | A user action (a control, the tile, a widget, a notification button, Take control here) | 5 s | 12 s |
 | The earbuds' audio link comes up here | 5 s | 25 s |
+| Android: the overall battery level the system reports changes, so that low battery alerts and the notification keep up | 5 s | 25 s |
 | A call or recording starts or ends (Transparency during calls on) | 12 s | 20 s |
 | Playback that lasted at least 5 s stops with both buds out of the case (Resume playback on) | 10 s | 4 s |
 | A bud left the ear around that pause | 45 s from then | — (already held) |

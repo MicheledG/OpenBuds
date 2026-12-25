@@ -19,6 +19,7 @@ go. The rules are in `ControlSession` (macOS
 | User action | a control, Take control here, Move controls here, Refresh, Connect | the same in the app, the tile, a widget, a notification button (Disconnect there gives the controls away) | 5 s | 12 s |
 | Audio link up | the earbuds connect to the Mac | A2DP or hands-free profile up | 5 s | 25 s |
 | Call starts or ends (Transparency during calls on) | the microphone opens or closes, before the debounce | call mode or a recording | 12 s | 20 s |
+| Battery moved | — | Android's overall Bluetooth level changes while the channel is not here | 5 s | 25 s |
 | Playback stops (Resume playback on) | after 5 s or more of audio to the earbuds, both buds out | after 5 s or more of media, both buds out | 10 s | 4 s |
 | A bud left the ear | the pause armed the resume rule | the same | 45 s | — |
 

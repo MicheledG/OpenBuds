@@ -119,6 +119,8 @@ object BudsController {
     private var pausedAt: Long? = null
     /** The last state read while the earbuds are connected, also when the screens no longer show it. */
     private var lastRead: BudsState? = null
+    /** The overall level Android last reported. */
+    private var audioLevel: Int? = null
     private var playingSince: Long? = null
     private var heldForResume: Long? = null
     private var otherDeviceName: String? = null
@@ -352,10 +354,21 @@ object BudsController {
     private fun linkedTo(linked: BluetoothDevice) {
         if (device != null) return
         device = linked
-        AudioLink.watchBattery(app, matches = Earbuds::looksSupported) { _, level -> BudsRepository.setAudioBattery(level) }
+        AudioLink.watchBattery(app, matches = Earbuds::looksSupported) { _, level -> audioBatteryChanged(level) }
         if (BudsRepository.snapshot.value.status == LinkStatus.Disconnected) BudsRepository.setStatus(LinkStatus.Connected)
         watchCalls(AppSettings.settings.value.transparencyDuringCalls)
         watchPlayback(AppSettings.settings.value.resumeFromCase)
+    }
+
+    /**
+     * Android's own overall level moved. While the controls are not here nothing else tells that a
+     * bud ran low, so the batteries are read once, as when the link comes up. No polling.
+     */
+    private fun audioBatteryChanged(level: Int?) {
+        val before = audioLevel
+        audioLevel = level
+        BudsRepository.setAudioBattery(level)
+        if (level != null && before != null && level != before && connection == null && canHost) apply(session.linkUp(now()))
     }
 
     private fun scheduleTick() {
@@ -624,6 +637,7 @@ object BudsController {
         watchPlayback(false)
         pausedAt = null
         lastRead = null
+        audioLevel = null
         if (BudsRepository.snapshot.value.status != LinkStatus.Failed) BudsRepository.setStatus(LinkStatus.Disconnected)
         device = null
         publishControl()

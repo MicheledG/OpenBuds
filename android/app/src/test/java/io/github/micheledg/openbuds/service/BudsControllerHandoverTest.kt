@@ -427,6 +427,34 @@ class BudsControllerHandoverTest {
         assertFalse(BudsController.isOpen)
     }
 
+    // 7. The battery while the controls are not here.
+
+    @Test
+    fun aChangedBatteryLevelIsReadOnceAndTheChannelIsLetGo() {
+        fieldModes()
+        BudsController.linkUp(app)
+        advanceUntil(3_000, "the read after the link came up") { BudsController.isOpen }
+        earbudsReportTheirState()
+        advanceUntil(8_000, "the release") { !BudsController.isOpen }
+        val before = attempts
+        androidReportsBattery(70)
+        advance(2_000)
+        assertEquals("the first level is not a change", before, attempts)
+        androidReportsBattery(60)
+        advanceUntil(3_000, "the read") { BudsController.isOpen }
+        earbudsReportTheirState()
+        advanceUntil(8_000, "the release") { !BudsController.isOpen }
+        androidReportsBattery(60)
+        advance(10_000)
+        assertEquals(before + 1, attempts)
+    }
+
+    private fun androidReportsBattery(level: Int) {
+        val report = BudsController.javaClass.getDeclaredMethod("audioBatteryChanged", Int::class.javaObjectType)
+        report.isAccessible = true
+        report.invoke(BudsController, level)
+    }
+
     private companion object {
         const val STEP_MS = 100L
     }
