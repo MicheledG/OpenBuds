@@ -28,7 +28,7 @@
 "Updated %@" = "Aggiornato alle %@";
 "Last known, updated %@" = "Ultimo dato noto, delle %@";
 "Taking control…" = "Recupero dei controlli…";
-"The controls move here as soon as that device stops using them." = "I comandi passano qui appena quel dispositivo smette di usarli.";
+"The controls move here as soon as that device stops using them." = "I controlli passano qui appena quel dispositivo smette di usarli.";
 "Pair the earbuds in Bluetooth settings first." = "Prima accoppia gli auricolari nelle impostazioni Bluetooth.";
 "Open the case near this Mac, or press Connect." = "Apri la custodia vicino al Mac o premi Connetti.";
 "Read the earbuds' state again" = "Rileggi lo stato degli auricolari";

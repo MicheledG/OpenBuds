@@ -50,6 +50,14 @@ jobs:
           xcodebuild -version
       - name: Unit tests
         run: swift test
+        env:
+          OPENBUDS_SNAPSHOT_DIR: ${{ github.workspace }}/macos/build/snapshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: openbuds-macos-screenshots
+          path: macos/build/snapshots/*.png
+          retention-days: 14
       - name: App bundle
         run: scripts/build-app.sh --version 0.0.0
       - name: Zip
