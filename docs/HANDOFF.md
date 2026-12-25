@@ -7,7 +7,7 @@ release, where the secrets live (by name only), what is still open and
 how to test on a phone. It is a builder document, like `AGENTS.md`; it is
 not user documentation. This file is the only copy; keep it current here.
 
-Last refreshed: 2026-12-25 (macOS 0.10.2, Android 0.16.0).
+Last refreshed: 2026-12-25 (macOS 0.11.0, Android 0.17.0).
 
 ---
 
@@ -21,12 +21,12 @@ read `AGENTS.md`, `.docflow/CONVENTIONS.md`, `.docflow/plan/README.md`,
 
 | | |
 |---|---|
-| macOS app | **0.10.2** (tag `macos-v0.10.2`), Homebrew cask `micheledg/tap/openbuds` |
-| Android app | **0.16.0** (tag `android-v0.16.0`, latest GitHub release), `minSdk 31`, `targetSdk 36` |
+| macOS app | **0.11.0** (tag `macos-v0.11.0`), Homebrew cask `micheledg/tap/openbuds` |
+| Android app | **0.17.0** (tag `android-v0.17.0`), `minSdk 31`, `targetSdk 36` |
 | Verified earbuds | soundcore Liberty Buds 2 (D1206) only; other models read-only |
-| In progress | Controls follow the device in use: pull request #51, plan 0026, ADR 0025. Not released |
-| ADRs | `.docflow/INDEX.md`: 0001 Implemented, 0016 Superseded, 0024 and 0025 Proposed, the rest Accepted |
-| Waiting on the owner | Field checks on the Pixel and the Mac (section 8); acceptance of ADRs 0024 and 0025 |
+| In progress | nothing |
+| ADRs | `.docflow/INDEX.md`: 0001 Implemented, 0016 Superseded, 0024 to 0027 Proposed, the rest Accepted |
+| Waiting on the owner | Field checks on the Pixel and the Mac (section 8); acceptance of ADRs 0024 to 0027 |
 
 ## 1. What OpenBuds is
 
@@ -38,13 +38,16 @@ the fastest place on each platform.
 - **macOS** (14+, SwiftUI + IOBluetooth): a menu bar item whose icon shows
   where the earbuds are (case, left, right, both out), a system-style panel
   (Liquid Glass on macOS 26) with batteries, listening mode and level, and a
-  Settings window (open at login, microphone behaviour, model and firmware).
+  Settings window (open at login, microphone behaviour, model and firmware);
+  `openbuds://` links for Shortcuts, Raycast and scripts; English and
+  Italian, following the Mac's language.
   Installed with Homebrew (`brew install --cask openbuds` from the
   `micheledg/tap` tap) or from a release zip.
 - **Android** (12+, Kotlin, Jetpack Compose, Material 3 Expressive): app
   screen, connect sheet that slides up when the earbuds connect, Quick
   Settings tile (tap cycles modes, long press opens a quick view), small and
-  medium Glance widgets, a Live Update while the case charges or the
+  medium Glance widgets, the listening modes on the app icon's long press, two
+  columns on wide screens, a Live Update while the case charges or the
   battery is low, background presence through the Companion Device Manager
   (Android 13+, no permanent notification), Italian and English with a
   per-app language. Installed from the signed APK on GitHub Releases.
@@ -254,18 +257,18 @@ Actions secrets, which nobody can read back.
 
 | Platform | Latest | Highlights |
 |---|---|---|
-| macOS | 0.10.2 | up to 0.6.0 menu panel, call handling, resume from the case, earbud settings, equalizer, audio-only state; 0.7.0–0.9.0 control hand-over between devices; 0.10.0 updates itself; 0.10.1 Homebrew upgrades no longer revert; 0.10.2 noise cancelling level only in noise cancelling, fewer words |
-| Android | 0.16.0 | up to 0.10.0 tile, widgets, notification, connect sheet, earbud settings, control hand-over; 0.11.0 in-app updates; 0.12.0–0.13.0 tile reads on shade open, quick view; 0.14.0 one card for earbuds and batteries, fewer words; 0.15.0 Italian, short model names, controller race fixes, no crash on Android 12; 0.16.0 plain permission request, widget previews, calmer update card |
+| macOS | 0.11.0 | up to 0.6.0 menu panel, call handling, resume from the case, earbud settings, equalizer, audio-only state; 0.7.0–0.9.0 control hand-over between devices; 0.10.0 updates itself; 0.10.1 Homebrew upgrades no longer revert; 0.10.2 noise cancelling level only in noise cancelling, fewer words; 0.11.0 controls follow the device in use, links, modes in the right-click menu, Italian |
+| Android | 0.17.0 | up to 0.10.0 tile, widgets, notification, connect sheet, earbud settings, control hand-over; 0.11.0 in-app updates; 0.12.0–0.13.0 tile reads on shade open, quick view; 0.14.0 one card for earbuds and batteries, fewer words; 0.15.0 Italian, short model names, controller race fixes, no crash on Android 12; 0.16.0 plain permission request, widget previews, calmer update card; 0.17.0 controls follow the device in use, modes from the app icon, tile and widgets offered in Settings, wide screens |
 
 ## 8. Open items and next steps
 
 `ls .docflow/plan/todo/` is authoritative. Field checks can only be run by
 the owner on real hardware; never mark one done without the owner's report.
 
-1. **0026 Controls follow the device in use** (pull request #51). The
-   released apps still keep the controls while audio plays or a call runs,
-   and a refused device tries only once.
-2. **0016 Field check: control hand-over**, on builds that include 0026.
+1. **0016 Field check: control hand-over**, on Android 0.17.0 and macOS
+   0.11.0. Both devices must be updated: an older version keeps the controls
+   while audio plays or a call runs.
+2. **0028 Field check: language, icon shortcuts and Mac links.**
 3. **0023 Field check: tile and quick view** (Pixel). Answers the open
    question in ADR 0021.
 4. **0003** Android field checks, **0020** one-click updates, **0009**,
@@ -275,20 +278,14 @@ the owner on real hardware; never mark one done without the owner's report.
    custom equalizer write get turned on.
 5. **0004** A day of battery measurement on the Pixel (target under 1 % per
    day, `docs/design/android-power.md`).
-6. **0024** and **0025** (UI sweep; Italian and controller races) shipped in
-   releases but their items are still in `todo/`. The second still needs a
-   phone check: the per-app language reaches the tile, widgets and
-   notifications, and the earbuds stop beeping when the controls are
-   released during Find earbuds.
 
 Later: **0001** and **0002** wait for the owner's sign-off; **0005** needs
 owners of other soundcore models; ADRs move to `Implemented` when their field
 check passes. Android developer verification (section 10) may need the
 package name registered.
 
-Ideas not yet decided (would need an ADR first): macOS widgets and
-Shortcuts actions, global keyboard shortcuts, multipoint on/off, LDAC,
-forgetting a device, wind reduction, transparency levels.
+Ideas, ranked by value and by what each waits for:
+`docs/research/next-features.md`.
 
 ## 9. Decisions (ADRs)
 
@@ -321,6 +318,8 @@ forgetting a device, wind reduction, transparency levels.
 | 0023 | The quick view looks like a system layer | Accepted |
 | 0024 | Italian translation and per-app language on Android | Proposed |
 | 0025 | Controls follow the device in use (replaces 0019 once accepted) | Proposed |
+| 0026 | Links that control the Mac app | Proposed |
+| 0027 | Italian on the Mac | Proposed |
 
 ## 10. Known limitations
 
@@ -350,9 +349,8 @@ named):
   foreground service with a minimised notification, and the connect sheet
   cannot appear from the background (`docs/design/android.md`).
 - **No signal when the controls come free.** The earbuds send nothing to a
-  device that does not hold the control channel. The released apps retry
-  only on the next trigger (ADR 0019); pull request #51 makes a waiting
-  screen retry (ADR 0025).
+  device that does not hold the control channel. The apps let go when
+  their own use ends, and a waiting screen asks again (ADR 0025).
 - **Android 12** has no background presence.
 - **Developer verification.** From 2026-09-30 certified devices in some
   countries install only apps whose package name is registered; Google
