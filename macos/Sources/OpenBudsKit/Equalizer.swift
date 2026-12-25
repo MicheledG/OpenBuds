@@ -42,13 +42,15 @@ public enum Equalizer {
     public static let customPosition: UInt16 = 0xFEFE
 
     /// The vendor app's list for the D1206, in its order.
-    public static let presets: [EqualizerPreset] = [
-        EqualizerPreset(id: 0, title: "Soundcore Signature", filters: [.init(2, 1.5, 7500, 0.7), .init(1, 3.0, 30, 0.3), .init(1, 1.0, 50, 1.0)]),
-        EqualizerPreset(id: 1, title: "Clear Vocals", filters: [.init(0, -0.9, 374, 0.7), .init(1, 2.4, 607, 0.3), .init(2, 3.0, 7024, 0.7), .init(1, 5.0, 3200, 0.7)]),
-        EqualizerPreset(id: 2, title: "Powerful Bass", filters: [.init(1, 6.0, 80, 0.5), .init(1, 2.0, 200, 2.5), .init(1, -1.5, 522, 1.3), .init(1, 1.5, 3900, 0.5)]),
-        EqualizerPreset(id: 3, title: "Soothing Calm", filters: [.init(1, 3.0, 75, 0.7), .init(1, 4.0, 197, 2.5), .init(1, -5.0, 3040, 1.3), .init(2, 1.0, 5600, 0.7)]),
-        EqualizerPreset(id: 4, title: "Balanced", filters: [.init(2, 1.0, 7800, 1.5), .init(1, 2.0, 60, 0.5), .init(1, 3.5, 372, 1.0), .init(1, 3.0, 4497, 1.5)]),
-    ]
+    public static var presets: [EqualizerPreset] {
+        [
+            EqualizerPreset(id: 0, title: "Soundcore Signature", filters: [.init(2, 1.5, 7500, 0.7), .init(1, 3.0, 30, 0.3), .init(1, 1.0, 50, 1.0)]),
+            EqualizerPreset(id: 1, title: L("Clear Vocals"), filters: [.init(0, -0.9, 374, 0.7), .init(1, 2.4, 607, 0.3), .init(2, 3.0, 7024, 0.7), .init(1, 5.0, 3200, 0.7)]),
+            EqualizerPreset(id: 2, title: L("Powerful Bass"), filters: [.init(1, 6.0, 80, 0.5), .init(1, 2.0, 200, 2.5), .init(1, -1.5, 522, 1.3), .init(1, 1.5, 3900, 0.5)]),
+            EqualizerPreset(id: 3, title: L("Soothing Calm"), filters: [.init(1, 3.0, 75, 0.7), .init(1, 4.0, 197, 2.5), .init(1, -5.0, 3040, 1.3), .init(2, 1.0, 5600, 0.7)]),
+            EqualizerPreset(id: 4, title: L("Balanced"), filters: [.init(2, 1.0, 7800, 1.5), .init(1, 2.0, 60, 0.5), .init(1, 3.5, 372, 1.0), .init(1, 3.0, 4497, 1.5)]),
+        ]
+    }
 
     public static func preset(id: UInt16) -> EqualizerPreset? { presets.first { $0.id == id } }
 

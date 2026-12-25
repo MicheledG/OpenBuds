@@ -90,13 +90,18 @@ public struct PanelModel: Equatable {
 
     public var statusText: String {
         switch connection {
-        case .noEarbuds: return "Not paired with this Mac"
-        case .disconnected: return "Not connected"
-        case .connecting: return "Connecting…"
-        case .failed: return "Could not connect"
-        case .audioOnly(let holder, _, _): return "Connected · controls on \(holder ?? "another device")"
+        case .noEarbuds: return L("Not paired with this Mac")
+        case .disconnected: return L("Not connected")
+        case .connecting: return L("Connecting…")
+        case .failed: return L("Could not connect")
+        case .audioOnly(let holder, _, _):
+            guard let holder else { return L("Connected · controls on another device") }
+            return L("Connected · controls on %@", holder)
         case .connected:
-            if let other = handedOffTo { return "Connected · controls given to \(other ?? "the other device")" }
+            if let other = handedOffTo {
+                guard let other else { return L("Connected · controls given to the other device") }
+                return L("Connected · controls given to %@", other)
+            }
             return presence.summary
         }
     }
@@ -128,9 +133,9 @@ public struct PanelActions {
 extension ListeningMode {
     public var title: String {
         switch self {
-        case .noiseCanceling: return "Noise Cancellation"
-        case .transparency: return "Transparency"
-        case .normal: return "Off"
+        case .noiseCanceling: return L("Noise Cancellation")
+        case .transparency: return L("Transparency")
+        case .normal: return L("Off")
         }
     }
 

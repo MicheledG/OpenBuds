@@ -30,7 +30,7 @@ public struct SettingsValues {
     public init(
         launchAtLogin: Binding<Bool>, launchAtLoginError: String? = nil,
         transparencyDuringCalls: Binding<Bool>, pauseMediaDuringCalls: Binding<Bool>, resumeFromCase: Binding<Bool>,
-        canPressMediaKeys: Bool, permissionName: String = "Accessibility", allowMediaKeys: @escaping () -> Void = {}, checkForUpdates: @escaping () -> Void = {},
+        canPressMediaKeys: Bool, permissionName: String = L("Accessibility"), allowMediaKeys: @escaping () -> Void = {}, checkForUpdates: @escaping () -> Void = {},
         deviceName: String, state: BudsState?, version: String
     ) {
         self.launchAtLogin = launchAtLogin
@@ -55,7 +55,7 @@ public struct SettingsValues {
 /// The text that explains the missing media key permission, in the panel and Settings.
 public enum PermissionCopy {
     public static func detail(_ name: String) -> String {
-        "Turn it on in Privacy & Security › \(name) to pause and resume media."
+        L("Turn it on in Privacy & Security › %@ to pause and resume media.", name)
     }
 }
 
@@ -75,7 +75,7 @@ public struct GeneralSettingsPane: View {
         SettingsPane {
             Section {
                 Toggle(isOn: values.launchAtLogin) {
-                    SettingsLabel("Open at Login", symbol: "power", color: .gray)
+                    SettingsLabel(L("Open at Login"), symbol: "power", color: .gray)
                 }
                 if let error = values.launchAtLoginError {
                     Text(error).font(PanelFont.secondary).foregroundStyle(.red)
@@ -83,14 +83,14 @@ public struct GeneralSettingsPane: View {
             }
             Section {
                 LabeledContent {
-                    Button("Check for Updates…", action: values.checkForUpdates)
+                    Button(L("Check for Updates…"), action: values.checkForUpdates)
                 } label: {
-                    SettingsLabel("Version \(values.version)", symbol: "arrow.down.circle", color: .blue,
-                                  detail: "OpenBuds reopens after updating.")
+                    SettingsLabel(L("Version %@", values.version), symbol: "arrow.down.circle", color: .blue,
+                                  detail: L("OpenBuds reopens after updating."))
                 }
                 Toggle(isOn: values.autoInstallUpdates) {
-                    SettingsLabel("Install Updates Automatically", symbol: "arrow.triangle.2.circlepath", color: .green,
-                                  detail: "Never during a call.")
+                    SettingsLabel(L("Install Updates Automatically"), symbol: "arrow.triangle.2.circlepath", color: .green,
+                                  detail: L("Never during a call."))
                 }
             }
         }
@@ -112,9 +112,9 @@ public struct EarbudsSettingsPane<Extra: View>: View {
             if values.needsMediaKeys {
                 Section {
                     LabeledContent {
-                        Button("Open Settings…", action: values.allowMediaKeys)
+                        Button(L("Open Settings…"), action: values.allowMediaKeys)
                     } label: {
-                        SettingsLabel("Permission Needed", symbol: "exclamationmark.triangle.fill", color: .orange,
+                        SettingsLabel(L("Permission Needed"), symbol: "exclamationmark.triangle.fill", color: .orange,
                                       detail: PermissionCopy.detail(values.permissionName))
                     }
                 }
@@ -124,29 +124,29 @@ public struct EarbudsSettingsPane<Extra: View>: View {
                     Text(firmware).foregroundStyle(.secondary)
                 } label: {
                     SettingsLabel(values.deviceName, symbol: "earbuds", color: .indigo,
-                                  detail: values.state == nil ? "Not connected" : "Connected")
+                                  detail: values.state == nil ? L("Not connected") : L("Connected"))
                 }
             }
 
             Section {
                 Toggle(isOn: values.transparencyDuringCalls) {
-                    SettingsLabel("Switch to Transparency", symbol: "person.wave.2.fill", color: .blue,
-                                  detail: "The previous mode comes back afterwards.")
+                    SettingsLabel(L("Switch to Transparency"), symbol: "person.wave.2.fill", color: .blue,
+                                  detail: L("The previous mode comes back afterwards."))
                 }
                 Toggle(isOn: values.pauseMediaDuringCalls) {
-                    SettingsLabel("Pause Media", symbol: "pause.fill", color: .orange)
+                    SettingsLabel(L("Pause Media"), symbol: "pause.fill", color: .orange)
                 }
             } header: {
-                Text("When the Microphone Is in Use")
+                Text(L("When the Microphone Is in Use"))
             }
 
             Section {
                 Toggle(isOn: values.resumeFromCase) {
-                    SettingsLabel("Resume Playback", symbol: "play.fill", color: .green,
-                                  detail: "Only if taking it out had paused it.")
+                    SettingsLabel(L("Resume Playback"), symbol: "play.fill", color: .green,
+                                  detail: L("Only if taking it out had paused it."))
                 }
             } header: {
-                Text("When You Put a Bud in the Case")
+                Text(L("When You Put a Bud in the Case"))
             }
 
             extra
@@ -156,7 +156,7 @@ public struct EarbudsSettingsPane<Extra: View>: View {
     private var firmware: String {
         guard let state = values.state else { return "—" }
         let left = state.leftFirmware ?? "—", right = state.rightFirmware ?? "—"
-        return left == right ? "Firmware \(left)" : "Firmware \(left) / \(right)"
+        return left == right ? L("Firmware %@", left) : L("Firmware %@ / %@", left, right)
     }
 }
 
@@ -173,15 +173,15 @@ public struct AboutSettingsPane: View {
                     Text(values.version).foregroundStyle(.secondary)
                 } label: {
                     SettingsLabel("OpenBuds", symbol: "info", color: .gray,
-                                  detail: "Free software under the GPL-3.0-or-later.")
+                                  detail: L("Free software under the GPL-3.0-or-later."))
                 }
                 LabeledContent {
                     Link("GitHub", destination: URL(string: "https://github.com/MicheledG/OpenBuds")!)
                 } label: {
-                    SettingsLabel("Source Code and Help", symbol: "chevron.left.forwardslash.chevron.right", color: .gray)
+                    SettingsLabel(L("Source Code and Help"), symbol: "chevron.left.forwardslash.chevron.right", color: .gray)
                 }
             } footer: {
-                Text("OpenBuds is not affiliated with the earbuds' manufacturer.")
+                Text(L("OpenBuds is not affiliated with the earbuds' manufacturer."))
                     .font(PanelFont.secondary)
                     .foregroundStyle(.secondary)
             }

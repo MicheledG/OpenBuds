@@ -51,20 +51,20 @@ public struct PanelView: View {
                 PanelDivider()
                 if let target = model.switchTarget {
                     MenuRow(action: actions.switchAudio) {
-                        Label("Switch Audio to \(target.isEmpty ? "Other Device" : target)", systemImage: "arrow.left.arrow.right")
+                        Label(target.isEmpty ? L("Switch Audio to Other Device") : L("Switch Audio to %@", target), systemImage: "arrow.left.arrow.right")
                     }
                 }
                 MenuRow(action: actions.disconnect) {
-                    Text("Disconnect")
+                    Text(L("Disconnect"))
                 }
             }
             PanelDivider()
             MenuRow(action: actions.openSettings) {
-                Text("OpenBuds Settings…")
+                Text(L("OpenBuds Settings…"))
             }
             MenuRow(action: actions.quit) {
                 HStack {
-                    Text("Quit OpenBuds")
+                    Text(L("Quit OpenBuds"))
                     Spacer()
                     Text("⌘Q").foregroundStyle(.secondary)
                 }
@@ -94,7 +94,7 @@ public struct PanelView: View {
                 }
                 // Under the text: beside it, the button squeezed it to a few words per line.
                 if case .noEarbuds = model.connection {
-                    Button("Bluetooth…", action: actions.openBluetoothSettings)
+                    Button(L("Bluetooth…"), action: actions.openBluetoothSettings)
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .buttonBorderShape(.capsule)
@@ -113,17 +113,17 @@ public struct PanelView: View {
         switch model.connection {
         case .connected:
             if model.handedOffTo != nil {
-                return "It takes them when OpenBuds is opened or used there. Values below are the last ones read."
+                return L("It takes them when OpenBuds is opened or used there. Values below are the last ones read.")
             }
-            guard let date = model.lastUpdate else { return "Reading…" }
+            guard let date = model.lastUpdate else { return L("Reading…") }
             let time = date.formatted(date: .omitted, time: .shortened)
             // Not held here (yet): say the values are the last ones read.
-            return model.controlsHere ? "Updated \(time)" : "Last known, updated \(time)"
+            return model.controlsHere ? L("Updated %@", time) : L("Last known, updated %@", time)
         case .failed(let message): return message
         case .audioOnly(_, let taking, _):
-            return taking ? "Taking control…" : "The controls move here as soon as that device stops using them."
-        case .noEarbuds: return "Pair the earbuds in Bluetooth settings first."
-        case .disconnected: return "Open the case near this Mac, or press Connect."
+            return taking ? L("Taking control…") : L("The controls move here as soon as that device stops using them.")
+        case .noEarbuds: return L("Pair the earbuds in Bluetooth settings first.")
+        case .disconnected: return L("Open the case near this Mac, or press Connect.")
         case .connecting: return nil
         }
     }
@@ -143,12 +143,12 @@ public struct PanelView: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .disabled(model.isRefreshing)
-            .help("Read the earbuds' state again")
-            .accessibilityLabel("Refresh")
+            .help(L("Read the earbuds' state again"))
+            .accessibilityLabel(L("Refresh"))
         case .failed, .audioOnly:
             EmptyView()
         case .disconnected:
-            Button("Connect", action: actions.connect)
+            Button(L("Connect"), action: actions.connect)
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .buttonBorderShape(.capsule)
@@ -166,16 +166,16 @@ public struct PanelView: View {
         VStack(alignment: .leading, spacing: 6) {
             switch model.connection {
             case .audioOnly(_, let taking, _):
-                Button("Take control here", action: actions.takeControl)
+                Button(L("Take control here"), action: actions.takeControl)
                     .disabled(taking)
-                    .help("Move the earbuds' controls to this Mac. Audio keeps playing.")
+                    .help(L("Move the earbuds' controls to this Mac. Audio keeps playing."))
                 if model.showsTroubleshooting { troubleshooting }
             case .connected:
-                Button("Move controls here", action: actions.takeControl)
-                    .help("Take the earbuds' controls back to this Mac. Audio keeps playing.")
+                Button(L("Move controls here"), action: actions.takeControl)
+                    .help(L("Take the earbuds' controls back to this Mac. Audio keeps playing."))
             default:
-                Button("Try again", action: actions.connect)
-                    .help("Connect to the earbuds' controls again.")
+                Button(L("Try again"), action: actions.connect)
+                    .help(L("Connect to the earbuds' controls again."))
             }
         }
         .buttonStyle(.bordered)
@@ -189,13 +189,13 @@ public struct PanelView: View {
 
     /// Folded away: one plain sentence and the link reset, for a stuck link only.
     private var troubleshooting: some View {
-        DisclosureGroup("Troubleshooting") {
+        DisclosureGroup(L("Troubleshooting")) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Resets the Bluetooth connection when the controls are stuck. Audio stops for a few seconds.")
+                Text(L("Resets the Bluetooth connection when the controls are stuck. Audio stops for a few seconds."))
                     .font(PanelFont.secondary)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Reconnect earbuds", action: actions.reconnectEarbuds)
+                Button(L("Reconnect earbuds"), action: actions.reconnectEarbuds)
             }
             .padding(.top, 4)
         }
@@ -207,10 +207,10 @@ public struct PanelView: View {
 
     private func batterySection(_ state: BudsState) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            SectionHeader("Battery")
-            batteryRow("Left", symbol: "earbud.left", battery: state.left, missing: "In case")
-            batteryRow("Right", symbol: "earbud.right", battery: state.right, missing: "In case")
-            batteryRow("Case", symbol: "earbuds.case", battery: state.caseBattery, missing: "—")
+            SectionHeader(L("Battery"))
+            batteryRow(L("Left"), symbol: "earbud.left", battery: state.left, missing: L("In case"))
+            batteryRow(L("Right"), symbol: "earbud.right", battery: state.right, missing: L("In case"))
+            batteryRow(L("Case"), symbol: "earbuds.case", battery: state.caseBattery, missing: "—")
         }
     }
 
@@ -234,7 +234,7 @@ public struct PanelView: View {
 
     private func modeSection(_ state: BudsState) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            SectionHeader("Listening Mode")
+            SectionHeader(L("Listening Mode"))
             HStack(alignment: .top, spacing: 4) {
                 ForEach(ListeningMode.panelOrder.filter(model.availability.listeningModes.contains), id: \.self) { mode in
                     ModeButton(mode: mode, selected: state.listeningMode == mode) {
@@ -270,12 +270,12 @@ struct WearingRow: View {
     var body: some View {
         HStack(spacing: 10) {
             IconCircle(symbol: "ear", active: false)
-            Text("Pause When Removed")
+            Text(L("Pause When Removed"))
                 .font(PanelFont.row)
                 .lineLimit(1)
                 .fixedSize()
             Spacer(minLength: 4)
-            Toggle("Pause When Removed", isOn: Binding(get: { isOn }, set: set))
+            Toggle(L("Pause When Removed"), isOn: Binding(get: { isOn }, set: set))
                 .toggleStyle(.switch)
                 .controlSize(.mini)
                 .labelsHidden()
@@ -297,14 +297,14 @@ struct PermissionBanner: View {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Permission needed").font(PanelFont.row.weight(.semibold))
+                    Text(L("Permission needed")).font(PanelFont.row.weight(.semibold))
                     Text(PermissionCopy.detail(name))
                         .font(PanelFont.secondary)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Button("Open Settings…", action: open)
+            Button(L("Open Settings…"), action: open)
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
@@ -331,7 +331,7 @@ struct LevelSection: View {
     var body: some View {
         let shown = dragging ?? level
         VStack(alignment: .leading, spacing: 6) {
-            SectionHeader("Noise Cancellation Level", trailing: "\(shown)")
+            SectionHeader(L("Noise Cancellation Level"), trailing: "\(shown)")
             StepSlider(value: shown, range: levels, enabled: enabled) { step, ended in
                 if ended {
                     dragging = nil
@@ -344,7 +344,7 @@ struct LevelSection: View {
                 }
             }
             .padding(.horizontal, PanelMetrics.inset)
-            .accessibilityLabel("Noise cancellation level")
+            .accessibilityLabel(L("Noise cancellation level"))
         }
         .padding(.bottom, 4)
     }
@@ -395,7 +395,7 @@ struct StepSlider: View {
         .opacity(enabled ? 1 : 0.5)
         .allowsHitTesting(enabled)
         .accessibilityElement()
-        .accessibilityValue("\(value) of \(range.upperBound)")
+        .accessibilityValue(L("%d of %d", value, range.upperBound))
         .accessibilityAdjustableAction { direction in
             guard enabled else { return }
             switch direction {

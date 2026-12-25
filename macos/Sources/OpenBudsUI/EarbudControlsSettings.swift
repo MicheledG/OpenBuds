@@ -70,35 +70,35 @@ public struct EarbudSettingsSection: View {
             Section {
                 if s.tapTone != nil {
                     Toggle(isOn: controls.binding(s.tapTone) { .tone(.tap, on: $0) }) {
-                        SettingsLabel("Tap Sound", symbol: "hand.tap.fill", color: .pink)
+                        SettingsLabel(L("Tap Sound"), symbol: "hand.tap.fill", color: .pink)
                     }
                 }
                 if s.lowBatteryTone != nil {
                     Toggle(isOn: controls.binding(s.lowBatteryTone) { .tone(.lowBattery, on: $0) }) {
-                        SettingsLabel("Low Battery Alert", symbol: "battery.25percent", color: .red)
+                        SettingsLabel(L("Low Battery Alert"), symbol: "battery.25percent", color: .red)
                     }
                 }
                 if s.wearingTone != nil {
                     Toggle(isOn: controls.binding(s.wearingTone) { .tone(.wearing, on: $0) }) {
-                        SettingsLabel("In-Ear Sound", symbol: "ear.fill", color: .teal)
+                        SettingsLabel(L("In-Ear Sound"), symbol: "ear.fill", color: .teal)
                     }
                 }
                 if s.gameMode != nil {
                     Toggle(isOn: controls.binding(s.gameMode) { .featureSwitch(.game, on: $0) }) {
-                        SettingsLabel("Game Mode", symbol: "gamecontroller.fill", color: .purple,
-                                      detail: "The earbuds may reconnect for a moment when you change this.")
+                        SettingsLabel(L("Game Mode"), symbol: "gamecontroller.fill", color: .purple,
+                                      detail: L("The earbuds may reconnect for a moment when you change this."))
                     }
                 }
                 if s.autoPowerOffEnabled != nil {
                     Picker(selection: autoPowerOff) {
-                        ForEach(SettingsWrite.autoPowerOffMinutes, id: \.self) { Text("After \($0) Minutes").tag($0) }
-                        Text("Never").tag(0)
+                        ForEach(SettingsWrite.autoPowerOffMinutes, id: \.self) { Text(L("After %d Minutes", $0)).tag($0) }
+                        Text(L("Never")).tag(0)
                     } label: {
-                        SettingsLabel("Auto Power Off", symbol: "powersleep", color: .gray)
+                        SettingsLabel(L("Auto Power Off"), symbol: "powersleep", color: .gray)
                     }
                 }
             } header: {
-                Text("Earbud Settings")
+                Text(L("Earbud Settings"))
             }
             .disabled(!controls.canChange)
 
@@ -107,16 +107,16 @@ public struct EarbudSettingsSection: View {
                     if controls.canSetEqualizer {
                         Picker(selection: equalizer(position)) {
                             ForEach(Equalizer.presets) { Text($0.title).tag($0.id) }
-                            Text("Custom").tag(Equalizer.customPosition)
-                            if Equalizer.preset(id: position) == nil && position != Equalizer.customPosition { Text("Other").tag(position) }
+                            Text(L("Custom")).tag(Equalizer.customPosition)
+                            if Equalizer.preset(id: position) == nil && position != Equalizer.customPosition { Text(L("Other")).tag(position) }
                         } label: {
-                            SettingsLabel("Equalizer", symbol: "slider.vertical.3", color: .indigo)
+                            SettingsLabel(L("Equalizer"), symbol: "slider.vertical.3", color: .indigo)
                         }
                     } else {
                         LabeledContent {
-                            Text(Equalizer.preset(id: position)?.title ?? "Custom").foregroundStyle(.secondary)
+                            Text(Equalizer.preset(id: position)?.title ?? L("Custom")).foregroundStyle(.secondary)
                         } label: {
-                            SettingsLabel("Equalizer", symbol: "slider.vertical.3", color: .indigo)
+                            SettingsLabel(L("Equalizer"), symbol: "slider.vertical.3", color: .indigo)
                         }
                     }
                     if position == Equalizer.customPosition {
@@ -127,7 +127,7 @@ public struct EarbudSettingsSection: View {
                     }
                 } footer: {
                     if position == Equalizer.customPosition && !controls.canSetCustomEqualizer {
-                        Text("Changing the custom curve from OpenBuds is still being tested.")
+                        Text(L("Changing the custom curve from OpenBuds is still being tested."))
                             .font(PanelFont.secondary)
                             .foregroundStyle(.secondary)
                     }
@@ -195,7 +195,7 @@ struct CustomEqualizerBands: View {
                         .frame(width: 120, height: 24)
                         .frame(width: 34, height: 120)
                         .accessibilityLabel(Self.label(Equalizer.customBands[i]))
-                        .accessibilityValue(String(format: "%+.1f decibels", shown[i]))
+                        .accessibilityValue(L("%@ decibels", String(format: "%+.1f", shown[i])))
                         Text(Self.label(Equalizer.customBands[i]))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -243,28 +243,28 @@ public struct TouchControlsSettingsPane: View {
                             }
                         }
                     } header: {
-                        Text("\(side.title) Bud")
+                        Text(side == .left ? L("Left Bud") : L("Right Bud"))
                     }
                 }
                 if let level = s.touchSensitivity {
                     Section {
-                        Picker("Touch Sensitivity", selection: Binding(get: { level }, set: { controls.apply(.touchSensitivity($0)) })) {
-                            Text("Low").tag(UInt8(0))
-                            Text("Medium").tag(UInt8(1))
-                            Text("High").tag(UInt8(2))
+                        Picker(L("Touch Sensitivity"), selection: Binding(get: { level }, set: { controls.apply(.touchSensitivity($0)) })) {
+                            Text(L("Low")).tag(UInt8(0))
+                            Text(L("Medium")).tag(UInt8(1))
+                            Text(L("High")).tag(UInt8(2))
                         }
                         .font(PanelFont.row)
                     }
                 }
                 Section {} footer: {
-                    Text("These are the actions while you wear both buds. What a single bud does stays as set.")
+                    Text(L("These are the actions while you wear both buds. What a single bud does stays as set."))
                         .font(PanelFont.secondary)
                         .foregroundStyle(.secondary)
                 }
                 .disabled(!controls.canChange)
             } else {
                 Section {
-                    Text("Connect the earbuds to change their touch controls.")
+                    Text(L("Connect the earbuds to change their touch controls."))
                         .font(PanelFont.row)
                         .foregroundStyle(.secondary)
                 }
@@ -297,7 +297,7 @@ public struct DevicesSettingsPane: View {
         SettingsPane {
             Section {
                 if controls.devices.isEmpty {
-                    Text(controls.canChange ? "Reading the devices…" : "Connect the earbuds to see their devices.")
+                    Text(controls.canChange ? L("Reading the devices…") : L("Connect the earbuds to see their devices."))
                         .font(PanelFont.row)
                         .foregroundStyle(.secondary)
                 }
@@ -305,23 +305,23 @@ public struct DevicesSettingsPane: View {
                     LabeledContent {
                         if device.isHost {
                             if controls.controlsHere {
-                                Text("Controls here").foregroundStyle(.secondary)
+                                Text(L("Controls here")).foregroundStyle(.secondary)
                             } else {
-                                Button("Move controls here", action: controls.takeControl)
-                                    .help("Take the earbuds' controls to this Mac. Audio keeps playing on every device.")
+                                Button(L("Move controls here"), action: controls.takeControl)
+                                    .help(L("Take the earbuds' controls to this Mac. Audio keeps playing on every device."))
                             }
                         } else if device.isConnected {
                             HStack {
                                 if controls.controlsHere {
-                                    Button("Give controls to \(Self.name(device))", action: controls.giveControl)
-                                        .help("This Mac lets go of the controls. Audio keeps playing on both devices.")
+                                    Button(L("Give controls to %@", Self.name(device)), action: controls.giveControl)
+                                        .help(L("This Mac lets go of the controls. Audio keeps playing on both devices."))
                                 }
-                                Button("Disconnect") { controls.setDevice(device, false) }
+                                Button(L("Disconnect")) { controls.setDevice(device, false) }
                                     .disabled(!controls.canChange || !controls.hostKnown)
-                                    .help("Disconnect this device from the earbuds. Its audio stops.")
+                                    .help(L("Disconnect this device from the earbuds. Its audio stops."))
                             }
                         } else {
-                            Button("Connect") { controls.setDevice(device, true) }
+                            Button(L("Connect")) { controls.setDevice(device, true) }
                                 .disabled(!controls.canChange)
                         }
                     } label: {
@@ -332,10 +332,10 @@ public struct DevicesSettingsPane: View {
                     }
                 }
             } header: {
-                Text("Devices")
+                Text(L("Devices"))
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("The earbuds play from up to two connected devices at a time.")
+                    Text(L("The earbuds play from up to two connected devices at a time."))
                     Text(controlsFooter)
                 }
                 .font(PanelFont.secondary)
@@ -345,54 +345,60 @@ public struct DevicesSettingsPane: View {
             Section {
                 if let finding = controls.finding {
                     LabeledContent {
-                        Button("Stop", action: controls.stopFinding)
+                        Button(L("Stop"), action: controls.stopFinding)
                     } label: {
-                        SettingsLabel("Playing Sound", symbol: "speaker.wave.3.fill", color: .orange,
-                                      detail: "\(budsTitle(finding)). Stops after a minute or when you put a bud in.")
+                        SettingsLabel(L("Playing Sound"), symbol: "speaker.wave.3.fill", color: .orange,
+                                      detail: L("%@. Stops after a minute or when you put a bud in.", budsTitle(finding)))
                     }
                 } else {
                     LabeledContent {
                         HStack {
-                            Button("Left") { confirmFind = FindEarbuds(left: true, right: false) }
-                            Button("Right") { confirmFind = FindEarbuds(left: false, right: true) }
-                            Button("Both") { confirmFind = FindEarbuds(left: true, right: true) }
+                            Button(L("Left")) { confirmFind = FindEarbuds(left: true, right: false) }
+                            Button(L("Right")) { confirmFind = FindEarbuds(left: false, right: true) }
+                            Button(L("Both")) { confirmFind = FindEarbuds(left: true, right: true) }
                         }
                     } label: {
-                        SettingsLabel("Find Earbuds", symbol: "speaker.wave.3.fill", color: .orange)
+                        SettingsLabel(L("Find Earbuds"), symbol: "speaker.wave.3.fill", color: .orange)
                     }
                 }
             }
             .disabled(!controls.canChange)
         }
-        .alert("Play a loud sound?", isPresented: Binding(get: { confirmFind != nil }, set: { if !$0 { confirmFind = nil } }),
+        .alert(L("Play a loud sound?"), isPresented: Binding(get: { confirmFind != nil }, set: { if !$0 { confirmFind = nil } }),
                presenting: confirmFind) { target in
-            Button("Play Sound") { controls.startFinding(target) }
-            Button("Cancel", role: .cancel) {}
+            Button(L("Play Sound")) { controls.startFinding(target) }
+            Button(L("Cancel"), role: .cancel) {}
         } message: { _ in
-            Text("The sound is very loud. Take the buds out of your ears first.")
+            Text(L("The sound is very loud. Take the buds out of your ears first."))
         }
     }
 
     static func name(_ device: MultipointState.Entry) -> String {
-        device.name.isEmpty ? "Unnamed Device" : device.name
+        device.name.isEmpty ? L("Unnamed Device") : device.name
     }
 
     /// The limits, plainly: one device holds the controls, and the earbuds
     /// cannot pass them on by themselves.
     private var controlsFooter: String {
-        let other = controls.devices.first { $0.isConnected && !$0.isHost }.map(Self.name) ?? "the other device"
+        let other = controls.devices.first { $0.isConnected && !$0.isHost }.map(Self.name)
         if controls.handedOff {
-            return "Controls given to \(other). It takes them when OpenBuds is opened or used there. They come back when you open the OpenBuds menu on this Mac."
+            guard let other else {
+                return L("Controls given to the other device. It takes them when OpenBuds is opened or used there. They come back when you open the OpenBuds menu on this Mac.")
+            }
+            return L("Controls given to %@. It takes them when OpenBuds is opened or used there. They come back when you open the OpenBuds menu on this Mac.", other)
         }
-        return "Only one device has the controls at a time. Giving them away keeps audio on both devices; \(other) takes them the next time OpenBuds is opened or used there."
+        guard let other else {
+            return L("Only one device has the controls at a time. Giving them away keeps audio on both devices; the other device takes them the next time OpenBuds is opened or used there.")
+        }
+        return L("Only one device has the controls at a time. Giving them away keeps audio on both devices; %@ takes them the next time OpenBuds is opened or used there.", other)
     }
 
     private func detail(_ device: MultipointState.Entry) -> String {
-        if device.isPlaying { return "Connected, playing" }
-        return device.isConnected ? "Connected" : "Remembered"
+        if device.isPlaying { return L("Connected, playing") }
+        return device.isConnected ? L("Connected", context: "device") : L("Remembered")
     }
 
     private func budsTitle(_ f: FindEarbuds) -> String {
-        f.left && f.right ? "Both buds" : (f.left ? "Left bud" : "Right bud")
+        f.left && f.right ? L("Both buds") : (f.left ? L("Left bud") : L("Right bud"))
     }
 }

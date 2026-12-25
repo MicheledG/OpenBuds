@@ -353,7 +353,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     private func showContextMenu() {
         guard let button = statusItem.button else { return }
         let menu = NSMenu()
-        menu.addItem(item("Toggle Panel", #selector(togglePanelFromMenu)))
+        menu.addItem(item(L("Toggle Panel"), #selector(togglePanelFromMenu)))
         menu.addItem(.separator())
         if controller.presence.isConnected, controller.availability.canSetMode {
             for mode in controller.availability.listeningModes {
@@ -364,11 +364,11 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             }
             menu.addItem(.separator())
         }
-        menu.addItem(item("About OpenBuds", #selector(showAbout)))
-        menu.addItem(item("Check for Updates…", #selector(checkForUpdates)))
-        menu.addItem(item("Settings…", #selector(showSettingsFromMenu), key: ","))
+        menu.addItem(item(L("About OpenBuds"), #selector(showAbout)))
+        menu.addItem(item(L("Check for Updates…"), #selector(checkForUpdates)))
+        menu.addItem(item(L("Settings…"), #selector(showSettingsFromMenu), key: ","))
         menu.addItem(.separator())
-        menu.addItem(item("Quit OpenBuds", #selector(quitFromMenu), key: "q"))
+        menu.addItem(item(L("Quit OpenBuds"), #selector(quitFromMenu), key: "q"))
         // Shown right after the click, under the item; the item is highlighted
         // while the menu is open and the next left click opens the panel.
         clicks.reset()
@@ -400,7 +400,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     @objc private func showAbout() {
         closePanel()
         let credits = NSMutableAttributedString(
-            string: "Free software under the GPL-3.0-or-later. Not affiliated with the earbuds' manufacturer.\n",
+            string: L("Free software under the GPL-3.0-or-later. Not affiliated with the earbuds' manufacturer.") + "\n",
             attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor])
         credits.append(NSAttributedString(
             string: "github.com/MicheledG/OpenBuds",
@@ -465,10 +465,10 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             Log.control.notice("update to \(update.version, privacy: .public) failed: \(String(describing: error), privacy: .public)")
             guard !quietly else { return }
             let alert = NSAlert()
-            alert.messageText = "OpenBuds could not update"
-            alert.informativeText = String(describing: error)
-            alert.addButton(withTitle: "Open Releases Page")
-            alert.addButton(withTitle: "Cancel")
+            alert.messageText = L("OpenBuds could not update")
+            alert.informativeText = (error as? SelfUpdateError)?.message ?? error.localizedDescription
+            alert.addButton(withTitle: L("Open Releases Page"))
+            alert.addButton(withTitle: L("Cancel"))
             NSApp.activate()
             if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(UpdateCheck.releasesPage) }
         }
@@ -490,21 +490,21 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         let alert = NSAlert()
         let installable = update.map { UpdateCheck.isNewer($0.version, than: current) } ?? false
         if let latest, UpdateCheck.isNewer(latest, than: current) {
-            alert.messageText = "OpenBuds \(latest) is available"
+            alert.messageText = L("OpenBuds %@ is available", latest)
             alert.informativeText = installable
-                ? "You have \(current). OpenBuds downloads the update, checks it, and reopens."
-                : "You have \(current). Update it with Homebrew: brew upgrade --cask openbuds"
-            alert.addButton(withTitle: installable ? "Update Now" : "Open Releases Page")
-            alert.addButton(withTitle: "Later")
+                ? L("You have %@. OpenBuds downloads the update, checks it, and reopens.", current)
+                : L("You have %@. Update it with Homebrew: brew upgrade --cask openbuds", current)
+            alert.addButton(withTitle: installable ? L("Update Now") : L("Open Releases Page"))
+            alert.addButton(withTitle: L("Later"))
         } else if latest != nil {
-            alert.messageText = "OpenBuds is up to date"
-            alert.informativeText = "You have the latest version, \(current)."
-            alert.addButton(withTitle: "OK")
+            alert.messageText = L("OpenBuds is up to date")
+            alert.informativeText = L("You have the latest version, %@.", current)
+            alert.addButton(withTitle: L("OK"))
         } else {
-            alert.messageText = "Could not check for updates"
-            alert.informativeText = "The releases list could not be read. You have \(current); the releases page lists the newest version."
-            alert.addButton(withTitle: "Open Releases Page")
-            alert.addButton(withTitle: "Cancel")
+            alert.messageText = L("Could not check for updates")
+            alert.informativeText = L("The releases list could not be read. You have %@; the releases page lists the newest version.", current)
+            alert.addButton(withTitle: L("Open Releases Page"))
+            alert.addButton(withTitle: L("Cancel"))
         }
         NSApp.activate()
         let response = alert.runModal()
@@ -524,22 +524,22 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             let check: () -> Void = { [weak self] in self?.checkForUpdates() }
             let controller = controller
             let tabs = SettingsTabsController()
-            tabs.add("General", symbol: "gearshape", SettingsHost(controller: controller, checkForUpdates: check) {
+            tabs.add(L("General"), symbol: "gearshape", SettingsHost(controller: controller, checkForUpdates: check) {
                 GeneralSettingsPane(values: $0)
             })
-            tabs.add("Earbuds", symbol: "earbuds", SettingsHost(controller: controller, checkForUpdates: check) {
+            tabs.add(L("Earbuds"), symbol: "earbuds", SettingsHost(controller: controller, checkForUpdates: check) {
                 EarbudsSettingsPane(values: $0) {
                     EarbudControlsHost(controller: controller) { EarbudSettingsSection(controls: $0) }
                     UntestedControlsSetting(controller: controller)
                 }
             })
-            tabs.add("Controls", symbol: "hand.tap", EarbudControlsHost(controller: controller) {
+            tabs.add(L("Controls"), symbol: "hand.tap", EarbudControlsHost(controller: controller) {
                 TouchControlsSettingsPane(controls: $0)
             })
-            tabs.add("Devices", symbol: "laptopcomputer.and.iphone", EarbudControlsHost(controller: controller) {
+            tabs.add(L("Devices"), symbol: "laptopcomputer.and.iphone", EarbudControlsHost(controller: controller) {
                 DevicesSettingsPane(controls: $0)
             })
-            tabs.add("About", symbol: "info.circle", SettingsHost(controller: controller, checkForUpdates: check) {
+            tabs.add(L("About"), symbol: "info.circle", SettingsHost(controller: controller, checkForUpdates: check) {
                 AboutSettingsPane(values: $0)
             })
             let window = NSWindow(contentViewController: tabs)
@@ -562,10 +562,10 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         defaults.set(true, forKey: Defaults.askedLaunchAtLogin)
         guard SMAppService.mainApp.status != .enabled else { return }
         let alert = NSAlert()
-        alert.messageText = "Open OpenBuds at login?"
-        alert.informativeText = "OpenBuds lives in the menu bar. You can change this later in OpenBuds Settings."
-        alert.addButton(withTitle: "Open at Login")
-        alert.addButton(withTitle: "Not Now")
+        alert.messageText = L("Open OpenBuds at login?")
+        alert.informativeText = L("OpenBuds lives in the menu bar. You can change this later in OpenBuds Settings.")
+        alert.addButton(withTitle: L("Open at Login"))
+        alert.addButton(withTitle: L("Not Now"))
         NSApp.activate()
         if alert.runModal() == .alertFirstButtonReturn {
             try? SMAppService.mainApp.register()
@@ -596,7 +596,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             return
         }
         guard MediaKeys.canPost else {
-            Log.resume.error("not resumed: \(MediaKeys.permissionName, privacy: .public) is off for OpenBuds")
+            Log.resume.error("not resumed: \(MediaKeys.permissionLogName, privacy: .public) is off for OpenBuds")
             permissions.refresh()
             return
         }
@@ -687,11 +687,12 @@ extension MenuBarController {
     func confirmDisconnect() {
         if let other = controller.otherConnectedDevice {
             let alert = NSAlert()
-            alert.messageText = "Disconnect \(controller.deviceName) from this Mac?"
-            let name = other.name.isEmpty ? "The other connected device" : other.name
-            alert.informativeText = "\(name) keeps the earbuds and takes over the audio."
-            alert.addButton(withTitle: "Disconnect")
-            alert.addButton(withTitle: "Cancel")
+            alert.messageText = L("Disconnect %@ from this Mac?", controller.deviceName)
+            alert.informativeText = other.name.isEmpty
+                ? L("The other connected device keeps the earbuds and takes over the audio.")
+                : L("%@ keeps the earbuds and takes over the audio.", other.name)
+            alert.addButton(withTitle: L("Disconnect"))
+            alert.addButton(withTitle: L("Cancel"))
             NSApp.activate(ignoringOtherApps: true)
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }

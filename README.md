@@ -63,6 +63,7 @@ Step-by-step instructions, updates and building from source:
 - **Keyboard shortcuts and automations**: `openbuds://` links for the
   Shortcuts app, Raycast or a script ([how](docs/install.md#keyboard-shortcuts-and-automations)).
 - Open at login, light and dark, installs and updates with Homebrew.
+- **English and Italian**, following the Mac's language.
 
 | Panel | Menu bar icon | Settings |
 |---|---|---|

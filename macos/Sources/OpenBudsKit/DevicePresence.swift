@@ -52,12 +52,12 @@ public enum DevicePresence: Equatable, Sendable {
 
     public var summary: String {
         switch self {
-        case .disconnected: return "Not connected"
-        case .audioOnly: return "Connected · controls on another device"
-        case .inCase: return "In the case"
-        case .leftOnly: return "Left earbud in use"
-        case .rightOnly: return "Right earbud in use"
-        case .both: return "Connected"
+        case .disconnected: return L("Not connected")
+        case .audioOnly: return L("Connected · controls on another device")
+        case .inCase: return L("In the case")
+        case .leftOnly: return L("Left earbud in use")
+        case .rightOnly: return L("Right earbud in use")
+        case .both: return L("Connected")
         }
     }
 }

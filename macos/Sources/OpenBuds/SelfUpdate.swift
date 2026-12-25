@@ -19,6 +19,17 @@ enum SelfUpdateError: Error, CustomStringConvertible {
     case signature
     case notWritable(String)
 
+    /// For the alert; `description` stays in English for the log.
+    var message: String {
+        switch self {
+        case .download: return L("The update could not be downloaded.")
+        case .checksum: return L("The download did not match its checksum and was deleted.")
+        case .unpack: return L("The update could not be unpacked.")
+        case .signature: return L("The update is not signed like this copy of OpenBuds, so it was not installed.")
+        case .notWritable(let path): return L("OpenBuds cannot replace itself in %@. Update it with Homebrew: brew upgrade --cask openbuds", path)
+        }
+    }
+
     var description: String {
         switch self {
         case .download: return "The update could not be downloaded."

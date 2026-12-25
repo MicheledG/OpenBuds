@@ -19,29 +19,27 @@ struct UntestedControlsSetting: View {
                         get: { controller.untestedControlsEnabled(for: profile) },
                         set: { controller.setUntestedControls($0, for: profile) }
                     )) {
-                        SettingsLabel("Enable Untested Controls", symbol: "exclamationmark.triangle.fill", color: .yellow,
-                                      detail: "For this model only.")
+                        SettingsLabel(L("Enable Untested Controls"), symbol: "exclamationmark.triangle.fill", color: .yellow,
+                                      detail: L("For this model only."))
                     }
                 } else {
                     LabeledContent {
-                        Text("Read-only").foregroundStyle(.secondary)
+                        Text(L("Read-only")).foregroundStyle(.secondary)
                     } label: {
-                        SettingsLabel("Controls", symbol: "lock.fill", color: .gray)
+                        SettingsLabel(L("Controls"), symbol: "lock.fill", color: .gray)
                     }
                 }
             } header: {
-                Text("soundcore \(profile.support == .unknown ? "earbuds" : profile.displayName)")
+                Text(profile.support == .unknown ? L("soundcore earbuds") : "soundcore \(profile.displayName)")
             } footer: {
                 Text(profile.support == .unverified ? Self.warning
-                     : "OpenBuds does not know this model yet, so it only shows what it can read and never changes its settings.")
+                     : L("OpenBuds does not know this model yet, so it only shows what it can read and never changes its settings."))
                     .font(PanelFont.secondary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    static let warning = """
-        OpenBuds was tested only on the soundcore Liberty Buds 2. Controls for this model \
-        are based on public reverse engineering and have not been tested: they may not work \
-        or may change the wrong setting. Use them at your own risk. OpenBuds never updates firmware.
-        """
+    static var warning: String {
+        L("OpenBuds was tested only on the soundcore Liberty Buds 2. Controls for this model are based on public reverse engineering and have not been tested: they may not work or may change the wrong setting. Use them at your own risk. OpenBuds never updates firmware.")
+    }
 }

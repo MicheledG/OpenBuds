@@ -107,7 +107,7 @@ struct BatteryCapsule: View {
             .frame(width: 26, height: 12)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(battery.isCharging ? "\(battery.percent) percent, charging" : "\(battery.percent) percent")
+        .accessibilityLabel(battery.isCharging ? L("%d percent, charging", battery.percent) : L("%d percent", battery.percent))
     }
 
     private var fillColor: Color {

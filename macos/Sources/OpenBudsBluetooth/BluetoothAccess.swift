@@ -5,6 +5,7 @@
 
 import CoreBluetooth
 import Foundation
+import OpenBudsKit
 
 public enum BluetoothAccess {
     public enum State: Equatable {
@@ -33,5 +34,7 @@ public enum BluetoothAccess {
         promptManager = CBCentralManager(delegate: nil, queue: nil, options: [CBCentralManagerOptionShowPowerAlertKey: false])
     }
 
-    public static let deniedMessage = "Bluetooth access is turned off for this app. Turn it on in System Settings > Privacy & Security > Bluetooth, then try again."
+    public static var deniedMessage: String {
+        L("Bluetooth access is turned off for this app. Turn it on in System Settings > Privacy & Security > Bluetooth, then try again.")
+    }
 }

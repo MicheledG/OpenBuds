@@ -15,6 +15,17 @@ public enum OpenStep: String, Sendable {
     case linkReset = "reconnecting the earbuds' link"
     case channelStart = "starting to open the control channel"
     case channelOpen = "opening the control channel"
+
+    /// The step in the app's language; the raw value is for logs.
+    var localizedName: String {
+        switch self {
+        case .serviceQuery: return L("reading the earbuds' service list")
+        case .link: return L("connecting to the earbuds")
+        case .linkReset: return L("reconnecting the earbuds' link")
+        case .channelStart: return L("starting to open the control channel")
+        case .channelOpen: return L("opening the control channel")
+        }
+    }
 }
 
 public enum ConnectionError: Error, CustomStringConvertible {
@@ -36,25 +47,37 @@ public enum ConnectionError: Error, CustomStringConvertible {
         }
     }
 
+    /// What the menu shows; `description` stays in English for logs.
+    public var message: String {
+        switch self {
+        case .noControlService: return L("The earbuds do not offer a control channel.")
+        case .openFailed(let step, let code): return L("Failed while %@: %@.", step.localizedName, IOReturnName.describe(code))
+        case .timedOut(let step): return L("Timed out while %@.", step.localizedName)
+        case .blockedByWritePolicy(let command): return L("Command %@ is not allowed yet.", command)
+        case .writeFailed(let code): return L("Could not send to the earbuds: %@.", IOReturnName.describe(code))
+        case .notOpen: return L("The control channel is not open.")
+        }
+    }
+
     /// What the user can try, most likely first.
     public var hints: [String] {
         switch self {
         case .openFailed(.channelStart, _), .openFailed(.channelOpen, _):
             return [
-                "Only one program on this Mac can hold the control channel: quit the OpenBuds menu bar app and any other earbuds tool, then retry.",
-                "Check that the app you run this from is allowed to use Bluetooth: System Settings > Privacy & Security > Bluetooth.",
-                "Disconnect the earbuds from other phones or computers (or turn their Bluetooth off), then retry.",
-                "Put both earbuds in the case, close it for 10 seconds, take them out and let them reconnect to this Mac.",
+                L("Only one program on this Mac can hold the control channel: quit the OpenBuds menu bar app and any other earbuds tool, then retry."),
+                L("Check that the app you run this from is allowed to use Bluetooth: System Settings > Privacy & Security > Bluetooth."),
+                L("Disconnect the earbuds from other phones or computers (or turn their Bluetooth off), then retry."),
+                L("Put both earbuds in the case, close it for 10 seconds, take them out and let them reconnect to this Mac."),
             ]
         case .timedOut(.channelOpen):
             return [
-                "The link to the earbuds can get stuck; reconnecting it once usually helps (audio drops for a few seconds).",
-                "Put both earbuds in the case, close it for 10 seconds, take them out and let them reconnect to this Mac.",
+                L("The link to the earbuds can get stuck; reconnecting it once usually helps (audio drops for a few seconds)."),
+                L("Put both earbuds in the case, close it for 10 seconds, take them out and let them reconnect to this Mac."),
             ]
         case .openFailed(.link, _), .openFailed(.linkReset, _), .timedOut(.link), .timedOut(.linkReset):
-            return ["Connect the earbuds to this Mac in Bluetooth settings, then retry."]
+            return [L("Connect the earbuds to this Mac in Bluetooth settings, then retry.")]
         case .openFailed(.serviceQuery, _), .timedOut(.serviceQuery), .noControlService:
-            return ["Open System Settings > Bluetooth, click the info button next to the earbuds once, then retry."]
+            return [L("Open System Settings > Bluetooth, click the info button next to the earbuds once, then retry.")]
         default:
             return []
         }

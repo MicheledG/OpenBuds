@@ -34,6 +34,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/OpenBuds"
 cp Resources/Info.plist "$app/Contents/Info.plist"
+cp -R Resources/en.lproj Resources/it.lproj "$app/Contents/Resources/"
 
 # App icon: the layered Icon Composer icon (Liquid Glass on macOS 26+) when
 # this Xcode's actool can compile it, else the committed AppIcon.car and

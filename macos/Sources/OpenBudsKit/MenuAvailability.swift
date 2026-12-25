@@ -52,8 +52,8 @@ public struct MenuAvailability: Equatable, Sendable {
         guard connectedModes != nil, !canSetMode else { return nil }
         switch profile.support {
         case .verified: return nil
-        case .unverified: return "Controls for this model are untested. You can turn them on in Settings."
-        case .unknown: return "This model is not supported yet: OpenBuds only shows what it reads."
+        case .unverified: return L("Controls for this model are untested. You can turn them on in Settings.")
+        case .unknown: return L("This model is not supported yet: OpenBuds only shows what it reads.")
         }
     }
 }

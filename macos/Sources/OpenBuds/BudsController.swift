@@ -144,8 +144,8 @@ final class BudsController: NSObject, ObservableObject {
 
     /// The product name of the connected model, or a generic name.
     var deviceName: String {
-        guard let profile else { return "soundcore earbuds" }
-        return profile.support == .unknown ? "soundcore earbuds" : "soundcore \(profile.displayName)"
+        guard let profile else { return L("soundcore earbuds") }
+        return profile.support == .unknown ? L("soundcore earbuds") : "soundcore \(profile.displayName)"
     }
 
     /// Per-model setting "Enable untested controls for this model":
@@ -420,7 +420,7 @@ final class BudsController: NSObject, ObservableObject {
         }
         status = .connecting
         if device.openConnection(self) != kIOReturnSuccess {
-            status = .failed("Could not connect to the earbuds. Take them out of the case and try again.")
+            status = .failed(L("Could not connect to the earbuds. Take them out of the case and try again."))
         }
     }
 
@@ -443,7 +443,7 @@ final class BudsController: NSObject, ObservableObject {
 
     @objc func connectionComplete(_ device: IOBluetoothDevice, status result: IOReturn) {
         if result != kIOReturnSuccess {
-            status = .failed("Could not connect to the earbuds. Take them out of the case and try again.")
+            status = .failed(L("Could not connect to the earbuds. Take them out of the case and try again."))
         }
     }
 
@@ -808,7 +808,7 @@ final class BudsController: NSObject, ObservableObject {
     /// The error under the device name; the menu shows the two reconnect
     /// buttons below it.
     private static func failureMessage(_ error: ConnectionError) -> String {
-        ([error.description] + error.hints.prefix(1)).joined(separator: " ")
+        ([error.message] + error.hints.prefix(1)).joined(separator: " ")
     }
 
     private func scheduleRetry(_ device: IOBluetoothDevice, after delay: TimeInterval) {

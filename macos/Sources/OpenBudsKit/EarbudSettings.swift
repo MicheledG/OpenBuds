@@ -114,30 +114,32 @@ public struct EarbudSettings: Equatable, Sendable {
 
 extension SettingsWrite {
     /// Touch actions in menu order, with their titles.
-    public static let touchActionTitles: [(id: UInt8, title: String)] = [
-        (0x06, "Play/Pause"), (0x03, "Next Track"), (0x02, "Previous Track"),
-        (0x00, "Volume Up"), (0x01, "Volume Down"), (0x04, "Listening Mode"),
-        (0x05, "Voice Assistant"), (0x0F, "None"),
-    ]
+    public static var touchActionTitles: [(id: UInt8, title: String)] {
+        [
+            (0x06, L("Play/Pause")), (0x03, L("Next Track")), (0x02, L("Previous Track")),
+            (0x00, L("Volume Up")), (0x01, L("Volume Down")), (0x04, L("Listening Mode")),
+            (0x05, L("Voice Assistant")), (0x0F, L("None")),
+        ]
+    }
 
     public static func touchActionTitle(_ id: UInt8) -> String {
-        touchActionTitles.first { $0.id == id }?.title ?? "Other"
+        touchActionTitles.first { $0.id == id }?.title ?? L("Other")
     }
 }
 
 extension SettingsWrite.Gesture {
     public var title: String {
         switch self {
-        case .single: return "Single Tap"
-        case .double: return "Double Tap"
-        case .triple: return "Triple Tap"
-        case .long: return "Press and Hold"
+        case .single: return L("Single Tap")
+        case .double: return L("Double Tap")
+        case .triple: return L("Triple Tap")
+        case .long: return L("Press and Hold")
         }
     }
 }
 
 extension SettingsWrite.Side {
-    public var title: String { self == .left ? "Left" : "Right" }
+    public var title: String { self == .left ? L("Left") : L("Right") }
 }
 
 extension BudsState {

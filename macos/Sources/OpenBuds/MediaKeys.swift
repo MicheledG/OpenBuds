@@ -9,6 +9,7 @@ import AppKit
 import ApplicationServices
 import Combine
 import os
+import OpenBudsKit
 
 enum Log {
     static let subsystem = "io.github.micheledg.openbuds"
@@ -25,9 +26,15 @@ enum MediaKeys {
 
     /// The permission's name in System Settings on this macOS.
     static var permissionName: String {
-        ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
-            ? "Device Control and Data Access" : "Accessibility"
+        isRenamed ? L("Device Control and Data Access") : L("Accessibility")
     }
+
+    /// The same in English, for the log.
+    static var permissionLogName: String {
+        isRenamed ? "Device Control and Data Access" : "Accessibility"
+    }
+
+    private static var isRenamed: Bool { ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 }
 
     /// Adds OpenBuds to the list (switched off until the user turns it on) and
     /// opens the pane: the system prompt does not come back once the app is listed.
@@ -45,7 +52,7 @@ enum MediaKeys {
 
     static func playPause() {
         guard canPost else {
-            Log.resume.error("play/pause key not sent: \(permissionName, privacy: .public) is off for OpenBuds")
+            Log.resume.error("play/pause key not sent: \(permissionLogName, privacy: .public) is off for OpenBuds")
             return
         }
         let playKey = 16 // NX_KEYTYPE_PLAY

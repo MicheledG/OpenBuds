@@ -73,6 +73,15 @@ final class PanelSnapshotTests: XCTestCase {
         }()),
     ]
 
+    /// The Italian table, read from the package as the build script ships it.
+    private func italian() throws -> [String: String] {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/it.lproj/Localizable.strings")
+        let list = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+        return try XCTUnwrap(list as? [String: String])
+    }
+
     private var outputDirectory: URL {
         if let dir = ProcessInfo.processInfo.environment["OPENBUDS_SNAPSHOT_DIR"] {
             return URL(fileURLWithPath: dir)
@@ -127,6 +136,62 @@ final class PanelSnapshotTests: XCTestCase {
                 XCTAssertEqual(image.size.width, SettingsMetrics.width, accuracy: 1, name)
                 XCTAssertGreaterThan(image.size.height, 80, name)
                 try write(image, "settings-\(name)-\(dark ? "dark" : "light")")
+            }
+        }
+    }
+
+    func testItalianPanelStates() throws {
+        Localization.table = try italian()
+        defer { Localization.table = nil }
+        for (name, fixture) in Self.fixtures {
+            var model = fixture
+            // The fixtures' texts that the app passes in are worded here.
+            if case .failed = model.connection {
+                model.connection = .failed(L("The earbuds do not offer a control channel.") + " "
+                    + L("Open System Settings > Bluetooth, click the info button next to the earbuds once, then retry."))
+            }
+            if model.permissionNeeded != nil { model.permissionNeeded = L("Device Control and Data Access") }
+            for dark in [false, true] {
+                let image = try render(PanelView(model: model, actions: PanelActions()), dark: dark, backdrop: true)
+                XCTAssertEqual(image.size.width, 300 + 2 * Self.margin, accuracy: 1, name)
+                try write(image, "it-panel-\(name)-\(dark ? "dark" : "light")")
+            }
+        }
+        let row = try render(WearingRow(isOn: true, set: { _ in }), dark: false, backdrop: false)
+        XCTAssertEqual(row.size.width, PanelMetrics.width, accuracy: 1)
+        XCTAssertLessThanOrEqual(row.size.height, 40, "the title wrapped")
+        try write(row, "it-wearing-on-light")
+    }
+
+    func testItalianSettingsPanes() throws {
+        Localization.table = try italian()
+        defer { Localization.table = nil }
+        let values = SettingsValues(
+            launchAtLogin: .constant(true), transparencyDuringCalls: .constant(true),
+            pauseMediaDuringCalls: .constant(true), resumeFromCase: .constant(true), canPressMediaKeys: false,
+            permissionName: L("Accessibility"),
+            deviceName: "soundcore Liberty Buds 2", state: Self.state(left: 90, right: 80, mode: .noiseCanceling),
+            version: "0.2.2")
+        // Made-up devices: the addresses are placeholders.
+        let controls = EarbudControls(settings: nil, devices: [
+            .init(address: [0, 0, 0, 0, 0, 1], name: "Mac", isConnected: true, isHost: true),
+            .init(address: [0, 0, 0, 0, 0, 2], name: "Pixel 11 Pro", isConnected: true, isPlaying: true),
+            .init(address: [0, 0, 0, 0, 0, 3], name: "", isConnected: false),
+        ], hostKnown: true, canChange: true)
+        var held = controls
+        held.controlsHere = true
+        let panes: [(String, AnyView)] = [
+            ("general", AnyView(GeneralSettingsPane(values: values))),
+            ("earbuds", AnyView(EarbudsSettingsPane(values: values))),
+            ("controls-disconnected", AnyView(TouchControlsSettingsPane(controls: controls))),
+            ("devices", AnyView(DevicesSettingsPane(controls: held))),
+            ("about", AnyView(AboutSettingsPane(values: values))),
+        ]
+        for (name, pane) in panes {
+            for dark in [false, true] {
+                let image = try render(pane, dark: dark, backdrop: false)
+                XCTAssertEqual(image.size.width, SettingsMetrics.width, accuracy: 1, name)
+                try write(image, "it-settings-\(name)-\(dark ? "dark" : "light")")
             }
         }
     }
