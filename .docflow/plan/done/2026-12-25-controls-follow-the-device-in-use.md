@@ -23,3 +23,7 @@ channel when playback stops. No protocol or command change.
 - Claimed by: Claude (agent), 2026-12-25, branch `controls-follow-use`
 - Blockers: field check needs the owner's Pixel, Mac and earbuds.
 - Stopped:
+
+---
+
+Shipped in pull request #51 (https://github.com/MicheledG/OpenBuds/pull/51), released with Android 0.17.0 and macOS 0.11.0. ADR 0025 stays Proposed, and ADR 0019 in force, until the owner accepts it. The check with real earbuds is item 0016.
