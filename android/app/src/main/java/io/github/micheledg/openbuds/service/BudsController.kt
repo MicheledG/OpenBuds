@@ -119,6 +119,10 @@ object BudsController {
     private var pausedAt: Long? = null
     /** The last state read while the earbuds are connected, also when the screens no longer show it. */
     private var lastRead: BudsState? = null
+
+    /** When [lastRead] was last known to be true: read, or the channel let go right after. */
+    private var lastReadAt = 0L
+    private var playingReadJob: Job? = null
     /** The overall level Android last reported. */
     private var audioLevel: Int? = null
     private var playingSince: Long? = null
@@ -354,7 +358,10 @@ object BudsController {
     private fun linkedTo(linked: BluetoothDevice) {
         if (device != null) return
         device = linked
-        AudioLink.watchBattery(app, matches = Earbuds::looksSupported) { _, level -> audioBatteryChanged(level) }
+        AudioLink.watchBattery(app, matches = Earbuds::looksSupported) { from, level ->
+            // Another soundcore device on this phone reports its own level.
+            if (from == device) audioBatteryChanged(level)
+        }
         if (BudsRepository.snapshot.value.status == LinkStatus.Disconnected) BudsRepository.setStatus(LinkStatus.Connected)
         watchCalls(AppSettings.settings.value.transparencyDuringCalls)
         watchPlayback(AppSettings.settings.value.resumeFromCase)
@@ -399,6 +406,7 @@ object BudsController {
     private fun release() {
         if (connection == null) return
         Log.i(TAG, "releasing the control channel")
+        if (freshState) lastReadAt = now()
         closeAfterFindStop()
     }
 
@@ -472,6 +480,7 @@ object BudsController {
                     if (packet.command.group == 0x0B) noteOtherDevice()
                     BudsRepository.snapshot.value.state?.let {
                         lastRead = it
+                        lastReadAt = now()
                         if (it.soundModes == aimed) aimed = null
                     }
                     holdForResume()
@@ -1002,6 +1011,7 @@ object BudsController {
         playbackJob?.cancel()
         caseResume.reset(if (enabled) "watching playback again" else "not watching playback")
         playingSince = null
+        playingReadJob?.cancel()
         if (!enabled || device == null) return
         val callback = object : AudioManager.AudioPlaybackCallback() {
             override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) = samplePlayback()
@@ -1030,17 +1040,29 @@ object BudsController {
         val playing = MediaPauser.isPlaying(app)
         caseResume.playback(playing, now())
         if (playing) {
-            if (playingSince == null) playingSince = now()
+            if (playingSince == null) now().let {
+                playingSince = it
+                readOncePlaying(it)
+            }
             return
         }
         val since = playingSince ?: return
         playingSince = null
-        // A notification sound is not music; with a bud in the case there is nothing to resume.
+        playingReadJob?.cancel()
+        // A notification sound is not music. A bud in the case at the last read may be worn again by now.
         if (now() - since < SHORT_SOUND_MS || !canHost) return
-        val last = lastRead ?: return
-        if (DevicePresence.of(last.left, last.right) != DevicePresence.Both) return
-        if (!freshState) pausedAt = now()
+        // A read from before this playback cannot tell a bud that left the ear now from one cased long ago.
+        if (!freshState && lastReadAt >= since) pausedAt = now()
         apply(session.playbackStopped(now()))
+    }
+
+    /** Reads the state once when music has started, for [stateAfterPause] to compare with. */
+    private fun readOncePlaying(since: Long) {
+        playingReadJob?.cancel()
+        playingReadJob = scope.launch {
+            delay(SHORT_SOUND_MS)
+            if (playingSince == since && lastReadAt < since && !freshState && canHost) apply(session.linkUp(now()))
+        }
     }
 
     /** The first state read after a pause, before it is applied: a bud that left the ear counts as its missed signal. */

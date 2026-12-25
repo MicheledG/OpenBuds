@@ -65,6 +65,10 @@ final class BudsController: NSObject, ObservableObject {
     /// The last state read while the earbuds are connected, also when the menu
     /// no longer shows it.
     private var lastRead: BudsState?
+    /// When `lastRead` was last known to be true: read, or the channel let go
+    /// right after.
+    private var lastReadAt: Double = 0
+    private var playingReadWork: DispatchWorkItem?
     /// The state has been read since the channel last opened.
     private var freshState = false
     /// Every send must be answered; silence means the controls are lost.
@@ -258,16 +262,36 @@ final class BudsController: NSObject, ObservableObject {
     /// leaves the ear and Resume Playback needs to see where that bud goes.
     func playbackChanged(playing: Bool?) {
         if playing == true {
-            if playingSince == nil { playingSince = Self.now }
+            if playingSince == nil { readOncePlaying(since: Self.now) }
             return
         }
         guard let since = playingSince else { return }
         playingSince = nil
-        // A system sound is not music; with a bud in the case there is nothing to resume.
-        guard playing == false, Self.now - since >= 5,
-              DevicePresence(connected: true, state: lastRead) == .both else { return }
-        if !freshState { pausedAt = Self.now }
+        playingReadWork?.cancel()
+        // A system sound is not music. A bud in the case at the last read may
+        // be worn again by now.
+        guard playing == false, Self.now - since >= Self.shortSound else { return }
+        // A read from before this playback cannot tell a bud that left the ear
+        // now from one cased long ago.
+        if !freshState, lastReadAt >= since { pausedAt = Self.now }
         apply(session.playbackStopped(at: Self.now))
+    }
+
+    private static let shortSound: Double = 5
+
+    /// Reads the state once when music has started, for `stateAfterPause` to
+    /// compare with.
+    private func readOncePlaying(since: Double) {
+        playingSince = since
+        playingReadWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.playingSince == since, self.lastReadAt < since, !self.freshState else { return }
+                self.apply(self.session.linkUp(at: Self.now))
+            }
+        }
+        playingReadWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.shortSound, execute: work)
     }
 
     /// A bud is out of the ear after a pause: the controls stay until it can
@@ -344,6 +368,7 @@ final class BudsController: NSObject, ObservableObject {
     /// last state read and shows Connected: the controls are free.
     private func release() {
         guard connection != nil else { return }
+        if freshState { lastReadAt = Self.now }
         stopFinding()
         connection?.close()
         stopChannelWork()
@@ -853,6 +878,7 @@ final class BudsController: NSObject, ObservableObject {
         }
         reported = next
         lastRead = next
+        lastReadAt = Self.now
         if next.soundModes == aimed?.modes { aimed = nil }
         reportedAt = Date()
         schedulePublish()
@@ -979,6 +1005,7 @@ final class BudsController: NSObject, ObservableObject {
         reported = nil
         pausedAt = nil
         playingSince = nil
+        playingReadWork?.cancel()
         lastRead = nil
         status = .disconnected
     }

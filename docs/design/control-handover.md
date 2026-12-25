@@ -20,7 +20,8 @@ go. The rules are in `ControlSession` (macOS
 | Audio link up | the earbuds connect to the Mac | A2DP or hands-free profile up | 5 s | 25 s |
 | Call starts or ends (Transparency during calls on) | the microphone opens or closes, before the debounce | call mode or a recording | 12 s | 20 s |
 | Battery moved | — | Android's overall Bluetooth level changes while the channel is not here | 5 s | 25 s |
-| Playback stops (Resume playback on) | after 5 s or more of audio to the earbuds, both buds out | after 5 s or more of media, both buds out | 10 s | 4 s |
+| Playback goes on for 5 s (Resume playback on), state not read since it started | audio to the earbuds | media | 5 s | 25 s |
+| Playback stops (Resume playback on) | after 5 s or more of audio to the earbuds | after 5 s or more of media | 10 s | 4 s |
 | A bud left the ear | the pause armed the resume rule | the same | 45 s | — |
 
 Playback and a call in progress do not keep the channel. On Android the call

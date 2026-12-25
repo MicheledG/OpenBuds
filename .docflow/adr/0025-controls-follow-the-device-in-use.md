@@ -49,7 +49,8 @@ it.
 | The earbuds' audio link comes up here | 5 s | 25 s |
 | Android: the overall battery level the system reports changes, so that low battery alerts and the notification keep up | 5 s | 25 s |
 | A call or recording starts or ends (Transparency during calls on) | 12 s | 20 s |
-| Playback that lasted at least 5 s stops with both buds out of the case (Resume playback on) | 10 s | 4 s |
+| Playback has gone on for 5 s and the state was not read since it started (Resume playback on) | 5 s | 25 s |
+| Playback that lasted at least 5 s stops (Resume playback on) | 10 s | 4 s |
 | A bud left the ear around that pause | 45 s from then | — (already held) |
 
 Playback and a call in progress do not keep the channel.
@@ -88,7 +89,9 @@ matrix is in `docs/design/control-handover.md`.
   and on the earbuds switching the mode to Normal when a bud leaves the ear.
   If the mode was already Normal, a bud that reaches the case more than 10 s
   after the pause may not resume playback. Another device holding the
-  channel at the pause also prevents it.
+  channel at the pause also prevents it. The state is read once shortly
+  after playback starts, so that a bud cased before the music is not taken
+  for one that just left the ear.
 - The channel stays at most 45 s for a removed bud, so with no screen open a
   bud that reaches the case later than that is not seen, although the resume
   rule itself waits 2 minutes.
@@ -147,7 +150,10 @@ Tests named below are in `ControlSessionTests` (macOS) and
    missed signal. `testARemovedBudHoldsTheChannelUntilItCanReachTheCase`;
    `CaseResumeTests` / `CaseResumeTest`:
    `testAStateReadAfterThePauseTellsWhetherABudLeftTheEar`,
-   `testAMissedSignalSeenInTheNextStateStillResumes`.
+   `testAMissedSignalSeenInTheNextStateStillResumes`. Only a state read
+   during that playback is compared, so a pause by hand is not undone
+   (Android `aBudCasedBeforeTheMusicDoesNotUndoAManualPause`,
+   `aBudCasedAroundThePauseResumesTheMusic`; macOS no test).
 10. The user's attempt shows "Taking control…"; quiet retries show nothing
     and do not switch the screen to Connecting.
     `testTheUsersRequestShowsOnceAndItsExplanationStaysThroughTheRepeats`,

@@ -13,12 +13,15 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothSocket
 import android.content.Context
+import android.media.AudioManager
 import android.os.Looper
 import android.os.ParcelUuid
+import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.micheledg.openbuds.bluetooth.AudioLink
 import io.github.micheledg.openbuds.bluetooth.Earbuds
+import io.github.micheledg.openbuds.model.DevicePresence
 import io.github.micheledg.openbuds.protocol.Hex
 import io.github.micheledg.openbuds.protocol.ListeningMode
 import io.github.micheledg.openbuds.protocol.SoundModes
@@ -107,11 +110,14 @@ class BudsControllerHandoverTest {
         BudsRepository.replaceForPreview(BudsSnapshot())
         // The presence service is bound, so a claim opens without a foreground service.
         BudsController.presenceBound = true
+        audio.setIsMusicActive(false)
+        audio.clearDispatchedMediaKeyEvents()
         advance(200)
     }
 
     @After
     fun letGo() {
+        audio.setIsMusicActive(false)
         repeat(screens) { BudsController.uiVisible(app, false) }
         BudsController.disconnect()
         BudsController.presenceBound = false
@@ -163,14 +169,21 @@ class BudsControllerHandoverTest {
     private val attempts get() = OneChannelBluetoothDevice.sockets.size
     private val socket: ShadowBluetoothSocket get() = Shadow.extract(OneChannelBluetoothDevice.sockets.last())
 
-    private fun fieldStatePacket(): ByteArray {
+    private fun fieldStatePacket(leftCased: Boolean = false): ByteArray {
         val dir = File(System.getProperty("openbuds.testVectors") ?: "../../protocol/test-vectors")
-        return Hex.decode(JSONObject(File(dir, "d1206.json").readText()).getJSONArray("inbound").getJSONObject(0).getString("hex"))
+        val packet = Hex.decode(JSONObject(File(dir, "d1206.json").readText()).getJSONArray("inbound").getJSONObject(0).getString("hex"))
+        if (leftCased) {
+            // A bud in the case reports ff; the last byte is the sum of the others.
+            val level = Hex.encode(packet).indexOf("03020008") / 2 + 3
+            packet[level] = 0xff.toByte()
+            packet[packet.lastIndex] = packet.dropLast(1).sum().toByte()
+        }
+        return packet
     }
 
-    private fun earbudsReportTheirState() {
+    private fun earbudsReportTheirState(leftCased: Boolean = false) {
         socket.inputStreamFeeder.apply {
-            write(fieldStatePacket())
+            write(fieldStatePacket(leftCased))
             flush()
         }
         val read = BudsRepository.snapshot.value.updatedAt
@@ -453,6 +466,81 @@ class BudsControllerHandoverTest {
         val report = BudsController.javaClass.getDeclaredMethod("audioBatteryChanged", Int::class.javaObjectType)
         report.isAccessible = true
         report.invoke(BudsController, level)
+    }
+
+    // 8. Resume playback compares the state after a pause with one read during that playback.
+
+    @Test
+    fun aBudCasedAroundThePauseResumesTheMusic() {
+        readOnceAndRelease()
+        val before = attempts
+        music(on = true)
+        advanceUntil(7_000, "the read while the music plays") { attempts > before && BudsController.isOpen }
+        earbudsReportTheirState()
+        advanceUntil(8_000, "the release") { !BudsController.isOpen }
+        advance(5_000)
+        assertEquals("the music kept the channel busy", before + 1, attempts)
+        music(on = false)
+        advanceUntil(3_000, "the read after the pause") { BudsController.isOpen }
+        earbudsReportTheirState(leftCased = true)
+        assertEquals(1, playKeys())
+    }
+
+    @Test
+    fun aBudCasedBeforeTheMusicDoesNotUndoAManualPause() {
+        readOnceAndRelease()
+        // The other device keeps the channel, so what was read last is from before this music.
+        OneChannelBluetoothDevice.heldElsewhere = true
+        music(on = true)
+        val before = attempts
+        advance(8_000)
+        assertTrue("the state was not asked for while the music plays", attempts > before)
+        OneChannelBluetoothDevice.heldElsewhere = false
+        music(on = false)
+        advanceUntil(4_000, "the read after the pause") { BudsController.isOpen }
+        earbudsReportTheirState(leftCased = true)
+        advance(2_000)
+        assertEquals(DevicePresence.RightOnly, DevicePresence.of(BudsRepository.snapshot.value))
+        assertEquals(0, playKeys())
+    }
+
+    @Test
+    fun aBudWornAgainAfterAResumeIsSeenAtTheNextPause() {
+        BudsController.linkUp(app)
+        advanceUntil(3_000, "the read after the link came up") { BudsController.isOpen }
+        earbudsReportTheirState(leftCased = true)
+        advanceUntil(8_000, "the release") { !BudsController.isOpen }
+        advance(1_000)
+        // Nothing can be read while the music plays: the last read still says one bud.
+        OneChannelBluetoothDevice.heldElsewhere = true
+        music(on = true)
+        advance(8_000)
+        OneChannelBluetoothDevice.heldElsewhere = false
+        music(on = false)
+        advanceUntil(4_000, "the read after the pause") { BudsController.isOpen }
+        earbudsReportTheirState()
+        assertEquals(DevicePresence.Both, DevicePresence.of(BudsRepository.snapshot.value))
+    }
+
+    private fun readOnceAndRelease() {
+        BudsController.linkUp(app)
+        advanceUntil(3_000, "the read after the link came up") { BudsController.isOpen }
+        earbudsReportTheirState()
+        advanceUntil(8_000, "the release") { !BudsController.isOpen }
+        advance(1_000)
+    }
+
+    private val audio get() = shadowOf((field(BudsController, "app") as Context).getSystemService(AudioManager::class.java))
+
+    private fun music(on: Boolean) {
+        audio.setIsMusicActive(on)
+        val sample = BudsController.javaClass.getDeclaredMethod("samplePlayback")
+        sample.isAccessible = true
+        sample.invoke(BudsController)
+    }
+
+    private fun playKeys() = audio.dispatchedMediaKeyEvents.count {
+        it.action == KeyEvent.ACTION_DOWN && it.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY
     }
 
     private companion object {

@@ -31,14 +31,17 @@ tests.
 The apps do not keep the control channel while media plays, so they usually
 do not receive the bud push at the moment the bud leaves the ear.
 
-1. Playback that lasted at least 5 s stops while both buds were last seen out
-   of the case: the app takes the channel (asking for up to 4 s if another
-   device has it) and holds it for 10 s.
-2. The first state read is compared with the last one. A bud now in the
+1. Playback that has lasted 5 s: the app reads the state once and lets the
+   channel go, unless it was already read since playback started.
+2. Playback that lasted at least 5 s stops: the app takes the channel (asking
+   for up to 4 s if another device has it) and holds it for 10 s.
+3. The first state read is compared with the one read during that playback;
+   an older one is not used, as a bud cased before the music would look like
+   one that just left the ear and undo a pause by hand. A bud now in the
    case, or a mode that went to Normal (the earbuds switch to Normal by
    themselves when a bud is taken out), counts as the bud signal.
-3. A push that arrives while the channel is held counts as before.
-4. Once armed, the app holds the channel for 45 s so that it sees the bud
+4. A push that arrives while the channel is held counts as before.
+5. Once armed, the app holds the channel for 45 s so that it sees the bud
    reach the case.
 
 Limits:
@@ -50,7 +53,8 @@ Limits:
   seen, although the rule waits 2 minutes.
 - If another device holds the channel at the pause, nothing is read and
   nothing resumes.
-- The comparison is with the last state read here, which may be old.
+- The comparison is with the state read shortly after playback started. If
+  another device held the channel then, only a push after the pause counts.
 - On Android, without background presence this works only while a screen is
   open.
 
