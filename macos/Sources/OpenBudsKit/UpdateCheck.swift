@@ -7,7 +7,7 @@ import Foundation
 
 public enum UpdateCheck {
     public static let releasesPage = URL(string: "https://github.com/MicheledG/OpenBuds/releases")!
-    public static let releasesAPI = URL(string: "https://api.github.com/repos/MicheledG/OpenBuds/releases?per_page=30")!
+    public static let releasesAPI = URL(string: "https://api.github.com/repos/MicheledG/OpenBuds/releases?per_page=100")!
     public static let tagPrefix = "macos-v"
 
     /// The version in a macOS release tag ("macos-v0.2.2" → "0.2.2"), or nil.
