@@ -73,7 +73,7 @@ class ScreenshotTest {
     @Test fun connectSheetLandscape() = shoot("connect_sheet_landscape") { ConnectSheetContent(Samples.both, {}, {}, {}) }
 
     /** Both update buttons fit, one under the other. */
-    @Config(qualifiers = "+it-w360dp-h3200dp-xxhdpi")
+    @Config(qualifiers = "it-w360dp-h3200dp-xxhdpi")
     @Test fun itSettingsUpdatesLargeText() = shootLarge("it_settings_updates") {
         SettingsScreen(
             Settings(), SystemStatus(presenceSetUp = true), SettingsActions(),
