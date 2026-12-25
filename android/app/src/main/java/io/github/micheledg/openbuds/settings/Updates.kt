@@ -4,10 +4,13 @@ package io.github.micheledg.openbuds.settings
 import android.content.Context
 import android.content.SharedPreferences
 import io.github.micheledg.openbuds.model.UpdateCheck
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -60,6 +63,9 @@ object Updates {
     private var prefs: SharedPreferences? = null
     private val running = Mutex()
 
+    /** A check or an install outlives the screen that started it: turning the phone closes that one. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     fun init(context: Context) {
         if (prefs != null) return
         val p = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -90,6 +96,11 @@ object Updates {
 
     /** "Check for updates" in Settings, and the automatic check when due. */
     suspend fun check(context: Context) {
+        val app = context.applicationContext
+        scope.launch { checkNow(app) }.join()
+    }
+
+    private suspend fun checkNow(context: Context) {
         init(context)
         if (!running.tryLock()) return
         try {
@@ -154,7 +165,10 @@ object Updates {
             return false
         }
         prefs!!.edit().putBoolean(PENDING, false).apply()
-        UpdateInstaller.install(context, latest) { phase -> _state.value = _state.value.copy(install = phase) }
+        val app = context.applicationContext
+        scope.launch {
+            UpdateInstaller.install(app, latest) { phase -> _state.value = _state.value.copy(install = phase) }
+        }.join()
         return true
     }
 

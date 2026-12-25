@@ -8,6 +8,7 @@ package io.github.micheledg.openbuds.service
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
@@ -74,6 +75,9 @@ object BudsController {
     private const val SHORT_SOUND_MS = 5_000L
     private const val AIM_MS = 2_500L
 
+    /** How long the widgets may take to redraw after a broadcast woke the app. */
+    private const val WIDGETS_MS = 1_500L
+
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var connection: BudsConnection? = null
@@ -87,8 +91,11 @@ object BudsController {
     private var screenReceiver: BroadcastReceiver? = null
     private var refreshJob: Job? = null
     private var callJob: Job? = null
-    /** The earbuds' audio link just came up here: the connect sheet shows with the first state read. */
-    private var sheetDue = false
+    /**
+     * The earbuds' audio link just came up here: the connect sheet shows with the first state read
+     * until this time. Controls that arrive later (another device had them) are no new connection.
+     */
+    private var sheetUntil: Long? = null
     private val calls = CallTransparency()
     private var audioListener: AudioManager.OnModeChangedListener? = null
     private const val RESUME_TAG = "OpenBuds/resume"
@@ -209,13 +216,50 @@ object BudsController {
         when (change) {
             LinkChange.Up -> {
                 // The second profile of a link already up, or one that came back, is no new connection.
-                if (device == null) sheetDue = true
+                // While one pair is in use here, another soundcore device changes nothing.
+                if (device != null && linked != device) return
+                if (device == null) expectSheet()
                 apply(session.linkUp(now()))
             }
             LinkChange.Down -> {
+                if (device != null && linked != device) return
                 AudioLink.init(app)
                 // One profile can drop while the other stays; the channel's own close covers an open channel.
-                if (connection == null && !opening && !AudioLink.isUp(linked)) disconnect()
+                if (connection == null && !opening && !AudioLink.isUp(linked)) linkGone()
+            }
+        }
+    }
+
+    /** The earbuds in use left; another supported pair may still be connected here. */
+    @SuppressLint("MissingPermission")
+    private fun linkGone() {
+        disconnect()
+        if (!hasBluetoothPermission(app)) return
+        val other = Earbuds.candidate(app.getSystemService(BluetoothManager::class.java)?.adapter) ?: return
+        if (AudioLink.isUp(other)) apply(session.linkUp(now()))
+    }
+
+    private fun expectSheet() {
+        sheetUntil = now() + ControlSession.LINK_WINDOW_MS
+    }
+
+    /**
+     * Android says [linked]'s Bluetooth link closed. Without background presence this is the only
+     * word that reaches an app whose process ended or was frozen: the widgets and the notification
+     * must not go on showing the earbuds as connected. [done] runs once they had time to change.
+     */
+    fun linkDropped(context: Context, linked: BluetoothDevice, done: () -> Unit) {
+        init(context)
+        scope.launch {
+            try {
+                AudioLink.init(app)
+                AudioLink.awaitReady(3_000)
+                if (device == null || device == linked) {
+                    if (connection == null && !opening && !AudioLink.isUp(linked)) linkGone()
+                }
+                delay(WIDGETS_MS)
+            } finally {
+                done()
             }
         }
     }
@@ -224,7 +268,7 @@ object BudsController {
     fun linkUp(context: Context) {
         init(context)
         scope.launch {
-            if (device == null) sheetDue = true
+            if (device == null) expectSheet()
             apply(session.linkUp(now()))
         }
     }
@@ -254,7 +298,7 @@ object BudsController {
     private fun showPairedProfile() {
         if (!hasBluetoothPermission(app) || BudsRepository.snapshot.value.profile != null) return
         val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter ?: return
-        Earbuds.bondedCandidates(adapter).firstOrNull()?.let { BudsRepository.setProfile(Earbuds.profile(it)) }
+        Earbuds.candidate(adapter)?.let { BudsRepository.setProfile(Earbuds.profile(it)) }
     }
 
     /** The channel can be opened now without asking Android for a service. */
@@ -321,14 +365,14 @@ object BudsController {
                 return@launch
             }
             val adapter = app.getSystemService(BluetoothManager::class.java).adapter
-            val candidate = Earbuds.bondedCandidates(adapter).firstOrNull()
-            if (candidate == null) {
+            if (Earbuds.bondedCandidates(adapter).isEmpty()) {
                 notClaimed()
                 if (byUser) BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_not_paired))
                 return@launch
             }
             AudioLink.init(app)
             AudioLink.awaitReady(3_000)
+            val candidate = inUse(adapter) ?: return@launch notClaimed()
             val linked = AudioLink.isUp(candidate)
             if (linked) linkedTo(candidate)
             if (!linked && !byUser) {
@@ -347,6 +391,10 @@ object BudsController {
             }
         }
     }
+
+    /** The pair already in use while its link is up, else the best of the paired ones. */
+    private fun inUse(adapter: BluetoothAdapter?): BluetoothDevice? =
+        device?.takeIf(AudioLink::isUp) ?: Earbuds.candidate(adapter)
 
     private fun notClaimed() {
         session.linkDown()
@@ -443,7 +491,7 @@ object BudsController {
             return false
         }
         val adapter = app.getSystemService(BluetoothManager::class.java).adapter
-        val device: BluetoothDevice = Earbuds.bondedCandidates(adapter).firstOrNull() ?: run {
+        val device: BluetoothDevice = inUse(adapter) ?: run {
             notClaimed()
             BudsRepository.setStatus(LinkStatus.Failed, app.getString(R.string.error_not_paired))
             return false
@@ -648,6 +696,8 @@ object BudsController {
         lastRead = null
         audioLevel = null
         if (BudsRepository.snapshot.value.status != LinkStatus.Failed) BudsRepository.setStatus(LinkStatus.Disconnected)
+        // The next connection starts from what the earbuds say then.
+        BudsRepository.clearState()
         device = null
         publishControl()
     }
@@ -1103,8 +1153,10 @@ object BudsController {
 
     private fun maybeShowConnectSheet(snapshot: BudsSnapshot) {
         // Only for a connection of the earbuds, never for a later reopen of the controls (a look at the shade).
-        if (!sheetDue || !DevicePresence.of(snapshot).isConnected) return
-        sheetDue = false
+        val until = sheetUntil ?: return
+        if (!DevicePresence.of(snapshot).isConnected) return
+        sheetUntil = null
+        if (now() > until) return
         // Not over a screen of ours (the app, the quick view, the open shade): it shows the same.
         if (!AppSettings.settings.value.connectSheet || uiCount > 0) return
         // Only a companion app may start an activity from the background; without the

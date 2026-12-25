@@ -46,6 +46,9 @@ class BudsService : LifecycleService() {
     private fun stop() {
         StatusNotifier.hostedByForegroundService = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        // That took the status notification along; the earbuds may still be connected.
+        val snapshot = BudsRepository.snapshot.value
+        StatusNotifier.update(this, snapshot, snapshot)
         stopSelf()
     }
 
