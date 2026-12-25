@@ -14,7 +14,6 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
 import io.github.micheledg.openbuds.R
-import io.github.micheledg.openbuds.model.DevicePresence
 import io.github.micheledg.openbuds.model.LowBatteryAlert
 import io.github.micheledg.openbuds.model.StatusPlan
 import io.github.micheledg.openbuds.model.StatusPolicy
@@ -73,7 +72,8 @@ object StatusNotifier {
 
     fun update(context: Context, before: BudsSnapshot, after: BudsSnapshot) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        if (!DevicePresence.of(after).isConnected && after.status != LinkStatus.Connecting) dismissed = false
+        // Controls on another device are no reconnection of the earbuds.
+        if (after.status == LinkStatus.Disconnected || after.status == LinkStatus.Failed) dismissed = false
         StatusPolicy.lowBatteryAlert(before, after)?.let { nm.notify(ALERT_ID, alert(context, it)) }
         if (StatusPolicy.lowBatteryOver(after)) nm.cancel(ALERT_ID)
         val plan = StatusPolicy.plan(after, AppSettings.settings.value.liveUpdates, dismissed)

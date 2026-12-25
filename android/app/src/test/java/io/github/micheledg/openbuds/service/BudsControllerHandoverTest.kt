@@ -21,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.micheledg.openbuds.bluetooth.AudioLink
 import io.github.micheledg.openbuds.bluetooth.Earbuds
+import io.github.micheledg.openbuds.bluetooth.LinkChange
 import io.github.micheledg.openbuds.model.DevicePresence
 import io.github.micheledg.openbuds.protocol.Hex
 import io.github.micheledg.openbuds.protocol.ListeningMode
@@ -541,6 +542,90 @@ class BudsControllerHandoverTest {
 
     private fun playKeys() = audio.dispatchedMediaKeyEvents.count {
         it.action == KeyEvent.ACTION_DOWN && it.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY
+    }
+
+    // Another soundcore device on this phone.
+
+    private fun pairASpeaker(up: Boolean): BluetoothDevice {
+        val speaker = ShadowBluetoothDevice.newInstance("00:11:22:33:44:66")
+        shadowOf(speaker).setName("soundcore Motion 300")
+        // First in the set: the order Android gives must not matter.
+        for (context in listOf(field(BudsController, "app") as Context, app)) {
+            shadowOf(context.getSystemService(BluetoothManager::class.java).adapter).setBondedDevices(linkedSetOf(speaker, earbuds))
+        }
+        shadowOf(a2dp).addDevice(speaker, if (up) BluetoothProfile.STATE_CONNECTED else BluetoothProfile.STATE_DISCONNECTED)
+        return speaker
+    }
+
+    private fun linkChange(device: BluetoothDevice, change: LinkChange) {
+        BudsController.javaClass.getDeclaredMethod("linkChanged", BluetoothDevice::class.java, LinkChange::class.java)
+            .apply { isAccessible = true }.invoke(BudsController, device, change)
+        advance(200)
+    }
+
+    @Test
+    fun aSpeakerThatLeavesDoesNotDisconnectTheEarbuds() {
+        val speaker = pairASpeaker(up = true)
+        BudsController.linkUp(app)
+        advanceUntil(3_000, "the open") { BudsController.isOpen }
+        earbudsReportTheirState()
+        advanceUntil(8_000, "the release") { !BudsController.isOpen }
+        shadowOf(a2dp).addDevice(speaker, BluetoothProfile.STATE_DISCONNECTED)
+        linkChange(speaker, LinkChange.Down)
+        assertEquals(LinkStatus.Connected, status)
+        audioLink(up = false)
+        linkChange(earbuds, LinkChange.Down)
+        assertEquals(LinkStatus.Disconnected, status)
+    }
+
+    @Test
+    fun aSpeakerIsNeverTakenForTheEarbuds() {
+        audioLink(up = false)
+        val speaker = pairASpeaker(up = true)
+        linkChange(speaker, LinkChange.Up)
+        advance(1_000)
+        assertEquals(0, attempts)
+        assertEquals(LinkStatus.Disconnected, status)
+    }
+
+    // What an earlier connection left behind.
+
+    @Test
+    fun valuesOfAnEarlierConnectionAreForgotten() {
+        fieldModes()
+        BudsController.linkUp(app)
+        advanceUntil(3_000, "the open") { BudsController.isOpen }
+        earbudsReportTheirState()
+        audioLink(up = false)
+        BudsController.disconnect()
+        advance(200)
+        assertEquals(null, BudsRepository.snapshot.value.state)
+    }
+
+    @Test
+    fun theConnectSheetDoesNotShowLongAfterTheEarbudsConnected() {
+        while (shadowOf(app).nextStartedActivity != null) Unit
+        OneChannelBluetoothDevice.heldElsewhere = true
+        BudsController.linkUp(app)
+        advance(40_000)
+        OneChannelBluetoothDevice.heldElsewhere = false
+        BudsController.connectOrRefresh(app)
+        advanceUntil(3_000, "the open") { BudsController.isOpen }
+        earbudsReportTheirState()
+        assertEquals(null, shadowOf(app).nextStartedActivity)
+    }
+
+    @Test
+    fun aDroppedLinkIsSeenWithoutTheProfileBroadcasts() {
+        BudsController.linkUp(app)
+        advanceUntil(3_000, "the open") { BudsController.isOpen }
+        earbudsReportTheirState()
+        advanceUntil(8_000, "the release") { !BudsController.isOpen }
+        audioLink(up = false)
+        var done = false
+        BudsController.linkDropped(app, earbuds) { done = true }
+        advanceUntil(4_000, "the end of the broadcast") { done }
+        assertEquals(LinkStatus.Disconnected, status)
     }
 
     private companion object {

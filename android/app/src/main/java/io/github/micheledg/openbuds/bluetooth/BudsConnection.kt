@@ -55,6 +55,16 @@ object Earbuds {
     @SuppressLint("MissingPermission")
     fun bondedCandidates(adapter: BluetoothAdapter?): List<BluetoothDevice> =
         adapter?.bondedDevices.orEmpty().filter(::looksSupported)
+
+    /**
+     * The earbuds among the paired soundcore devices: one with the control service before one
+     * known by name only (a speaker), then one whose audio link is up here.
+     */
+    fun candidate(adapter: BluetoothAdapter?): BluetoothDevice? =
+        best(bondedCandidates(adapter), hasControls = { controlService(it) != null }, isUp = AudioLink::isUp)
+
+    fun <T> best(devices: List<T>, hasControls: (T) -> Boolean, isUp: (T) -> Boolean): T? =
+        devices.maxByOrNull { (if (hasControls(it)) 2 else 0) + (if (isUp(it)) 1 else 0) }
 }
 
 class BudsConnection(

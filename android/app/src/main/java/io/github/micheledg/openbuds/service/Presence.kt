@@ -42,7 +42,7 @@ object Presence {
     fun setUp(context: Context, onConfirm: (IntentSender) -> Unit, onDone: (Boolean) -> Unit) {
         if (!isSupported(context) || !BudsController.hasBluetoothPermission(context)) return onDone(false)
         val adapter = context.getSystemService(BluetoothManager::class.java).adapter
-        val device = Earbuds.bondedCandidates(adapter).firstOrNull() ?: return onDone(false)
+        val device = Earbuds.candidate(adapter) ?: return onDone(false)
         val filter = BluetoothDeviceFilter.Builder()
             .setAddress(device.address)
             .setNamePattern(Pattern.compile(Pattern.quote(device.name ?: "")))
