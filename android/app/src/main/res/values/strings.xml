@@ -132,6 +132,9 @@
     <string name="settings_tile">Quick Settings tile</string>
     <string name="tile_cycle">Cycle all modes</string>
     <string name="tile_toggle">Noise cancelling and transparency</string>
+    <string name="tile_add">Add to Quick Settings</string>
+    <string name="settings_widgets">Widgets</string>
+    <string name="widget_add">Add to home screen</string>
     <string name="settings_calls">Calls and microphone</string>
     <string name="setting_calls">Transparency during calls</string>
     <string name="setting_calls_summary">Also while any app uses the microphone.</string>

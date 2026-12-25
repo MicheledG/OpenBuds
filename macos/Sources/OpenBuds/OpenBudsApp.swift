@@ -325,6 +325,21 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         if (notification.object as? NSWindow) === panel { closePanel(fromOutside: true) }
     }
 
+    // MARK: Links
+
+    /// openbuds:// links, from Shortcuts, Raycast or a script.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for link in urls.compactMap(AppLink.init) {
+            switch link {
+            case .mode(let mode): controller.userSetMode(mode)
+            case .nextMode: controller.userNextMode()
+            case .level(let level): controller.userSetNoiseCanceling(level: level)
+            case .connect: controller.connect()
+            case .panel: if !panel.isVisible { showPanel() }
+            }
+        }
+    }
+
     // MARK: Right-click menu
 
     private func showContextMenu() {
@@ -332,6 +347,15 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         let menu = NSMenu()
         menu.addItem(item("Toggle Panel", #selector(togglePanelFromMenu)))
         menu.addItem(.separator())
+        if controller.presence.isConnected, controller.availability.canSetMode {
+            for mode in controller.availability.listeningModes {
+                let entry = item(mode.title, #selector(setModeFromMenu(_:)))
+                entry.tag = Int(mode.rawValue)
+                entry.state = controller.state?.listeningMode == mode ? .on : .off
+                menu.addItem(entry)
+            }
+            menu.addItem(.separator())
+        }
         menu.addItem(item("About OpenBuds", #selector(showAbout)))
         menu.addItem(item("Check for Updates…", #selector(checkForUpdates)))
         menu.addItem(item("Settings…", #selector(showSettingsFromMenu), key: ","))
@@ -356,6 +380,10 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.target = self
         return item
+    }
+
+    @objc private func setModeFromMenu(_ sender: NSMenuItem) {
+        if let mode = ListeningMode(rawValue: UInt8(sender.tag)) { controller.userSetMode(mode) }
     }
 
     @objc private func showSettingsFromMenu() { showSettings() }

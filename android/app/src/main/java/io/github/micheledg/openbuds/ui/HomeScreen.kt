@@ -18,7 +18,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import io.github.micheledg.openbuds.protocol.SupportStatus
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -60,7 +66,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalLayoutDirection
 import io.github.micheledg.openbuds.R
 import io.github.micheledg.openbuds.model.BatteryReading
 import io.github.micheledg.openbuds.model.DevicePresence
@@ -114,40 +122,48 @@ fun HomeScreen(
     // One source of truth: every section below reads where the controls are from the snapshot.
     val control = ControlView.of(snapshot)
     val live = control.live
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val low = isLow()
+    val wide = isWide()
+    val scroll = if (low) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            LargeFlexibleTopAppBar(
-                // One line: a long model name shrinks before it is cut, never wraps.
-                title = {
-                    Text(
-                        // Before any earbuds are known this is just the app.
-                        if (snapshot.profile == null) stringResource(R.string.app_name) else Format.deviceName(LocalContext.current, snapshot.profile),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = LocalTextStyle.current.fontSize),
-                    )
-                },
-                // Says where the controls are, as the card below does.
-                subtitle = { Text(Format.header(LocalContext.current, snapshot, presence)) },
-                actions = {
-                    IconButton(onClick = actions.openSettings) {
-                        Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
-                    }
-                },
-                scrollBehavior = scroll,
-            )
+            // One line: a long model name shrinks before it is cut, never wraps.
+            val title = @Composable {
+                Text(
+                    // Before any earbuds are known this is just the app.
+                    if (snapshot.profile == null) stringResource(R.string.app_name) else Format.deviceName(LocalContext.current, snapshot.profile),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = LocalTextStyle.current.fontSize),
+                )
+            }
+            // Says where the controls are, as the card below does.
+            val subtitle = @Composable { Text(Format.header(LocalContext.current, snapshot, presence)) }
+            val buttons: @Composable RowScope.() -> Unit = {
+                IconButton(onClick = actions.openSettings) {
+                    Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
+                }
+            }
+            if (low) {
+                TopAppBar(title = title, subtitle = subtitle, actions = buttons, scrollBehavior = scroll)
+            } else {
+                LargeFlexibleTopAppBar(title = title, subtitle = subtitle, actions = buttons, scrollBehavior = scroll)
+            }
         },
     ) { padding ->
-        LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        // With nothing to control yet there is nothing to put beside the earbuds.
+        val state = snapshot.state
+        val beside = wide && (presence.isConnected && state != null || snapshot.profile != null && snapshot.profile.support != SupportStatus.Verified)
+        val insets = padding.calculateSides()
+        val top = padding.calculateTopPadding() + 8.dp
+        val bottom = padding.calculateBottomPadding() + 24.dp
+        val side = if (beside) sideMargin(1040.dp) else sideMargin()
+        val earbuds: LazyListScope.() -> Unit = {
             if (update != null) item { UpdateBanner(update, updateState, actions) }
             item { Hero(snapshot, presence, actions) }
-            val state = snapshot.state
+        }
+        val controls: LazyListScope.() -> Unit = {
             if (presence.isConnected && state != null) {
                 item {
                     Column {
@@ -192,7 +208,33 @@ fun HomeScreen(
                 }
             }
         }
+        val column = @Composable { modifier: Modifier, start: Dp, end: Dp, content: LazyListScope.() -> Unit ->
+            LazyColumn(
+                contentPadding = PaddingValues(start = start, end = end, top = top, bottom = bottom),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = modifier.fillMaxHeight(),
+                content = content,
+            )
+        }
+        if (beside) {
+            Row(Modifier.fillMaxSize().padding(insets)) {
+                column(Modifier.weight(0.42f), side, 6.dp, earbuds)
+                column(Modifier.weight(0.58f), 6.dp, side, controls)
+            }
+        } else {
+            column(Modifier.fillMaxWidth().padding(insets), side, side) {
+                earbuds()
+                controls()
+            }
+        }
     }
+}
+
+/** The part of the insets beside the content: a camera cutout or navigation bar on a phone on its side. */
+@Composable
+private fun PaddingValues.calculateSides(): PaddingValues {
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(start = calculateStartPadding(direction), end = calculateEndPadding(direction))
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

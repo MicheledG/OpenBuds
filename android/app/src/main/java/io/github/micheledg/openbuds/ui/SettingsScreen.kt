@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -54,6 +55,8 @@ import io.github.micheledg.openbuds.model.TileBehaviour
 import io.github.micheledg.openbuds.settings.CheckResult
 import io.github.micheledg.openbuds.settings.Settings
 import io.github.micheledg.openbuds.settings.UpdateState
+import io.github.micheledg.openbuds.widget.BudsWidgetReceiver
+import io.github.micheledg.openbuds.widget.SmallBudsWidgetReceiver
 
 class SettingsActions(
     val back: () -> Unit = {},
@@ -65,6 +68,8 @@ class SettingsActions(
     val openUrl: (String) -> Unit = {},
     val installUpdate: () -> Unit = {},
     val setAutoInstall: (Boolean) -> Unit = {},
+    val addTile: () -> Unit = {},
+    val addWidget: (Class<*>) -> Unit = {},
 )
 
 /** What Settings shows that is not a stored preference. */
@@ -73,6 +78,8 @@ data class SystemStatus(
     val presenceSupported: Boolean = true,
     val presenceSetUp: Boolean = false,
     val canPromote: Boolean = true,
+    val canAddTile: Boolean = false,
+    val canAddWidget: Boolean = false,
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -84,23 +91,29 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     updates: UpdateState = UpdateState(),
 ) {
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val low = isLow()
+    val scroll = if (low) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    // With the app closed nothing else keeps it running to follow calls and playback.
+    val needsPresence = system.presenceSupported && !system.presenceSetUp
     Scaffold(
         modifier = modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text(stringResource(R.string.settings)) },
-                navigationIcon = {
-                    IconButton(onClick = actions.back) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
-                    }
-                },
-                scrollBehavior = scroll,
-            )
+            val title = @Composable { Text(stringResource(R.string.settings)) }
+            val back = @Composable {
+                IconButton(onClick = actions.back) {
+                    Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back))
+                }
+            }
+            if (low) {
+                TopAppBar(title = title, navigationIcon = back, scrollBehavior = scroll)
+            } else {
+                LargeFlexibleTopAppBar(title = title, navigationIcon = back, scrollBehavior = scroll)
+            }
         },
     ) { padding ->
+        val side = sideMargin()
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+            contentPadding = PaddingValues(start = side, end = side, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -154,12 +167,26 @@ fun SettingsScreen(
                             settings.tileBehaviour == TileBehaviour.ToggleNoiseCancelingTransparency,
                         ) { actions.change { it.copy(tileBehaviour = TileBehaviour.ToggleNoiseCancelingTransparency) } }
                     }
+                    if (system.canAddTile) {
+                        TextButton(onClick = actions.addTile, modifier = Modifier.padding(horizontal = 4.dp)) {
+                            Text(stringResource(R.string.tile_add))
+                        }
+                    }
+                }
+            }
+            if (system.canAddWidget) {
+                item {
+                    Group(R.string.settings_widgets) {
+                        AddRow(R.drawable.ic_earbuds_battery, R.string.widget_medium_name) { actions.addWidget(BudsWidgetReceiver::class.java) }
+                        AddRow(R.drawable.ic_mode_nc, R.string.widget_small_name) { actions.addWidget(SmallBudsWidgetReceiver::class.java) }
+                    }
                 }
             }
             item {
                 Group(R.string.settings_calls) {
                     SwitchRow(
-                        R.drawable.ic_mode_transparency, R.string.setting_calls, R.string.setting_calls_summary,
+                        R.drawable.ic_mode_transparency, R.string.setting_calls,
+                        if (needsPresence) R.string.setting_sheet_needs_presence else R.string.setting_calls_summary,
                         checked = settings.transparencyDuringCalls, enabled = true,
                     ) { on -> actions.change { it.copy(transparencyDuringCalls = on) } }
                     SwitchRow(
@@ -171,7 +198,8 @@ fun SettingsScreen(
             item {
                 Group(R.string.settings_case) {
                     SwitchRow(
-                        R.drawable.ic_play, R.string.setting_resume_from_case, R.string.setting_resume_from_case_summary,
+                        R.drawable.ic_play, R.string.setting_resume_from_case,
+                        if (needsPresence) R.string.setting_sheet_needs_presence else R.string.setting_resume_from_case_summary,
                         checked = settings.resumeFromCase, enabled = true,
                     ) { on -> actions.change { it.copy(resumeFromCase = on) } }
                 }
@@ -310,6 +338,18 @@ private fun SwitchRow(
         trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+    )
+}
+
+/** A row that adds something, through a dialog of Android's. */
+@Composable
+private fun AddRow(@DrawableRes icon: Int, @StringRes title: Int, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(stringResource(title)) },
+        leadingContent = { RowIcon(icon) },
+        trailingContent = { Icon(painterResource(R.drawable.ic_add), null) },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.clickable(onClickLabel = stringResource(R.string.widget_add), role = Role.Button, onClick = onClick),
     )
 }
 

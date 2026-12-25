@@ -392,6 +392,21 @@ final class BudsController: NSObject, ObservableObject {
         setMode(mode)
     }
 
+    /// The next mode after the present one, once the present one is known.
+    func userNextMode() {
+        onUserModeChange?()
+        whenControlled { [weak self] in
+            guard let self, let modes = self.currentModes, self.availability.canSetMode else { return }
+            self.send(modes.with(mode: modes.mode.next(in: self.availability.listeningModes)), from: modes)
+        }
+    }
+
+    /// Noise cancelling at `level`, from any mode.
+    func userSetNoiseCanceling(level: Int) {
+        userSetMode(.noiseCanceling)
+        setNoiseCancelingLevel(level)
+    }
+
     /// Connects the Mac to the paired earbuds; the control channel opens from
     /// the connect notification.
     func connect() {

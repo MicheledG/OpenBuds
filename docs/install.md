@@ -20,12 +20,15 @@ profile to expire.
    by itself whenever the earbuds connect, with no permanent notification,
    and a sheet slides up with the batteries.
 5. Add the controls:
-   - Quick Settings: swipe down twice, tap the pencil, drag **Liberty Buds
-     2** into the active tiles. Tap switches mode; long-press opens a
-     quick view with batteries, modes, level and quick toggles.
-   - Home screen: long-press the wallpaper → Widgets → OpenBuds. There is a
-     small widget (mode and battery) and a medium one (all batteries and the
-     modes).
+   - Quick Settings: in OpenBuds, Settings → **Add to Quick Settings**
+     (Android 13 or later), or edit the tiles and drag **OpenBuds** into the
+     active ones. Tap switches mode; long-press opens a quick view with
+     batteries, modes, level and quick toggles.
+   - Home screen: Settings → **Widgets**, or long-press the wallpaper →
+     Widgets → OpenBuds. There is a small widget (mode and battery) and a
+     medium one (all batteries and the modes).
+   - App icon: long-press it for the three listening modes; drag one out to
+     keep it on the home screen.
 
 Updates install over the previous version. From 0.11.0 on, OpenBuds
 installs them itself: when a newer version is out, tap **Update now** in the
@@ -120,6 +123,22 @@ same code identity, which is what lets macOS remember the Bluetooth
 permission. Check a download with
 `codesign -d -r- /Applications/OpenBuds.app`: the requirement names that
 hash.
+
+### Keyboard shortcuts and automations
+
+OpenBuds answers these links. Open one with the **Open URLs** action of the
+Shortcuts app, where a shortcut can have a keyboard shortcut, from Raycast,
+or in Terminal with `open`:
+
+| Link | What it does |
+|---|---|
+| `openbuds://noise-cancelling` | Noise cancelling |
+| `openbuds://noise-cancelling/3` | Noise cancelling at a level from 1 to 5 |
+| `openbuds://transparency` | Transparency |
+| `openbuds://off` | Off |
+| `openbuds://next-mode` | The next listening mode |
+| `openbuds://connect` | Connects the earbuds, or takes their controls |
+| `openbuds://panel` | Opens the panel |
 
 ### From source (no Gatekeeper prompt)
 

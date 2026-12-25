@@ -60,6 +60,8 @@ Step-by-step instructions, updates and building from source:
   is in use and pauses media; restores the previous mode afterwards.
 - **Resume from the case**: if taking a bud out paused playback, putting
   it in the case while you keep wearing the other one resumes it.
+- **Keyboard shortcuts and automations**: `openbuds://` links for the
+  Shortcuts app, Raycast or a script ([how](docs/install.md#keyboard-shortcuts-and-automations)).
 - Open at login, light and dark, installs and updates with Homebrew.
 
 | Panel | Menu bar icon | Settings |
@@ -75,6 +77,7 @@ Step-by-step instructions, updates and building from source:
   modes, level and quick toggles.
 - **Widgets**: a small one (mode and battery) and a medium one (all
   batteries and the modes).
+- **App icon shortcuts**: long-press the icon to pick a listening mode.
 - **Live Update** while the case charges or a bud runs low, on Android 16.
 - **App** in Material 3 Expressive with the wallpaper's colours: batteries,
   listening mode and noise-cancelling level, plus the same earbud settings

@@ -31,6 +31,7 @@ object AppSettings {
     private const val CALLS = "transparency_during_calls"
     private const val PAUSE_MEDIA = "pause_media_on_mic"
     private const val RESUME_FROM_CASE = "resume_from_case"
+    private const val TILE_ADDED = "tile_added"
 
     private val _settings = MutableStateFlow(Settings())
     val settings: StateFlow<Settings> = _settings.asStateFlow()
@@ -60,6 +61,16 @@ object AppSettings {
             .putBoolean(RESUME_FROM_CASE, next.resumeFromCase)
             .apply()
         _settings.value = next
+    }
+
+    /** Whether the tile is in Quick Settings, as far as Android has told the app. */
+    fun isTileAdded(context: Context): Boolean {
+        init(context)
+        return prefs!!.getBoolean(TILE_ADDED, false)
+    }
+
+    fun setTileAdded(context: Context, added: Boolean) {
+        if (isTileAdded(context) != added) prefs!!.edit().putBoolean(TILE_ADDED, added).apply()
     }
 
     private fun read(p: SharedPreferences): Settings {

@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,13 +104,15 @@ class MainActivity : ComponentActivity() {
         val settings by AppSettings.settings.collectAsStateWithLifecycle()
         Updates.init(context)
         val updates by Updates.state.collectAsStateWithLifecycle()
-        var onSettings by remember { mutableStateOf(false) }
+        var onSettings by rememberSaveable { mutableStateOf(false) }
         val system = remember(systemRevision) {
             SystemStatus(
                 bluetoothAllowed = BudsController.hasBluetoothPermission(context),
                 presenceSupported = Presence.isSupported(context),
                 presenceSetUp = Presence.isSetUp(context),
                 canPromote = StatusNotifier.canPromote(context),
+                canAddTile = HomeScreenShortcuts.canAddTile(context),
+                canAddWidget = HomeScreenShortcuts.canAddWidget(context),
             )
         }
 
@@ -182,6 +185,8 @@ class MainActivity : ComponentActivity() {
                         installUpdate = ::installUpdate,
                         setAutoInstall = { Updates.setAutoInstall(context, it) },
                         openUrl = ::openUrl,
+                        addTile = { HomeScreenShortcuts.addTile(context) { systemRevision++ } },
+                        addWidget = { HomeScreenShortcuts.addWidget(context, it) },
                         openLiveUpdateSettings = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
                                 startActivity(

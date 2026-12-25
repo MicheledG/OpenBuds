@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="noise_canceling"
+        android:icon="@drawable/shortcut_noise_canceling"
+        android:shortcutShortLabel="@string/mode_noise_canceling">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/application_id"
+            android:targetClass="io.github.micheledg.openbuds.ui.ModeShortcutActivity">
+            <extra android:name="mode" android:value="NoiseCanceling" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="transparency"
+        android:icon="@drawable/shortcut_transparency"
+        android:shortcutShortLabel="@string/mode_transparency">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/application_id"
+            android:targetClass="io.github.micheledg.openbuds.ui.ModeShortcutActivity">
+            <extra android:name="mode" android:value="Transparency" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="normal"
+        android:icon="@drawable/shortcut_normal"
+        android:shortcutShortLabel="@string/mode_off">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@string/application_id"
+            android:targetClass="io.github.micheledg.openbuds.ui.ModeShortcutActivity">
+            <extra android:name="mode" android:value="Normal" />
+        </intent>
+    </shortcut>
+</shortcuts>

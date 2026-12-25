@@ -12,6 +12,7 @@ import io.github.micheledg.openbuds.service.BudsController
 import io.github.micheledg.openbuds.service.BudsRepository
 import io.github.micheledg.openbuds.service.BudsSnapshot
 import io.github.micheledg.openbuds.service.Format
+import io.github.micheledg.openbuds.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,8 +43,20 @@ class ListeningModeTileService : TileService() {
     private val sync = TileSync(scope) { render(it) }
     private var looking = false
 
+    override fun onTileAdded() {
+        super.onTileAdded()
+        AppSettings.setTileAdded(this, true)
+    }
+
+    override fun onTileRemoved() {
+        AppSettings.setTileAdded(this, false)
+        super.onTileRemoved()
+    }
+
     override fun onStartListening() {
         super.onStartListening()
+        // Also for a tile that was there before the app kept track.
+        AppSettings.setTileAdded(this, true)
         BudsController.init(this)
         sync.start(BudsRepository.snapshot) { TileLook.of(this, it) }
         if (!looking) {

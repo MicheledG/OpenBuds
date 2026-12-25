@@ -128,6 +128,9 @@
     <string name="settings_tile">Riquadro in Impostazioni rapide</string>
     <string name="tile_cycle">Scorri tutte le modalità</string>
     <string name="tile_toggle">Antirumore e trasparenza</string>
+    <string name="tile_add">Aggiungi a Impostazioni rapide</string>
+    <string name="settings_widgets">Widget</string>
+    <string name="widget_add">Aggiungi alla schermata Home</string>
     <string name="settings_calls">Chiamate e microfono</string>
     <string name="setting_calls">Trasparenza durante le chiamate</string>
     <string name="setting_calls_summary">Anche quando un\'app usa il microfono.</string>

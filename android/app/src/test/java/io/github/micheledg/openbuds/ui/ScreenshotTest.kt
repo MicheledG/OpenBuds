@@ -130,6 +130,28 @@ class ScreenshotTest {
         SettingsScreen(Settings(), SystemStatus(presenceSetUp = true), SettingsActions(), updates = UpdateState(installed = "0.13.0"))
     }
 
+    @Config(qualifiers = "w412dp-h3000dp-xxhdpi")
+    @Test fun settingsOffers() = shoot("settings_offers") {
+        SettingsScreen(
+            Settings(), SystemStatus(canAddTile = true, canAddWidget = true), SettingsActions(), updates = UpdateState(installed = "0.13.0"),
+        )
+    }
+
+    // A phone on its side, and a tablet.
+    @Config(qualifiers = "w915dp-h412dp-land-xxhdpi")
+    @Test fun wideHome() = shoot("wide_app_connected") { HomeScreen(Samples.withDevices, HomeActions(canChangeSettings = true)) }
+
+    @Config(qualifiers = "w915dp-h412dp-land-xxhdpi")
+    @Test fun wideHomeDisconnected() = shoot("wide_app_disconnected") { HomeScreen(Samples.disconnected, HomeActions()) }
+
+    @Config(qualifiers = "w915dp-h412dp-land-xxhdpi")
+    @Test fun wideSettings() = shoot("wide_settings") {
+        SettingsScreen(Settings(), SystemStatus(presenceSetUp = true), SettingsActions(), updates = UpdateState(installed = "0.13.0"))
+    }
+
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    @Test fun tabletHome() = shoot("tablet_app_connected") { HomeScreen(Samples.withDevices, HomeActions(canChangeSettings = true)) }
+
     private val withToggles = Samples.both.copy(
         state = Samples.both.state!!.copy(wearingDetection = true, settings = io.github.micheledg.openbuds.protocol.EarbudSettings(gameMode = false)),
     )
