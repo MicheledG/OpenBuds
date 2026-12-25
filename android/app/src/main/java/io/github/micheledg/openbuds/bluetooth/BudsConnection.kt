@@ -5,6 +5,8 @@
 // Profile: on these earbuds it is a log channel.
 package io.github.micheledg.openbuds.bluetooth
 
+import android.bluetooth.BluetoothManager
+import android.content.Context
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
@@ -55,6 +57,9 @@ object Earbuds {
     @SuppressLint("MissingPermission")
     fun bondedCandidates(adapter: BluetoothAdapter?): List<BluetoothDevice> =
         adapter?.bondedDevices.orEmpty().filter(::looksSupported)
+
+    fun anyPaired(context: Context): Boolean =
+        bondedCandidates(context.getSystemService(BluetoothManager::class.java)?.adapter).isNotEmpty()
 
     /**
      * The earbuds among the paired soundcore devices: one with the control service before one

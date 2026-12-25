@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.micheledg.openbuds.ui
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -194,9 +197,11 @@ fun HomeScreen(
                     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                         ListItem(
                             headlineContent = { Text(stringResource(R.string.wearing_title)) },
-                            trailingContent = { Switch(checked = wearing, onCheckedChange = actions.setWearing, enabled = live) },
+                            trailingContent = { Switch(checked = wearing, onCheckedChange = null, enabled = live) },
                             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                            modifier = Modifier.padding(vertical = 4.dp),
+                            modifier = Modifier
+                                .toggleable(wearing, enabled = live, role = Role.Switch, onValueChange = actions.setWearing)
+                                .padding(vertical = 4.dp),
                         )
                     }
                 }
@@ -323,7 +328,7 @@ private fun UpdateBanner(update: UpdateCheck.Latest, state: UpdateState, actions
                 Spacer(Modifier.height(4.dp))
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
-            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            FlowRow(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = { actions.dismissUpdate(update.version) }, enabled = !state.installing) {
                     Text(stringResource(R.string.update_not_now))
                 }

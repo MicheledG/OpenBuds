@@ -68,6 +68,19 @@ class ScreenshotTest {
 
     @Test fun connectSheetLargeText() = shootLarge("connect_sheet") { ConnectSheetContent(Samples.both, {}, {}, {}) }
 
+    /** A phone on its side: the sheet scrolls, so its buttons can be reached. */
+    @Config(qualifiers = "w915dp-h412dp-land-xxhdpi")
+    @Test fun connectSheetLandscape() = shoot("connect_sheet_landscape") { ConnectSheetContent(Samples.both, {}, {}, {}) }
+
+    /** Both update buttons fit, one under the other. */
+    @Config(qualifiers = "+it-w360dp-h3200dp-xxhdpi")
+    @Test fun itSettingsUpdatesLargeText() = shootLarge("it_settings_updates") {
+        SettingsScreen(
+            Settings(), SystemStatus(presenceSetUp = true), SettingsActions(),
+            updates = UpdateState(installed = "0.10.0", latest = installable, result = CheckResult.Available),
+        )
+    }
+
     @Config(qualifiers = "w412dp-h2400dp-xxhdpi")
     @Test fun settingsLargeText() = shootLarge("settings") {
         SettingsScreen(Settings(), SystemStatus(presenceSetUp = true), SettingsActions(), updates = UpdateState(installed = "0.13.0"))

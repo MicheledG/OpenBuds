@@ -90,11 +90,12 @@ Step-by-step instructions, updates and building from source:
   microphone is in use; resume from the case.
 - **English and Italian**, also as Android's per-app language.
 - **Few permissions**: Bluetooth and notifications, plus the internet for
-  the update check only (it reads the GitHub releases when you open the
-  app). No access to other apps' notifications, accessibility, location or
-  the microphone.
-- **Updates**: the app says when a newer version is out and links to the
-  APK; Check for updates in Settings shows the installed and latest version.
+  updates only (it reads the GitHub releases when you open the app). No
+  access to other apps' notifications, accessibility, location or the
+  microphone.
+- **Updates in the app**: Update now downloads the new version, checks it
+  and installs it; Android asks once to allow it. Installing by itself on
+  Wi-Fi is optional and off by default.
 
 | App | Settings | Connect sheet | Widgets | Quick Settings tile | Live Update |
 |---|---|---|---|---|---|
@@ -105,7 +106,7 @@ Step-by-step instructions, updates and building from source:
 | Status | Meaning |
 |---|---|
 | **Verified** | Tested on real hardware. All controls work. |
-| **Unverified** | Recognised from public reverse engineering. Battery and listening mode are shown; controls stay off unless you turn on **Enable untested controls for this model** in Settings, **at your own risk**. Only the listening mode and noise-cancelling level are ever sent; the other earbud settings are Liberty Buds 2 only. |
+| **Unverified** | Recognised from public reverse engineering. Battery is shown, and the listening mode once it changes while OpenBuds is open; controls stay off unless you turn on **Enable untested controls for this model** in Settings, **at your own risk**. Only the listening mode and noise-cancelling level are ever sent; the other earbud settings are Liberty Buds 2 only. |
 | Other soundcore earbuds | Read-only attempt; nothing is ever sent. |
 
 OpenBuds **never updates or flashes firmware**, on any model.

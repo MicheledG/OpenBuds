@@ -5,6 +5,8 @@
 // adr/0007-device-profiles-for-soundcore-models.md (criterion 7).
 package io.github.micheledg.openbuds.ui
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,12 +39,13 @@ fun UntestedControlsSetting(profile: DeviceProfile?, modifier: Modifier = Modifi
             return@Column
         }
         var enabled by remember(profile.modelCode) { mutableStateOf(UntestedControls.isEnabled(profile)) }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val change = { on: Boolean ->
+            UntestedControls.set(context, profile, on)
+            enabled = on
+        }
+        Row(Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch, onValueChange = change), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.untested_controls), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            Switch(checked = enabled, onCheckedChange = {
-                UntestedControls.set(context, profile, it)
-                enabled = it
-            })
+            Switch(checked = enabled, onCheckedChange = null)
         }
         Text(stringResource(R.string.untested_controls_warning), style = MaterialTheme.typography.bodySmall)
     }

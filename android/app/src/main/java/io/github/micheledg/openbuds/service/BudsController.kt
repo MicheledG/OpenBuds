@@ -849,7 +849,8 @@ object BudsController {
      */
     fun disconnectThisPhone(): Boolean {
         val host = BudsRepository.snapshot.value.devices.devices.firstOrNull { it.isHost }
-        if (!canChangeSettings || host == null) return false
+        // Without the controls the earbuds cannot be told: the Bluetooth settings can.
+        if (!canChangeSettings || host == null || !hasControls) return false
         stopFinding()
         send(SettingsWrite.Disconnect(host.address).packet(), "disconnect this phone")
         return true

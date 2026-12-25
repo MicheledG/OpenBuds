@@ -10,7 +10,7 @@ import org.json.JSONArray
  * result. See adr/0017-update-check-without-background-work.md.
  */
 object UpdateCheck {
-    const val RELEASES_API = "https://api.github.com/repos/MicheledG/OpenBuds/releases?per_page=30"
+    const val RELEASES_API = "https://api.github.com/repos/MicheledG/OpenBuds/releases?per_page=100"
     const val RELEASES_PAGE = "https://github.com/MicheledG/OpenBuds/releases"
     const val TAG_PREFIX = "android-v"
 

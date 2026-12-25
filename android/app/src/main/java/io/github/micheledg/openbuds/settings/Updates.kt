@@ -34,7 +34,8 @@ data class UpdateState(
 ) {
     /** The newer version can be installed in the app (its APK and checksum are attached). */
     val canInstallInApp: Boolean get() = isAvailable && latest?.installable == true
-    val installing: Boolean get() = install !is InstallPhase.Idle && install !is InstallPhase.Failed
+    val installing: Boolean get() =
+        install !is InstallPhase.Idle && install !is InstallPhase.Failed && install !is InstallPhase.NeedsPermission
     val isAvailable: Boolean get() = latest != null && UpdateCheck.isNewer(latest.version, installed)
     /** The home screen banner: a newer version the user has not dismissed. */
     val banner: UpdateCheck.Latest? get() = latest?.takeIf { isAvailable && it.version != dismissedVersion }
@@ -121,7 +122,14 @@ object Updates {
                         }
                     }.apply()
                     val state = _state.value.copy(latest = latest ?: _state.value.latest, lastCheckMs = now)
-                    state.copy(result = if (state.isAvailable) CheckResult.Available else CheckResult.UpToDate)
+                    state.copy(
+                        result = when {
+                            state.isAvailable -> CheckResult.Available
+                            // No Android release in the list: nothing says this one is the latest.
+                            state.latest == null -> CheckResult.None
+                            else -> CheckResult.UpToDate
+                        },
+                    )
                 }
                 // Rate limited: wait the full interval before the next automatic check.
                 Limited -> {
@@ -176,10 +184,10 @@ object Updates {
     suspend fun resumeIfAllowed(context: Context) {
         init(context)
         val waiting = _state.value.install == InstallPhase.NeedsPermission || prefs!!.getBoolean(PENDING, false)
-        if (waiting && UpdateInstaller.canInstall(context)) {
-            _state.value = _state.value.copy(install = InstallPhase.Idle)
-            installNow(context)
-        }
+        if (!waiting) return
+        _state.value = _state.value.copy(install = InstallPhase.Idle)
+        // Back without allowing it: the update can be asked for again.
+        if (UpdateInstaller.canInstall(context)) installNow(context) else prefs!!.edit().putBoolean(PENDING, false).apply()
     }
 
     internal fun installFinished(phase: InstallPhase) {

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.micheledg.openbuds.ui
 
+import io.github.micheledg.openbuds.R
+import io.github.micheledg.openbuds.bluetooth.Earbuds
+import android.widget.Toast
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -78,6 +81,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Nothing to connect to: says so over the Bluetooth settings, where the earbuds are paired. */
+    private fun pairFirst() {
+        Toast.makeText(this, R.string.error_not_paired, Toast.LENGTH_LONG).show()
+        startActivity(Intent(SystemSettings.ACTION_BLUETOOTH_SETTINGS))
+    }
+
     private fun openUrl(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
@@ -101,6 +110,9 @@ class MainActivity : ComponentActivity() {
 
     /** When the permission question was last sent. */
     private var askedAt = 0L
+
+    /** What the permission question was asked for. */
+    private var afterPermission: (() -> Unit)? = null
     private var systemRevision by mutableIntStateOf(0)
 
     @Composable
@@ -124,8 +136,10 @@ class MainActivity : ComponentActivity() {
 
         val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
             systemRevision++
+            val then = afterPermission
+            afterPermission = null
             if (granted[Manifest.permission.BLUETOOTH_CONNECT] == true) {
-                BudsController.connectOrRefresh(context)
+                if (then != null) then() else BudsController.connectOrRefresh(context)
             } else if (askedAt.let { SystemClock.elapsedRealtime() - it < SILENT_REFUSAL_MS }) {
                 // Refused for good: Android answers without asking, and only its settings can allow it.
                 startActivity(Intent(SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
@@ -139,6 +153,7 @@ class MainActivity : ComponentActivity() {
                 then()
             } else {
                 askedAt = SystemClock.elapsedRealtime()
+                afterPermission = then
                 permissions.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.POST_NOTIFICATIONS))
             }
         }
@@ -175,6 +190,7 @@ class MainActivity : ComponentActivity() {
                         setPresence = { on ->
                             if (on) {
                                 withPermissions {
+                                    if (!Earbuds.anyPaired(context)) return@withPermissions pairFirst()
                                     Presence.setUp(
                                         context,
                                         onConfirm = { associate.launch(IntentSenderRequest.Builder(it).build()) },

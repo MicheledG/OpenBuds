@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.micheledg.openbuds.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.clickable
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -227,7 +228,8 @@ private fun UpdatesGroup(updates: UpdateState, actions: SettingsActions) {
             headlineContent = { Text(result) },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         )
-        Row(modifier = Modifier.padding(horizontal = 4.dp)) {
+        // Two long labels do not fit one line at a large font size.
+        FlowRow(modifier = Modifier.padding(horizontal = 4.dp)) {
             TextButton(onClick = actions.checkForUpdates, enabled = updates.result != CheckResult.Checking) {
                 Text(stringResource(R.string.update_check))
             }
@@ -252,8 +254,9 @@ private fun UpdatesGroup(updates: UpdateState, actions: SettingsActions) {
         ListItem(
             headlineContent = { Text(stringResource(R.string.update_auto_title)) },
             supportingContent = { Text(stringResource(R.string.update_auto_summary)) },
-            trailingContent = { Switch(checked = updates.autoInstall, onCheckedChange = actions.setAutoInstall) },
+            trailingContent = { Switch(checked = updates.autoInstall, onCheckedChange = null) },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            modifier = Modifier.toggleable(updates.autoInstall, role = Role.Switch, onValueChange = actions.setAutoInstall),
         )
     }
 }

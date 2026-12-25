@@ -5,6 +5,8 @@
 // See adr/0009-android-pixel-style-experience.md.
 package io.github.micheledg.openbuds.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import io.github.micheledg.openbuds.model.ControlView
 import android.content.Intent
 import android.os.Bundle
@@ -133,7 +135,7 @@ fun ConnectSheetContent(snapshot: BudsSnapshot, onMode: (ListeningMode) -> Unit,
     val presence = DevicePresence.of(snapshot)
     val state = snapshot.state
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding(),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -141,7 +143,7 @@ fun ConnectSheetContent(snapshot: BudsSnapshot, onMode: (ListeningMode) -> Unit,
         BudsIllustration(
             presence,
             description = stringResource(Format.presenceLabel(presence)),
-            modifier = Modifier.width(200.dp),
+            modifier = Modifier.width(if (isLow()) 120.dp else 200.dp),
         )
         if (state != null) {
             BatteryRow(
