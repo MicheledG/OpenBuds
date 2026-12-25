@@ -9,7 +9,9 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-version="0.0.0"
+# The last macOS release in this copy's history, so the app can tell what it is.
+version="$(git describe --tags --match 'macos-v*' --abbrev=0 2>/dev/null | sed 's/^macos-v//' || true)"
+version="${version:-0.0.0}"
 universal=0
 install=0
 while [ $# -gt 0 ]; do
