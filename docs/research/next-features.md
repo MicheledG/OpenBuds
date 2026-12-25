@@ -7,15 +7,13 @@ their sources are in
 [the protocol notes](../protocol/soundcore-d1206.md); nothing here has been
 sent to real earbuds unless it says so.
 
-## No new command needed
+## Shipped on 2026-12-25
 
-| Feature | Why | State |
-|---|---|---|
-| Controls that follow the device in use | The earbuds' most frequent annoyance with two devices | Pull request #51, field check in plan item 0016 |
-| Listening modes from the app icon, the tile and widgets offered in Settings (Android) | Fastest controls are useless if nobody adds them | Pull request #52 |
-| `openbuds://` links (macOS) | Keyboard shortcuts through the Shortcuts app and Raycast, with no shortcut recorder to build | Pull request #52 |
-| Wide layout (Android) | A phone on its side and tablets showed one stretched column | Pull request #52 |
-| macOS in Italian | Android has it since 0.15.0 | Not started |
+Controls that follow the device in use, listening modes from the app icon,
+the tile and widgets offered in Settings, the wide layout (Android 0.17.0),
+`openbuds://` links and Italian on the Mac (macOS 0.11.0). None of them
+needed a new command. The hand-over waits for its field check (plan item
+0016).
 
 ## Waits for a field test
 
@@ -31,8 +29,8 @@ back afterwards.
 | 5 | Volume limit | entry 39 | `20 82` enabled, dB | Vendor code | Low; a wrong value only makes them quieter |
 | 6 | Adaptive noise cancelling | `06 01` byte 3 | `06 81` byte 3 | Vendor code | Low |
 
-Items 2, 3, 5 and 6 can share one session of about ten minutes with the
-probe on the Mac once the probe can send them.
+Items 2 to 6 share one session of about ten minutes with the probe on the
+Mac: `openbuds-probe session`, probe plan step 8.
 
 ## Not worth it now
 

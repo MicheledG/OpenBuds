@@ -359,3 +359,29 @@ bar app quit, from `macos/`.
    default.
 
 Result: not run yet.
+
+## Step 8 — one session for the untested settings
+
+One command tries, in about ten minutes, every setting OpenBuds has not
+written to the Liberty Buds 2 yet: wind noise reduction and adaptive noise
+cancelling (`06 81` bytes 4 and 3), the volume limit (`20 82`), the custom
+equalizer curve of step 7 (`03 8a`) and the modes the long press steps
+through (`06 82`). It starts from what the earbuds report, skips a trial whose
+present value it does not know, reads back every write, and puts every
+setting back before the next trial; Ctrl-C puts the current one back too.
+
+Quit the menu bar app and close OpenBuds and the vendor app on the phone.
+Buds in, noise cancelling on, music playing at a low volume, from `macos/`:
+
+1. `swift run openbuds-probe session` — dry run: prints the packets of the
+   last three trials. The first two start from a packet the earbuds push only
+   after a change, so the dry run skips them.
+2. `swift run openbuds-probe session --allow-write` — answers a question per
+   trial. Expected: `Read back: yes` and `Put back: yes` on each line.
+3. Copy the report between the two marked lines. It holds no address, name
+   or serial number.
+
+One trial can be repeated alone: `swift run openbuds-probe session wind
+--allow-write`.
+
+Result: not run yet.

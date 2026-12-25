@@ -81,7 +81,7 @@ the fastest place on each platform.
 | `android/` | Gradle project, one `app` module, package `io.github.micheledg.openbuds`. `protocol/` (packets, state, profiles), `bluetooth/BudsConnection`, `service/` (controller, presence, notifier, media pause), `model/` (pure state machines: mode cycle, call transparency, status policy, refresh gate), `tile/`, `widget/`, `ui/`. Unit tests + Roborazzi screenshot tests. |
 | `protocol/test-vectors/` | Shared JSON packet vectors (`d1206.json`, `profiles/profiles.json`) both platforms test against. |
 | `docs/protocol/` | `soundcore-d1206.md` (the protocol, with confidence per fact), `soundcore-models.md` (what differs between models). |
-| `docs/research/` | Prior art, feature inventory, distribution options, `probe-plan.md` (the field-test log, steps 1–3). |
+| `docs/research/` | Prior art, feature inventory, distribution options, `probe-plan.md` (the field-test log). |
 | `docs/design/` | Design notes: `macos-menu.md`, `android.md`, `android-power.md`, `control-handover.md`, `resume-from-case.md`; `screenshots/`, `icon/` and `reference/`. |
 | `docs/install.md` | User install guide and the maintainer's release-key notes. |
 | `.docflow/` | ADRs (`adr/`), `INDEX.md`, `CONVENTIONS.md`, plan queue (`plan/todo`, `plan/done`). |
@@ -269,14 +269,18 @@ the owner on real hardware; never mark one done without the owner's report.
    0.11.0. Both devices must be updated: an older version keeps the controls
    while audio plays or a call runs.
 2. **0028 Field check: language, icon shortcuts and Mac links.**
-3. **0023 Field check: tile and quick view** (Pixel). Answers the open
+3. **0030 Field session: the untested settings** (Mac, about ten minutes):
+   one probe command whose report decides on wind noise reduction, adaptive
+   noise cancelling, the volume limit, the long press modes and the custom
+   equalizer.
+4. **0023 Field check: tile and quick view** (Pixel). Answers the open
    question in ADR 0021.
-4. **0003** Android field checks, **0020** one-click updates, **0009**,
+5. **0003** Android field checks, **0020** one-click updates, **0009**,
    **0010**, **0012** earbud settings, resume from the case, switch audio /
    disconnect / custom equalizer. Probe plan steps 6 and 7
    (`docs/research/probe-plan.md`) decide whether "Switch audio" and the
    custom equalizer write get turned on.
-5. **0004** A day of battery measurement on the Pixel (target under 1 % per
+6. **0004** A day of battery measurement on the Pixel (target under 1 % per
    day, `docs/design/android-power.md`).
 
 Later: **0001** and **0002** wait for the owner's sign-off; **0005** needs
