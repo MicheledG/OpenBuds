@@ -42,6 +42,8 @@ class ListeningModeTileService : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val sync = TileSync(scope) { render(it) }
     private var looking = false
+    /** What the tile was last given. */
+    private var shown: TileLook? = null
 
     override fun onTileAdded() {
         super.onTileAdded()
@@ -96,6 +98,10 @@ class ListeningModeTileService : TileService() {
 
     private fun render(look: TileLook) {
         val tile = qsTile ?: return
+        // Android keeps only a few app tiles ready to answer at once, and each update moves this one
+        // further back: nothing is sent for a tile that already shows this.
+        if (look == shown && tile.label == look.label && tile.subtitle == look.subtitle && tile.state == look.state) return
+        shown = look
         tile.label = look.label
         tile.subtitle = look.subtitle
         tile.state = look.state

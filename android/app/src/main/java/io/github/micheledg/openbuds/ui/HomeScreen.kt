@@ -158,7 +158,7 @@ fun HomeScreen(
         val insets = padding.calculateSides()
         val top = padding.calculateTopPadding() + 8.dp
         val bottom = padding.calculateBottomPadding() + 24.dp
-        val side = if (beside) sideMargin(1040.dp) else sideMargin()
+        val side = if (beside) sideMargin(1240.dp) else sideMargin()
         val earbuds: LazyListScope.() -> Unit = {
             if (update != null) item { UpdateBanner(update, updateState, actions) }
             item { Hero(snapshot, presence, actions) }
