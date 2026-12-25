@@ -119,6 +119,8 @@ class ControlSession {
     fun uiClosed(now: Long) {
         if (!uiOpen) return
         uiOpen = false
+        // What the user asked for on this visit ends with it, unless it is still being tried.
+        if (control == Control.Elsewhere && now >= claimUntil) userClaim = false
         holdUntil = maxOf(holdUntil, now + LINGER_MS)
     }
 

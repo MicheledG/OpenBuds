@@ -133,7 +133,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
 
         controller.onUserModeChange = { [weak self] in self?.calls.userChangedMode() }
         callMonitor.budsAddress = { [weak self] in
-            guard let self, self.controller.status == .connected else { return nil }
+            guard let self, self.controller.audioLinkUp else { return nil }
             return self.controller.deviceAddress
         }
         callMonitor.onCallChange = { [weak self] active in self?.callChanged(active) }
@@ -166,6 +166,12 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
 
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.controller.letGo() }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.uiShown else { return }
+                self.controller.uiOpened(takesBack: false)
+            }
         }
 
         controller.start()
@@ -202,8 +208,9 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
                 self.syncButton()
             }
             if button.toolTip != description { button.toolTip = description }
-            // The call monitor only looks at the earbuds' address while connected.
-            let audioKey = self.controller.status == .connected ? self.controller.deviceAddress : nil
+            // The call monitor only looks at the earbuds' address while they play
+            // here, wherever their controls are.
+            let audioKey = self.controller.audioLinkUp ? self.controller.deviceAddress : nil
             if audioKey != self.callMonitorKey {
                 self.callMonitorKey = audioKey
                 self.callMonitor.refresh()
@@ -541,6 +548,8 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
     /// Resumes playback once when the bud whose removal paused it goes into
     /// the case while the other stays out. See docs/design/resume-from-case.md.
     private func presenceChanged(_ presence: DevicePresence) {
+        // The controls are elsewhere for now: the buds are still where they were.
+        guard presence != .audioOnly else { return }
         guard caseResume.presence(presence, at: Date()) else { return }
         guard UserDefaults.standard.bool(forKey: Defaults.resumeFromCase) else {
             Log.resume.notice("not resumed: Resume Playback is off in Settings")
@@ -590,7 +599,11 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSWindowDelegate
             guard defaults.bool(forKey: Defaults.transparencyDuringCalls) else { return }
             controller.forCall { [weak self] in
                 guard let self, self.callActive else { return }
-                if let target = self.calls.callStarted(currentMode: self.controller.state?.listeningMode) { self.controller.setMode(target) }
+                let mode = self.controller.state?.listeningMode
+                // The end of the last call never got the controls: its mode is
+                // still to be put back only while transparency lasts.
+                if self.calls.inCall, mode != .transparency { _ = self.calls.callEnded(currentMode: nil) }
+                if let target = self.calls.callStarted(currentMode: mode) { self.controller.setMode(target) }
             }
         } else {
             if calls.inCall {

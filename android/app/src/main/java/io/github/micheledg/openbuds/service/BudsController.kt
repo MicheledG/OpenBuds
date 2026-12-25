@@ -117,6 +117,8 @@ object BudsController {
     private var aimedJob: Job? = null
     /** When playback stopped with the channel not here: the state read next tells whether a bud was taken out. */
     private var pausedAt: Long? = null
+    /** The last state read while the earbuds are connected, also when the screens no longer show it. */
+    private var lastRead: BudsState? = null
     private var playingSince: Long? = null
     private var heldForResume: Long? = null
     private var otherDeviceName: String? = null
@@ -261,6 +263,18 @@ object BudsController {
                 pendingActions += Pending(now() + ControlSession.USER_WINDOW_MS, action)
             }
             apply(session.userAction(now()))
+        }
+    }
+
+    /**
+     * As [whenControlled], for the mode change of a call: not the user's doing, so it leaves
+     * controls that were given away where they are, and it never reads as an error.
+     */
+    private fun whenControlledForCall(action: () -> Unit) {
+        scope.launch {
+            if (hasControls) return@launch action()
+            pendingActions += Pending(now() + ControlSession.CALL_WINDOW_MS, action)
+            if (canHost) apply(session.callEdge(now())) else apply(null)
         }
     }
 
@@ -443,7 +457,10 @@ object BudsController {
                     if (packet.command.group == 0x0B && (packet.body.isEmpty() || packet.command.isWrite)) scheduleDevicesRefresh(1_000)
                     if (!BudsRepository.apply(packet)) scheduleRefresh()
                     if (packet.command.group == 0x0B) noteOtherDevice()
-                    BudsRepository.snapshot.value.state?.let { if (it.soundModes == aimed) aimed = null }
+                    BudsRepository.snapshot.value.state?.let {
+                        lastRead = it
+                        if (it.soundModes == aimed) aimed = null
+                    }
                     holdForResume()
                     if (packet.command == Command.RequestState) {
                         freshState = true
@@ -493,10 +510,16 @@ object BudsController {
                     // Another device holds the one control channel. While someone wants it here the
                     // session asks again; the screen stays as it is meanwhile.
                     linkedTo(device)
+                    // A short job nobody watches (a pause, a call) leaves the last values on the
+                    // widgets: the other device lets go in a moment.
+                    val watched = uiCount > 0 || session.userClaim || lastRead == null ||
+                        BudsRepository.snapshot.value.status != LinkStatus.Connected
                     session.refused(now())
-                    BudsRepository.clearState()
-                    BudsRepository.setAudioBattery(AudioLink.batteryLevel(device))
-                    BudsRepository.setStatus(LinkStatus.AudioOnly)
+                    if (watched) {
+                        BudsRepository.clearState()
+                        BudsRepository.setAudioBattery(AudioLink.batteryLevel(device))
+                        BudsRepository.setStatus(LinkStatus.AudioOnly)
+                    }
                     apply(null)
                 } else {
                     // Only a connection the user asked for reads as an error.
@@ -600,6 +623,7 @@ object BudsController {
         watchCalls(false)
         watchPlayback(false)
         pausedAt = null
+        lastRead = null
         if (BudsRepository.snapshot.value.status != LinkStatus.Failed) BudsRepository.setStatus(LinkStatus.Disconnected)
         device = null
         publishControl()
@@ -934,7 +958,7 @@ object BudsController {
         action ?: return
         if (action.pauseMedia) MediaPauser.pause(app)
         action.mode?.let { mode ->
-            whenControlled {
+            whenControlledForCall {
                 setSoundModes {
                     // Putting the old mode back must not undo a change made elsewhere meanwhile.
                     if (mode == ListeningMode.Transparency || it.mode == ListeningMode.Transparency) it.withMode(mode) else it
@@ -999,7 +1023,8 @@ object BudsController {
         playingSince = null
         // A notification sound is not music; with a bud in the case there is nothing to resume.
         if (now() - since < SHORT_SOUND_MS || !canHost) return
-        if (DevicePresence.of(BudsRepository.snapshot.value) != DevicePresence.Both) return
+        val last = lastRead ?: return
+        if (DevicePresence.of(last.left, last.right) != DevicePresence.Both) return
         if (!freshState) pausedAt = now()
         apply(session.playbackStopped(now()))
     }
@@ -1009,7 +1034,7 @@ object BudsController {
         val at = pausedAt ?: return
         pausedAt = null
         if (now() - at > ControlSession.PAUSE_HOLD_MS) return
-        val before = BudsRepository.snapshot.value.state ?: return
+        val before = lastRead ?: return
         val after = BudsState().applying(packet, connectedProfile()) ?: return
         if (budLeftEar(before, after)) caseResume.budSignal(now(), "seen in the state after the pause")
     }
@@ -1027,6 +1052,8 @@ object BudsController {
     private fun presenceChanged(presence: DevicePresence) {
         if (presence == shownPresence) return
         shownPresence = presence
+        // The controls are elsewhere for now: the buds are still where they were.
+        if (presence == DevicePresence.AudioOnly) return
         if (!caseResume.presence(presence, SystemClock.elapsedRealtime())) return
         when {
             !AppSettings.settings.value.resumeFromCase -> Log.i(RESUME_TAG, "not resumed: Resume playback is off in Settings")

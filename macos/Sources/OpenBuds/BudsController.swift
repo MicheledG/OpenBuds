@@ -62,6 +62,9 @@ final class BudsController: NSObject, ObservableObject {
     /// tells whether a bud was taken out.
     private var pausedAt: Double?
     private var playingSince: Double?
+    /// The last state read while the earbuds are connected, also when the menu
+    /// no longer shows it.
+    private var lastRead: BudsState?
     /// The state has been read since the channel last opened.
     private var freshState = false
     /// Every send must be answered; silence means the controls are lost.
@@ -210,6 +213,9 @@ final class BudsController: NSObject, ObservableObject {
     /// The channel is open here and the state has been read since.
     private var hasControls: Bool { connection?.isOpen == true && freshState }
 
+    /// The earbuds play here, wherever their controls are.
+    var audioLinkUp: Bool { status == .connected || status == .audioOnly }
+
     /// The control channel is held on this Mac.
     var controlsHere: Bool { session.control == .held }
 
@@ -258,7 +264,8 @@ final class BudsController: NSObject, ObservableObject {
         guard let since = playingSince else { return }
         playingSince = nil
         // A system sound is not music; with a bud in the case there is nothing to resume.
-        guard playing == false, Self.now - since >= 5, presence == .both else { return }
+        guard playing == false, Self.now - since >= 5,
+              DevicePresence(connected: true, state: lastRead) == .both else { return }
         if !freshState { pausedAt = Self.now }
         apply(session.playbackStopped(at: Self.now))
     }
@@ -729,8 +736,11 @@ final class BudsController: NSObject, ObservableObject {
                 // Another device holds the one control channel. While someone
                 // wants it here the session asks again; the menu stays as it
                 // is meanwhile.
+                // A short job nobody watches (a pause, a call) leaves the last
+                // values in the menu bar: the other device lets go in a moment.
+                let watched = session.isWatched || reported == nil || status != .connected
                 updateSession { $0.refused(at: Self.now) }
-                if status != .audioOnly { status = .audioOnly }
+                if watched, status != .audioOnly { status = .audioOnly }
                 watchDisconnect(device)
             } else if device.isConnected() {
                 session.notStarted()
@@ -842,6 +852,7 @@ final class BudsController: NSObject, ObservableObject {
             try? connection?.send(WritePolicy.wearingDetectionQueryPacket)
         }
         reported = next
+        lastRead = next
         if next.soundModes == aimed?.modes { aimed = nil }
         reportedAt = Date()
         schedulePublish()
@@ -853,7 +864,7 @@ final class BudsController: NSObject, ObservableObject {
     private func stateAfterPause(_ packet: Packet, _ model: DeviceProfile) {
         guard let at = pausedAt else { return }
         pausedAt = nil
-        guard Self.now - at <= ControlSession.pauseHold, let before = reported ?? state,
+        guard Self.now - at <= ControlSession.pauseHold, let before = lastRead,
               let after = BudsState().applying(packet, profile: model),
               CaseResume.budLeftEar(before: before, after: after) else { return }
         onBudSignal?("seen in the state after the pause")
@@ -968,6 +979,7 @@ final class BudsController: NSObject, ObservableObject {
         reported = nil
         pausedAt = nil
         playingSince = nil
+        lastRead = nil
         status = .disconnected
     }
 

@@ -143,6 +143,19 @@ class ControlSessionTest {
     }
 
     @Test
+    fun anOldRequestDoesNotComeBackOnTheNextVisit() {
+        val s = ControlSession()
+        s.uiOpened()
+        s.refused(0)
+        s.userAction(0)
+        s.refused(0)
+        s.uiClosed(ControlSession.USER_WINDOW_MS)
+        assertEquals(Effect.Open, s.uiOpened())
+        s.refused(600 * S)
+        assertFalse(s.refusedAfterUserAsked)
+    }
+
+    @Test
     fun aUserWhoAsksDuringAQuietRepeatSeesIt() {
         val s = ControlSession()
         s.uiOpened()

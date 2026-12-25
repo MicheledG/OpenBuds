@@ -133,6 +133,9 @@ public struct ControlSession: Equatable, Sendable {
     public mutating func uiClosed(at now: Double) {
         guard uiOpen else { return }
         uiOpen = false
+        // What the user asked for on this visit ends with it, unless it is
+        // still being tried.
+        if control == .elsewhere, now >= claimUntil { userClaim = false }
         holdUntil = max(holdUntil, now + Self.linger)
     }
 
@@ -229,6 +232,9 @@ public struct ControlSession: Equatable, Sendable {
             return nil
         }
     }
+
+    /// The panel or Settings is open, or the user asked for the controls.
+    public var isWatched: Bool { uiOpen || userClaim }
 
     /// Someone uses the channel here now.
     public func wants(at now: Double) -> Bool { !handedOff && (uiOpen || now < holdUntil) }

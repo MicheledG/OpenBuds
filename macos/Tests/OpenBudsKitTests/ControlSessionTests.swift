@@ -154,6 +154,18 @@ final class ControlSessionTests: XCTestCase {
         XCTAssertFalse(s.showsElsewhere)
     }
 
+    func testAnOldRequestDoesNotComeBackOnTheNextVisit() {
+        var s = ControlSession()
+        _ = s.uiOpened()
+        s.refused(at: 0)
+        _ = s.userAction(at: 0)
+        s.refused(at: 0)
+        s.uiClosed(at: ControlSession.userWindow)
+        XCTAssertEqual(s.uiOpened(), .open)
+        s.refused(at: 600)
+        XCTAssertFalse(s.refusedAfterUserAsked)
+    }
+
     func testAUserWhoAsksDuringAQuietRepeatSeesIt() {
         var s = ControlSession()
         _ = s.uiOpened()
