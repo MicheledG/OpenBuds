@@ -1080,7 +1080,10 @@ final class BudsController: NSObject, ObservableObject {
     @objc private func deviceDisconnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         notification.unregister()
         // Another soundcore device left; the earbuds in use are still here.
-        if let channelDevice, channelDevice.addressString != device.addressString, channelDevice.isConnected() { return }
+        if let channelDevice, channelDevice.addressString != device.addressString, channelDevice.isConnected() {
+            watchDisconnect(channelDevice)
+            return
+        }
         linkEnded()
         // Another supported pair may still be connected here.
         if let other = linkedDevice(), other.addressString != device.addressString {
