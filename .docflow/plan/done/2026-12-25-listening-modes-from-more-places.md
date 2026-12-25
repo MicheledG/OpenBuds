@@ -28,3 +28,7 @@ No protocol or command change.
 - Claimed by: Claude (agent), 2026-12-25, branch `easier-to-reach`
 - Blockers:
 - Stopped:
+
+---
+
+Shipped in pull request #52 (https://github.com/MicheledG/OpenBuds/pull/52), released with Android 0.17.0 and macOS 0.11.0. The tile and widget dialogs, the icon shortcuts, the rotation and the Italian screens were walked on an Android 17 emulator. ADR 0026 stays Proposed until the owner accepts it. The checks with real earbuds are item 0028.
