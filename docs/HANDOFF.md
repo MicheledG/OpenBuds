@@ -7,7 +7,7 @@ release, where the secrets live (by name only), what is still open and
 how to test on a phone. It is a builder document, like `AGENTS.md`; it is
 not user documentation. This file is the only copy; keep it current here.
 
-Last refreshed: 2026-12-25 (macOS 0.11.0, Android 0.17.0).
+Last refreshed: 2026-12-26 (macOS 0.11.1, Android 0.17.1).
 
 ---
 
@@ -21,8 +21,8 @@ read `AGENTS.md`, `.docflow/CONVENTIONS.md`, `.docflow/plan/README.md`,
 
 | | |
 |---|---|
-| macOS app | **0.11.0** (tag `macos-v0.11.0`), Homebrew cask `micheledg/tap/openbuds` |
-| Android app | **0.17.0** (tag `android-v0.17.0`), `minSdk 31`, `targetSdk 36` |
+| macOS app | **0.11.1** (tag `macos-v0.11.1`), Homebrew cask `micheledg/tap/openbuds` |
+| Android app | **0.17.1** (tag `android-v0.17.1`), `minSdk 31`, `targetSdk 36` |
 | Verified earbuds | soundcore Liberty Buds 2 (D1206) only; other models read-only |
 | In progress | nothing |
 | ADRs | `.docflow/INDEX.md`: 0001 Implemented, 0016 Superseded, 0024 to 0027 Proposed, the rest Accepted |
@@ -257,16 +257,16 @@ Actions secrets, which nobody can read back.
 
 | Platform | Latest | Highlights |
 |---|---|---|
-| macOS | 0.11.0 | up to 0.6.0 menu panel, call handling, resume from the case, earbud settings, equalizer, audio-only state; 0.7.0–0.9.0 control hand-over between devices; 0.10.0 updates itself; 0.10.1 Homebrew upgrades no longer revert; 0.10.2 noise cancelling level only in noise cancelling, fewer words; 0.11.0 controls follow the device in use, links, modes in the right-click menu, Italian |
-| Android | 0.17.0 | up to 0.10.0 tile, widgets, notification, connect sheet, earbud settings, control hand-over; 0.11.0 in-app updates; 0.12.0–0.13.0 tile reads on shade open, quick view; 0.14.0 one card for earbuds and batteries, fewer words; 0.15.0 Italian, short model names, controller race fixes, no crash on Android 12; 0.16.0 plain permission request, widget previews, calmer update card; 0.17.0 controls follow the device in use, modes from the app icon, tile and widgets offered in Settings, wide screens |
+| macOS | 0.11.1 | up to 0.6.0 menu panel, call handling, resume from the case, earbud settings, equalizer, audio-only state; 0.7.0–0.9.0 control hand-over between devices; 0.10.0 updates itself; 0.10.1 Homebrew upgrades no longer revert; 0.10.2 noise cancelling level only in noise cancelling, fewer words; 0.11.0 controls follow the device in use, links, modes in the right-click menu, Italian; 0.11.1 fixes from a full review |
+| Android | 0.17.1 | up to 0.10.0 tile, widgets, notification, connect sheet, earbud settings, control hand-over; 0.11.0 in-app updates; 0.12.0–0.13.0 tile reads on shade open, quick view; 0.14.0 one card for earbuds and batteries, fewer words; 0.15.0 Italian, short model names, controller race fixes, no crash on Android 12; 0.16.0 plain permission request, widget previews, calmer update card; 0.17.0 controls follow the device in use, modes from the app icon, tile and widgets offered in Settings, wide screens; 0.17.1 fixes from a full review |
 
 ## 8. Open items and next steps
 
 `ls .docflow/plan/todo/` is authoritative. Field checks can only be run by
 the owner on real hardware; never mark one done without the owner's report.
 
-1. **0016 Field check: control hand-over**, on Android 0.17.0 and macOS
-   0.11.0. Both devices must be updated: an older version keeps the controls
+1. **0016 Field check: control hand-over**, on Android 0.17.1 and macOS
+   0.11.1. Both devices must be updated: an older version keeps the controls
    while audio plays or a call runs.
 2. **0028 Field check: language, icon shortcuts and Mac links.**
 3. **0030 Field session: the untested settings** (Mac, about ten minutes):

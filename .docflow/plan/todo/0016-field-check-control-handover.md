@@ -6,7 +6,7 @@ run it, on real hardware; never mark it done without the owner's report.
 
 ## Steps
 
-Use Android 0.17.0 and macOS 0.11.0 or later. Connect the
+Use Android 0.17.1 and macOS 0.11.1 or later. Connect the
 earbuds to the Mac and the phone, with Stay connected in the background on.
 Report anything that flickers or reads as an error.
 
