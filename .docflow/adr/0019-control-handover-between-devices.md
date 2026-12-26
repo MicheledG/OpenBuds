@@ -1,11 +1,11 @@
 ---
 adr: 0019
 title: Control hand-over between devices — hold the control channel only while used here
-status: Accepted
+status: Superseded
 date: 2026-12-04
 owner: Michele Di Girolamo
 supersedes: [0016]
-superseded-by:
+superseded-by: [0025]
 depends-on: [0003, 0004, 0018]
 tags: [android, macos, bluetooth, reliability, multipoint]
 ---
@@ -181,6 +181,7 @@ state matrix, with the text, icon and allowed retries per cell, is in
 | 2026-12-04 | r2 | claude (worker) | 0.7.0/0.8.0 feedback: move controls without disconnecting (11), screens follow the audio link (12), only actions that act (13). |
 | 2026-12-04 | r3 | claude (worker) | 0.8.0/0.9.0 feedback: one source of truth, controls disabled when not here (14); link reset only for a stuck link, under Troubleshooting (15); criteria 6 and 13 narrowed. |
 | 2026-12-08 | r4 | claude (worker) | Accepted by the owner. |
+| 2026-12-26 | r5 | Claude (agent) | Superseded by adr/0025-controls-follow-the-device-in-use.md, accepted by the owner. |
 
 ## Approvals
 

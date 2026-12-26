@@ -22,12 +22,12 @@ Generated from each ADR's metadata block — do not edit by hand.
 | [0016](adr/0016-bounded-control-channel-recovery.md) | Bounded control channel recovery, and a link reset only the user starts | Superseded | 2026-12-04 | 0003, 0004 |
 | [0017](adr/0017-update-check-without-background-work.md) | Update check on Android without background work | Accepted | 2026-12-04 | 0003, 0005, 0010 |
 | [0018](adr/0018-controls-lost-shows-audio-only.md) | Controls lost shows audio only, and only read-back state is shown | Accepted | 2026-12-04 | 0003, 0004, 0016 |
-| [0019](adr/0019-control-handover-between-devices.md) | Control hand-over between devices — hold the control channel only while used here | Accepted | 2026-12-04 | 0003, 0004, 0018 |
+| [0019](adr/0019-control-handover-between-devices.md) | Control hand-over between devices — hold the control channel only while used here | Superseded | 2026-12-04 | 0003, 0004, 0018 |
 | [0020](adr/0020-one-click-updates.md) | One-click updates — the apps install their own updates | Accepted | 2026-12-07 | 0005, 0006, 0010, 0017 |
 | [0021](adr/0021-tile-reads-the-earbuds-when-the-shade-opens.md) | The Quick Settings tile reads the earbuds when the shade opens | Accepted | 2026-12-08 | 0003, 0010, 0019 |
 | [0022](adr/0022-tile-long-press-opens-a-quick-view.md) | A long press on the Quick Settings tile opens a quick view | Accepted | 2026-12-08 | 0003, 0019 |
 | [0023](adr/0023-quick-view-looks-like-a-system-layer.md) | The quick view looks like a system layer — blurred backdrop, shade-like motion | Accepted | 2026-12-08 | 0010, 0022 |
-| [0024](adr/0024-italian-and-per-app-language.md) | Italian translation and per-app language on Android | Proposed | 2026-12-22 | 0009 |
-| [0025](adr/0025-controls-follow-the-device-in-use.md) | Controls follow the device in use — hold the channel briefly, ask again while wanted | Proposed | 2026-12-25 | 0003, 0004, 0018 |
-| [0026](adr/0026-links-that-control-the-mac-app.md) | Links that control the Mac app — openbuds:// for shortcuts and automations | Proposed | 2026-12-25 | 0004, 0025 |
-| [0027](adr/0027-italian-on-the-mac.md) | Italian translation of the Mac app | Proposed | 2026-12-25 | 0004, 0024 |
+| [0024](adr/0024-italian-and-per-app-language.md) | Italian translation and per-app language on Android | Accepted | 2026-12-22 | 0009 |
+| [0025](adr/0025-controls-follow-the-device-in-use.md) | Controls follow the device in use — hold the channel briefly, ask again while wanted | Accepted | 2026-12-25 | 0003, 0004, 0018 |
+| [0026](adr/0026-links-that-control-the-mac-app.md) | Links that control the Mac app — openbuds:// for shortcuts and automations | Accepted | 2026-12-25 | 0004, 0025 |
+| [0027](adr/0027-italian-on-the-mac.md) | Italian translation of the Mac app | Accepted | 2026-12-25 | 0004, 0024 |

@@ -1,7 +1,7 @@
 ---
 adr: 0026
 title: Links that control the Mac app — openbuds:// for shortcuts and automations
-status: Proposed
+status: Accepted
 date: 2026-12-25
 owner: Claude (agent)
 supersedes:
@@ -73,8 +73,10 @@ click does (adr/0025-controls-follow-the-device-in-use.md).
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-25 | r1 | Claude (agent) | Initial draft. |
+| 2026-12-26 | r2 | Claude (agent) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-26 | Accepted |

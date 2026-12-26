@@ -1,7 +1,7 @@
 ---
 adr: 0027
 title: Italian translation of the Mac app
-status: Proposed
+status: Accepted
 date: 2026-12-25
 owner: Claude (agent)
 supersedes:
@@ -59,8 +59,10 @@ words things as the Android app does.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-25 | r1 | Claude (agent) | Initial draft. |
+| 2026-12-26 | r2 | Claude (agent) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-26 | Accepted |
