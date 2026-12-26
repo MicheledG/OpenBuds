@@ -1,7 +1,7 @@
 ---
 adr: 0025
 title: Controls follow the device in use — hold the channel briefly, ask again while wanted
-status: Proposed
+status: Accepted
 date: 2026-12-25
 owner: Michele Di Girolamo
 supersedes: [0019]
@@ -30,7 +30,7 @@ problems. Reading the code (not a field test) shows these causes:
 - a device that was refused tried once and stopped, so the controls did not
   move when the holder let go.
 
-This decision replaces adr/0019 once accepted. What it does not change is
+This decision replaces adr/0019. What it does not change is
 carried over below.
 
 ## Capability statement
@@ -200,8 +200,7 @@ Tests named below are in `ControlSessionTests` (macOS) and
 
 ## References
 
-- adr/0019-control-handover-between-devices.md (superseded once this is
-  accepted).
+- adr/0019-control-handover-between-devices.md (superseded by this ADR).
 - adr/0011-resume-playback-when-a-bud-goes-into-the-case.md
 - adr/0018-controls-lost-shows-audio-only.md
 - `docs/design/control-handover.md`, `docs/design/resume-from-case.md`
@@ -211,8 +210,10 @@ Tests named below are in `ControlSessionTests` (macOS) and
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-25 | r1 | claude (worker) | Initial draft, from the owner's report and a code reading. |
+| 2026-12-26 | r2 | Claude (agent) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-26 | Accepted |

@@ -1,7 +1,7 @@
 ---
 adr: 0024
 title: Italian translation and per-app language on Android
-status: Proposed
+status: Accepted
 date: 2026-12-22
 owner: Claude (agent)
 supersedes:
@@ -56,8 +56,10 @@ setting.
 | Date | Revision | Author | Change |
 |------|----------|--------|--------|
 | 2026-12-22 | r1 | Claude (agent) | Initial draft: the owner asked for continued iteration and left the design to the agent. |
+| 2026-12-26 | r2 | Claude (agent) | Accepted by the owner. |
 
 ## Approvals
 
 | Role | Name | Date | Signature |
 |------|------|------|-----------|
+| Owner | Michele Di Girolamo | 2026-12-26 | Accepted |

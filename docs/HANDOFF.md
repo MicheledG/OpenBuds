@@ -25,8 +25,8 @@ read `AGENTS.md`, `.docflow/CONVENTIONS.md`, `.docflow/plan/README.md`,
 | Android app | **0.17.1** (tag `android-v0.17.1`), `minSdk 31`, `targetSdk 36` |
 | Verified earbuds | soundcore Liberty Buds 2 (D1206) only; other models read-only |
 | In progress | nothing |
-| ADRs | `.docflow/INDEX.md`: 0001 Implemented, 0016 Superseded, 0024 to 0027 Proposed, the rest Accepted |
-| Waiting on the owner | Field checks on the Pixel and the Mac (section 8); acceptance of ADRs 0024 to 0027 |
+| ADRs | `.docflow/INDEX.md`: 0001 Implemented, 0016 and 0019 Superseded, the rest Accepted |
+| Waiting on the owner | Field checks on the Pixel and the Mac (section 8) |
 
 ## 1. What OpenBuds is
 
@@ -315,15 +315,15 @@ Ideas, ranked by value and by what each waits for:
 | 0016 | Bounded control channel recovery, link reset only the user starts | Superseded |
 | 0017 | Update check on Android without background work | Accepted |
 | 0018 | Controls lost shows audio only; only read-back state is shown | Accepted |
-| 0019 | Control hand-over between devices | Accepted |
+| 0019 | Control hand-over between devices | Superseded |
 | 0020 | One-click updates: the apps install their own updates | Accepted |
 | 0021 | The Quick Settings tile reads the earbuds when the shade opens | Accepted |
 | 0022 | A long press on the tile opens a quick view | Accepted |
 | 0023 | The quick view looks like a system layer | Accepted |
-| 0024 | Italian translation and per-app language on Android | Proposed |
-| 0025 | Controls follow the device in use (replaces 0019 once accepted) | Proposed |
-| 0026 | Links that control the Mac app | Proposed |
-| 0027 | Italian on the Mac | Proposed |
+| 0024 | Italian translation and per-app language on Android | Accepted |
+| 0025 | Controls follow the device in use (replaces 0019) | Accepted |
+| 0026 | Links that control the Mac app | Accepted |
+| 0027 | Italian on the Mac | Accepted |
 
 ## 10. Known limitations
 
