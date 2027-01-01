@@ -33,7 +33,10 @@ Owning ADR:
   and the README in PR #10.
 - Code shipped: PR #9 and PR #10 merged; released in macOS 0.2.x and
   Android 0.2.0.
-- Blockers: the owner's check that the Liberty Buds 2 behave as before
-  (exit criterion 2) and acceptance of ADR 0007. Verifying other models is
-  item 0005.
+- Blockers: none. Verifying other models is item 0005.
 - Stopped:
+
+---
+
+Shipped in pull requests #9 and #10. Signed off by the owner on 2027-01-01; closed in pull request
+#58 (https://github.com/MicheledG/OpenBuds/pull/58).

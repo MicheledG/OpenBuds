@@ -1,7 +1,7 @@
 ---
 adr: 0003
 title: Android quick controls — Quick Settings tile, widget and notification
-status: Accepted
+status: Implemented
 date: 2026-12-02
 owner: Michele Di Girolamo
 supersedes:
@@ -40,12 +40,18 @@ pairing choice.
 ## Acceptance criteria
 
 1. The service starts when the selected buds connect (ACL/A2DP broadcast)
-   and stops when they disconnect; no Bluetooth work runs otherwise.
+   and stops when they disconnect; no Bluetooth work runs otherwise. With
+   background presence set up no service is needed
+   (adr/0009-android-pixel-style-experience.md), and the control channel is
+   held only while it is used here
+   (adr/0025-controls-follow-the-device-in-use.md).
 2. The tile shows the current mode and, on tap, sends the next mode; its
    state follows changes made on the buds.
 3. The widget shows left, right and case battery and the current mode, with
    one button per mode, and updates within 5 s of a change.
-4. The notification shows battery and mode actions.
+4. The notification, when the policy of
+   adr/0009-android-pixel-style-experience.md posts one, shows battery and
+   mode actions.
 5. Write actions stay disabled in builds until the write command is
    confirmed by a capture (`docs/research/probe-plan.md`).
 6. Minimum SDK 31; permissions: BLUETOOTH_CONNECT, POST_NOTIFICATIONS,
@@ -72,6 +78,7 @@ pairing choice.
 | 2026-12-02 | r1 | claude (worker) | Initial draft. |
 | 2026-12-08 | r2 | claude (worker) | Criterion 2 is met by reading the earbuds each time the shade opens (adr/0021-tile-reads-the-earbuds-when-the-shade-opens.md); the long press opens a quick view (adr/0022-tile-long-press-opens-a-quick-view.md). |
 | 2026-12-08 | r3 | claude (worker) | Accepted by the owner. |
+| 2027-01-01 | r4 | claude (DevOps) | Criteria 1 and 4 say what later accepted decisions changed: no service with background presence, the channel held only while used, a notification only when the policy asks for one. Implemented: the owner signed off the exit criteria of the work item. |
 
 ## Approvals
 

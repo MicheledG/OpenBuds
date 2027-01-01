@@ -41,6 +41,10 @@ Owning ADRs:
 - Code shipped: macOS 0.1.x–0.2.x and Android 0.1.x–0.2.0 releases from
   PRs #2–#8, #12, #16; mode, level and battery verified on the owner's
   earbuds on both platforms (2026-12-02).
-- Blockers: owner's sign-off of the exit criteria and acceptance of ADRs
-  0002–0005, then the move to `plan/done/`.
+- Blockers:
 - Stopped:
+
+---
+
+Shipped in pull requests #2 to #8, #12 and #16. Signed off by the owner on 2027-01-01; closed in pull request
+#58 (https://github.com/MicheledG/OpenBuds/pull/58).

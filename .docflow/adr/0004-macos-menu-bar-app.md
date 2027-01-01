@@ -1,7 +1,7 @@
 ---
 adr: 0004
 title: macOS menu bar app for listening mode and battery
-status: Accepted
+status: Implemented
 date: 2026-12-02
 owner: Michele Di Girolamo
 supersedes:
@@ -54,12 +54,15 @@ expose "set listening mode" and "battery" to Shortcuts.
 8. Right-click or Control-click on the menu bar item opens a standard menu:
    Toggle Panel, About OpenBuds, Check for Updates…, Settings… ⌘, and
    Quit OpenBuds ⌘Q. Check for Updates compares the running version with the
-   newest published macOS release and names the Homebrew upgrade command.
+   newest published macOS release and offers the update
+   (adr/0020-one-click-updates.md), naming the Homebrew command when the app
+   cannot replace itself.
 9. The panel uses one type scale: one size for row titles, one for section
    headers, one for secondary text; row titles do not wrap.
 10. Recovery after the control channel fails follows
-    adr/0019-control-handover-between-devices.md: no automatic reopens, and
-    the Bluetooth link is reset only when the user presses "Reconnect
+    adr/0025-controls-follow-the-device-in-use.md: the app asks again only
+    while the controls are wanted here, and the Bluetooth link is reset only
+    when the user presses "Reconnect
     earbuds", offered under Troubleshooting for a stuck link only.
 11. The menu bar item behaves like the system's Sound and Bluetooth extras:
     it is highlighted exactly while the panel is open (first click: open and
@@ -100,6 +103,7 @@ expose "set listening mode" and "battery" to Shortcuts.
 | 2026-12-04 | r6 | claude (worker) | 0.7.0 feedback: criterion 10 follows ADR 0019; highlight tied to the panel (11); a click always opens the panel, dimmed but clickable when not connected (12). |
 | 2026-12-04 | r7 | claude (worker) | 0.8.0 feedback: the button's click tracking no longer touches the highlight (11); the link reset only under Troubleshooting (10). |
 | 2026-12-08 | r8 | claude (worker) | Accepted by the owner. |
+| 2027-01-01 | r9 | claude (DevOps) | Criterion 8 follows ADR 0020 (one-click updates) and criterion 10 follows ADR 0025, which replaced ADR 0019. Implemented: the owner signed off the exit criteria of the work item. |
 
 ## Approvals
 
