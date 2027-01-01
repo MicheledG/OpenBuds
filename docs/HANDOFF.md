@@ -25,7 +25,7 @@ read `AGENTS.md`, `.docflow/CONVENTIONS.md`, `.docflow/plan/README.md`,
 | Android app | **0.17.1** (tag `android-v0.17.1`), `minSdk 31`, `targetSdk 36` |
 | Verified earbuds | soundcore Liberty Buds 2 (D1206) only; other models read-only |
 | In progress | nothing |
-| ADRs | `.docflow/INDEX.md`: 0001 Implemented, 0016 and 0019 Superseded, the rest Accepted |
+| ADRs | `.docflow/INDEX.md`: 0001 to 0005 and 0007 Implemented, 0016 and 0019 Superseded, the rest Accepted |
 | Waiting on the owner | Field checks on the Pixel and the Mac (section 8) |
 
 ## 1. What OpenBuds is
@@ -283,9 +283,8 @@ the owner on real hardware; never mark one done without the owner's report.
 6. **0004** A day of battery measurement on the Pixel (target under 1 % per
    day, `docs/design/android-power.md`).
 
-Later: **0001** and **0002** wait for the owner's sign-off; **0005** needs
-owners of other soundcore models; ADRs move to `Implemented` when their field
-check passes. Android developer verification (section 10) may need the
+Later: **0005** needs owners of other soundcore models; ADRs move to
+`Implemented` when their field check passes. Android developer verification (section 10) may need the
 package name registered.
 
 Ideas, ranked by value and by what each waits for:
@@ -298,12 +297,12 @@ Ideas, ranked by value and by what each waits for:
 | ADR | Decision | Status |
 |---|---|---|
 | 0001 | Record architecture decisions as ADRs | Implemented |
-| 0002 | Earbud protocol implemented natively per platform, shared test vectors | Accepted |
-| 0003 | Android quick controls: Quick Settings tile, widget, notification | Accepted |
-| 0004 | macOS menu bar app for listening mode and battery | Accepted |
-| 0005 | Release builds that never expire, from tags, without paid accounts | Accepted |
+| 0002 | Earbud protocol implemented natively per platform, shared test vectors | Implemented |
+| 0003 | Android quick controls: Quick Settings tile, widget, notification | Implemented |
+| 0004 | macOS menu bar app for listening mode and battery | Implemented |
+| 0005 | Release builds that never expire, from tags, without paid accounts | Implemented |
 | 0006 | Homebrew tap for the macOS app, bumped by the release workflow | Accepted |
-| 0007 | Device profiles for soundcore earbuds, verified and unverified | Accepted |
+| 0007 | Device profiles for soundcore earbuds, verified and unverified | Implemented |
 | 0008 | Transparency and media pause while the microphone is in use | Accepted |
 | 0009 | Pixel-style Android experience: presence, connect sheet, Live Updates | Accepted |
 | 0010 | Negligible battery impact on Android | Accepted |

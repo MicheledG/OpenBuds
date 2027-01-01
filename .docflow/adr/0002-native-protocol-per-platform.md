@@ -1,7 +1,7 @@
 ---
 adr: 0002
 title: Implement the earbud protocol natively per platform with shared test vectors
-status: Accepted
+status: Implemented
 date: 2026-12-02
 owner: Michele Di Girolamo
 supersedes:
@@ -69,6 +69,7 @@ the vectors and must pass on both platforms.
 |------|----------|--------|--------|
 | 2026-12-02 | r1 | claude (worker) | Initial draft. |
 | 2026-12-08 | r2 | claude (worker) | Accepted by the owner. |
+| 2027-01-01 | r3 | claude (DevOps) | Implemented: the owner signed off the exit criteria of the work item. |
 
 ## Approvals
 
